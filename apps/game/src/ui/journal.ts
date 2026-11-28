@@ -1,3 +1,4 @@
+import { lifetimeLine } from '../state/journal.ts';
 import type { JournalPage, Sketch } from '../state/journal.ts';
 import { formatDuration } from '../state/chapters.ts';
 import { SEAL_SVG } from './chapter.ts';
@@ -54,12 +55,16 @@ export class Journal {
   private readonly tabs = el('nav', 'ff-journal-tabs');
   private readonly page = el('div', 'ff-journal-page');
   private readonly closeButton = el('button', 'ff-journal-close');
+  /** How far the player has come, over every chapter. */
+  private readonly life = el('p', 'ff-journal-life');
   private pages: readonly JournalPage[] = [];
   private at = 0;
   private sketch: (id: string) => Sketch | null = () => null;
   private returnFocus: HTMLElement | null = null;
   private reduced = false;
   onClose: (() => void) | null = null;
+  /** A grown garden was pressed: play it again. */
+  onPlay: ((id: string) => void) | null = null;
 
   constructor() {
     this.root.hidden = true;
@@ -77,7 +82,7 @@ export class Journal {
     head.append(title, this.closeButton);
     this.tabs.setAttribute('aria-label', 'Chapters');
     this.book.append(this.tabs, this.page);
-    this.root.append(head, this.book);
+    this.root.append(head, this.life, this.book);
   }
 
   /** On the document, not the layer: a tap on the page's text drops focus to <body>, and Escape must still close. */
@@ -108,6 +113,7 @@ export class Journal {
   open(pages: readonly JournalPage[], start: number, sketch: (id: string) => Sketch | null): void {
     this.pages = pages;
     this.sketch = sketch;
+    this.life.textContent = lifetimeLine(pages);
     this.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.root.hidden = false;
     document.addEventListener('keydown', this.onKey);
@@ -190,7 +196,13 @@ export class Journal {
     const grid = el('ul', 'ff-journal-gardens');
     p.gardens.forEach((g, i) => {
       const li = el('li', 'ff-journal-garden');
-      const frame = el('div', 'ff-journal-frame');
+      // A grown garden is a button: it plays again (no coins; it never moves the player's place).
+      const frame = g.grown ? el('button', 'ff-journal-frame ff-journal-play') : el('div', 'ff-journal-frame');
+      if (frame instanceof HTMLButtonElement) {
+        frame.type = 'button';
+        frame.setAttribute('aria-label', `Play garden ${i + 1} again`);
+        frame.addEventListener('click', () => this.onPlay?.(g.id));
+      }
       const sk = g.grown ? this.sketch(g.id) : null;
       if (sk) {
         frame.style.setProperty('--ff-tilt', `${TILT[i % TILT.length]}deg`);
@@ -211,7 +223,7 @@ export class Journal {
     const next = this.arrow('forward', 'Next chapter', 1);
     pager.append(prev, el('span', 'ff-journal-where', `Chapter ${p.number} of ${this.pages.length}`), next);
 
-    this.page.replaceChildren(top, stats, el('h3', 'ff-journal-sub', p.grown > 0 ? 'Pressed from your gardens' : 'Your gardens will be pressed here'), grid, pager);
+    this.page.replaceChildren(top, stats, el('h3', 'ff-journal-sub', p.grown > 0 ? 'Tap a pressed garden to play it again' : 'Your gardens will be pressed here'), grid, pager);
   }
 
   private arrow(name: 'prev' | 'forward', label: string, dir: number): HTMLButtonElement {

@@ -21,7 +21,11 @@ export interface PolicyLevel {
   readonly estimatedSeconds: number;
 }
 
-export type NextReason = 'main' | 'retry' | 'warm-up' | 'breather-after-quit' | 'breather-after-long' | 'breather-after-hints';
+/**
+ * Why a level is on the board. `replay` is the player's own choice of a garden already grown (from
+ * the journal); the policy never picks one, and a replay is kept out of the play history.
+ */
+export type NextReason = 'main' | 'retry' | 'warm-up' | 'breather-after-quit' | 'breather-after-long' | 'breather-after-hints' | 'replay';
 
 export interface PlayRecord {
   readonly levelId: string;

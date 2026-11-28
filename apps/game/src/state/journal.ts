@@ -1,5 +1,5 @@
 import type { Board, PlayRecord } from '@firefly/core';
-import { chapterLine, chapterTotals } from './chapters.ts';
+import { chapterLine, chapterTotals, formatDuration } from './chapters.ts';
 import type { ChapterInfo } from './catalog.ts';
 
 /**
@@ -101,4 +101,19 @@ export function gardenSketch(board: Board, solution: ReadonlySet<number>): Sketc
     return solution.has(i) ? 'firefly' : 'path';
   });
   return { w: board.w, h: board.h, cells };
+}
+
+/**
+ * The journal's lifetime line, over every chapter: gardens grown, time in the garden and seals
+ * stamped ("23 gardens grown · 41:07 in the garden · 2 seals"). The time is left out once any
+ * chapter's totals are no longer whole (the play history keeps only recent plays).
+ */
+export function lifetimeLine(pages: readonly JournalPage[]): string {
+  const grown = pages.reduce((n, p) => n + p.grown, 0);
+  if (grown === 0) return 'Every garden you light is pressed in here.';
+  const seals = pages.filter((p) => p.state === 'done').length;
+  const parts = [`${grown} ${grown === 1 ? 'garden' : 'gardens'} grown`];
+  if (pages.every((p) => p.totalsKnown || p.grown === 0)) parts.push(`${formatDuration(pages.reduce((n, p) => n + p.seconds, 0))} in the garden`);
+  if (seals > 0) parts.push(`${seals} ${seals === 1 ? 'seal' : 'seals'}`);
+  return parts.join(' · ');
 }

@@ -113,6 +113,10 @@ guardrails check exactly the main path that ships.
   part of Pip and the friends, and `home.json` with each part's place and pivot). The game only
   moves sprites; its lights are one glow texture tinted by colour tokens. Plan:
   `docs/plans/2026-11-28-home-screen.md`.
+- **Back steps back inside the game.** Once past the home screen, `app.ts` holds one history
+  entry; a popstate closes the open sheet or journal, takes a garden to the map and the map home,
+  then re-arms the guard. Home holds none, so back there leaves. A replay (reason `replay`, the
+  journal's pressed gardens) never reaches the play history, the wallet or the chapter moment.
 - **Every launch opens on the home screen.** Its button runs what launch used to: back into a
   saved unfinished board, the map when a chapter's unlock flight waits or every garden glows,
   otherwise the next garden. Everything under it is inert while it is open.

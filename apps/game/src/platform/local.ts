@@ -1,3 +1,4 @@
+import { canVibrate, webHaptic } from './haptics.ts';
 import type { Platform } from './platform.ts';
 
 const PREFIX = 'firefly-garden:';
@@ -13,6 +14,7 @@ export function createLocalPlatform(): Platform {
     // The friends playtest hides rewarded ads (Phase 2 plan, decision 3): hints are coins only.
     rewardedAds: false,
     async init() {},
+    ...(canVibrate() ? { haptic: webHaptic } : {}),
     gameplayStart() {},
     gameplayStop() {},
     async showMidgame() {},

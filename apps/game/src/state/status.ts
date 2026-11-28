@@ -16,7 +16,8 @@ export interface StatusText {
 }
 
 export type Notice =
-  | { readonly kind: 'hint'; readonly hint: ShownHint }
+  /** `again`: the same pointing hint asked for again on the same board (shown free, said another way). */
+  | { readonly kind: 'hint'; readonly hint: ShownHint; readonly again?: boolean }
   | { readonly kind: 'locked' }
   /** This garden's free hints are used and no rewarded video is available here. */
   | { readonly kind: 'no-hints' }
@@ -40,9 +41,27 @@ const POINT_TITLES: Readonly<Record<TechniqueId, string>> = {
   'T3-count-bound': 'Look at the jar',
 };
 
+/**
+ * A pointing hint asked for again: the same ring, said another way and more concretely, so the
+ * button never seems to do nothing. It still never names the firefly's tile (hints never place).
+ */
+export const POINT_AGAIN: Readonly<Record<TechniqueId, string>> = {
+  'T1-needs-all': 'Count its open tiles, diagonals too. Each one needs a firefly.',
+  'T2-bush-room': 'Try each way to fit its fireflies. One tile is in every way.',
+  'T1-satisfied': 'Its dots are all gold, so every tile around it stays empty.',
+  'T3-overlap': 'Compare what each bush still needs. Their shared tiles decide it.',
+  'T2-one-source': 'Only one tile can send light here. That tile needs a firefly.',
+  'T4-lookahead': 'Leave one tile empty and play on. If it breaks, it needs a firefly.',
+  'T5-trial': 'Place one, play on a few moves. If it breaks, undo and try another.',
+  'T1-count-complete': 'The jar is empty: every tile still open stays empty.',
+  'T3-count-bound': 'Add up what each bush and dark tile needs. It uses every firefly.',
+};
+/** The same, for a pointing hint with no technique (the grader was stuck). */
+export const POINT_AGAIN_STUCK = 'Look for a dark tile that only one spot can light.';
+
 /** `jarLeft`: fireflies still in the jar (an empty jar on an unsolved board gets its own line). */
 export function boardStatus(ev: Evaluation, firstMove: boolean, coinsPerSolve: number, jarLeft = 1): StatusText {
-  if (ev.solved) return { title: 'The garden is glowing!', sub: `Solved · +${coinsPerSolve} coins`, tone: 'solved' };
+  if (ev.solved) return { title: 'The garden is glowing!', sub: coinsPerSolve > 0 ? `Solved · +${coinsPerSolve} coins` : 'Solved', tone: 'solved' };
   if (ev.conflicts.length > 0) {
     return { title: 'Fireflies can see each other', sub: 'Fireflies in the same row or column need a bush between them.', tone: 'warn' };
   }
@@ -72,7 +91,7 @@ export function noticeStatus(n: Notice): StatusText {
     case 'no-hints':
       return { title: 'No hints left here', sub: 'This garden\u2019s hints are used. The X marks you have stay.', tone: 'plain' };
     case 'tip-hold':
-      return { title: 'Mark your own X', sub: 'Hold a tile to mark it with an X. Hold again to clear it.', tone: 'glow' };
+      return { title: 'Mark your own X', sub: 'Hold a tile, or right-click, to mark an X. Hold again to clear it.', tone: 'glow' };
     case 'jar-empty':
       return { title: 'The jar is empty', sub: 'Tap a firefly on the board to call it back, then try another spot.', tone: 'plain' };
     case 'reset':
@@ -83,13 +102,15 @@ export function noticeStatus(n: Notice): StatusText {
       // A short one-line heading per kind; the reason goes in the sub-line, so a long reason
       // never grows the card (see the status-length test).
       const h = n.hint;
-      if (h.kind === 'remove') return { title: "That firefly can't stay", sub: h.reason, tone: 'glow' };
+      // A lifted firefly is help, not a telling-off: it flew home, and its tile keeps an X.
+      if (h.kind === 'remove') return { title: 'That one flew home', sub: h.reason, tone: 'glow' };
       if (h.kind === 'wrong-x') return { title: 'No firefly on this tile', sub: h.reason, tone: 'glow' };
       if (h.kind === 'cross') {
         // Worded for the lead reason's own tiles (the ringed ones), so title and line agree.
         const n = h.parts[0]?.cells.length ?? h.cells.length;
         return { title: n === 1 ? 'No firefly on this tile' : 'No fireflies on these tiles', sub: h.reason, tone: 'glow' };
       }
+      if (n.again) return { title: 'Same hint, a closer look', sub: h.technique === null ? POINT_AGAIN_STUCK : POINT_AGAIN[h.technique], tone: 'glow' };
       return { title: h.technique === null ? 'Look around here' : POINT_TITLES[h.technique], sub: h.reason, tone: 'glow' };
     }
   }
@@ -101,7 +122,8 @@ export function noticeStatus(n: Notice): StatusText {
  */
 export const FIRST_GARDEN: StatusText = {
   title: 'Light up every dark path',
-  sub: 'Tap a tile to send out a firefly. Bush dots fill as fireflies land.',
+  // The eight-neighbour rule in words from the first move (the playtest: shown, never said).
+  sub: 'Tap a tile to send out a firefly. A bush counts all 8 tiles around it.',
   tone: 'plain',
 };
 
@@ -132,8 +154,29 @@ export function litPercent(ev: Evaluation, needsLight: number): number {
 
 /** Where a solved garden sits: its place in a chapter, or a bonus (reserve) garden in an area. */
 export type GardenPlace =
-  | { readonly kind: 'main'; readonly index: number; readonly total: number; readonly area: string }
+  | { readonly kind: 'main'; readonly chapter: number; readonly index: number; readonly total: number; readonly area: string }
   | { readonly kind: 'bonus'; readonly area: string };
+
+/** The complete card's title: the garden's running number on the main path, when it has one. */
+export function completeTitle(number: number | null): string {
+  return number === null ? 'The garden is glowing!' : `Garden ${number} is glowing!`;
+}
+
+/**
+ * The garden screen's heading and its place line: "Garden 23", then "Chapter 3 · 3 of 10" where
+ * the row has room (`chapter` is the part narrow phones drop) and "3 of 10" where it doesn't.
+ */
+export function gardenHeading(place: { readonly number: number; readonly chapter: number; readonly index: number; readonly total: number } | null): {
+  readonly title: string; readonly chapter: string; readonly label: string; readonly spoken: string;
+} {
+  if (!place) return { title: 'Bonus garden', chapter: '', label: 'Bonus', spoken: 'Bonus garden' };
+  return {
+    title: `Garden ${place.number}`,
+    chapter: `Chapter ${place.chapter} · `,
+    label: `${place.index + 1} of ${place.total}`,
+    spoken: `Garden ${place.number}: chapter ${place.chapter}, garden ${place.index + 1} of ${place.total}`,
+  };
+}
 
 /** "m:ss" for a level clock in seconds. */
 export function clockText(seconds: number): string {
@@ -141,10 +184,14 @@ export function clockText(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** The level-complete card's line: which garden, how long, and any hints. */
+/**
+ * The level-complete card's line: which garden, how long, and any hints. Its title carries the
+ * garden's running number ("Garden 23 is glowing!", `completeTitle`), so the line gives its place
+ * in the chapter.
+ */
 export function completeLine(place: GardenPlace, seconds: number, hints: number): string {
   const where = place.kind === 'main'
-    ? `Garden ${place.index + 1} of ${place.total} in the ${place.area}.`
+    ? `Chapter ${place.chapter}, garden ${place.index + 1} of ${place.total}.`
     : `A bonus garden in the ${place.area}.`;
   const help = hints === 0 ? '' : ` with ${hints} ${hints === 1 ? 'hint' : 'hints'}`;
   return `${where} Solved in ${clockText(seconds)}${help}.`;
