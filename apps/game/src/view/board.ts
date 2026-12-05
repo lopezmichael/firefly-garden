@@ -254,6 +254,9 @@ export class BoardView {
   /** Keyboard focus ring (desktop portals): drawn only while the board has keyboard focus. */
   private readonly focusRing = new Graphics();
   private focusCell: number | null = null;
+  /** A mouse resting over a tile: a soft ring says what a click would act on (touch has none). */
+  private readonly hoverRing = new Graphics();
+  private hoverCell: number | null = null;
   /** The hint reason outline, one shape around every cell a hint names. */
   private readonly outline = new Graphics();
   /** The cells `outline` currently surrounds (sorted, joined), or null after a rebuild. */
@@ -310,7 +313,7 @@ export class BoardView {
     this.onPaint = opts.onPaint;
     this.onRelease = opts.onRelease;
     this.motion = !opts.reducedMotion;
-    this.stage.addChild(this.glowLayer, this.cellsLayer, this.beams, this.flashLayer, this.outline, this.particleLayer, this.ghostLayer, this.flightLayer, this.focusRing);
+    this.stage.addChild(this.glowLayer, this.cellsLayer, this.beams, this.flashLayer, this.outline, this.particleLayer, this.ghostLayer, this.flightLayer, this.hoverRing, this.focusRing);
     app.stage.addChild(this.stage);
     app.ticker.add((ticker) => this.tick(ticker.deltaMS));
     // A lost and restored WebGL context (common on phones in the background) needs a fresh frame.
@@ -419,6 +422,23 @@ export class BoardView {
   setFocus(cell: number | null): void {
     this.focusCell = cell;
     this.drawFocus();
+  }
+
+  private setHover(cell: number | null): void {
+    if (cell === this.hoverCell) return;
+    this.hoverCell = cell;
+    this.drawHover();
+  }
+
+  private drawHover(): void {
+    this.wake();
+    this.hoverRing.clear();
+    const v = this.hoverCell === null || this.state?.solved ? undefined : this.cells.find((c) => c.cell === this.hoverCell);
+    if (!v || !this.fit) return;
+    const { cell } = this.fit;
+    const inset = Math.max(2, Math.round(cell * 0.04));
+    this.hoverRing.roundRect(v.root.x + inset, v.root.y + inset, cell - 2 * inset, cell - 2 * inset, cell * 0.22)
+      .stroke({ width: 2, color: this.pal.glow, alpha: 0.55 });
   }
 
   private drawFocus(): void {
@@ -702,10 +722,14 @@ export class BoardView {
           root.on('pointerdown', (e) => {
             if (e.button === 0 && !e.ctrlKey) this.startPress(i, e.pointerId);
           });
-          root.on('pointerover', (e) => this.pressOver(i, e.buttons, e.pointerId));
+          root.on('pointerover', (e) => {
+            this.pressOver(i, e.buttons, e.pointerId);
+            if (e.pointerType === 'mouse') this.setHover(i);
+          });
           // Sliding off the tile before the hold lands cancels it (a held drag carries on).
           root.on('pointerout', (e) => {
             if (this.press && !this.press.held && this.press.cell === i && e.pointerId === this.press.pointer) this.endPress();
+            if (this.hoverCell === i) this.setHover(null);
           });
           root.on('rightclick', () => this.onHold?.(i));
         } else if (v.kind === 'bush') {
@@ -753,6 +777,9 @@ export class BoardView {
     }
     if (this.state) this.render(this.state, { quiet: true });
     this.drawFocus();
+    // A new level or size: the old hover belongs to tiles that are gone.
+    this.hoverCell = null;
+    this.hoverRing.clear();
   }
 
   /**
@@ -765,6 +792,8 @@ export class BoardView {
   render(state: BoardState, opts: { quiet?: boolean; removed?: number | null; arriving?: number | null; arrivalMs?: number } = {}): void {
     const prev = this.state;
     this.state = state;
+    // A solved garden takes no more clicks: its hover ring goes.
+    if (state.solved && this.hoverCell !== null) this.setHover(null);
     this.wake();
     if (!this.board || !this.fit) return;
     const { cell } = this.fit;

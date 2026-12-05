@@ -2,7 +2,7 @@ import { createLocalPlatform } from './local.ts';
 import type { Platform } from './platform.ts';
 import { createTestPlatform } from './test.ts';
 
-export type { Platform } from './platform.ts';
+export type { HapticKind, Platform } from './platform.ts';
 export type { AdOutcome, TestPlatform } from './test.ts';
 
 /**

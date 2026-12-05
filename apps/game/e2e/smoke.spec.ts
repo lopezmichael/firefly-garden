@@ -221,7 +221,7 @@ test('a hint crosses tiles out and says why; tapping a hint X says it again; und
   expect((await level(page)).crossed).toEqual(l.crossed);
 });
 
-test('a pointing hint rings a bush or tile and places nothing; asking again on the same board is free', async ({ page }) => {
+test('a pointing hint rings a bush or tile and places nothing; asking again is free and says it another way', async ({ page }) => {
   await open(page);
   await openWhereHintIs(page, 'point');
   await page.getByRole('button', { name: /^Hint/ }).click();
@@ -230,9 +230,13 @@ test('a pointing hint rings a bush or tile and places nothing; asking again on t
   expect(l.placed).toEqual([]);
   expect(l.crossed).toEqual([]);
   expect(l.hints).toBe(1);
-  // Again, with nothing changed: the same ring and line, and no hint used.
+  const first = await page.locator('.ff-status-sub').textContent();
+  // Again, with nothing changed: the same ring, said another way (so the button never seems dead),
+  // and no hint used.
   await page.getByRole('button', { name: /^Hint/ }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.locator('.ff-status-title')).toHaveText('Same hint, a closer look');
+  await expect(page.locator('.ff-status-sub')).not.toHaveText(first ?? '');
   expect((await level(page)).hints).toBe(1);
   expect((await level(page)).notice).toBe('hint');
 });
@@ -790,12 +794,15 @@ test('the map gives every chapter room on a small phone: no label over a stop, t
   expect(now!.y + now!.height).toBeLessThanOrEqual(568);
 });
 
-test('every garden shows its difficulty beside its place in the chapter', async ({ page }) => {
+test('every garden shows its running number, its place in the chapter and its difficulty', async ({ page }) => {
   await open(page);
   // The first garden is chapter 1's gentlest: one leaf of four, its word read out with its place.
   const row = page.locator('.ff-progress-row');
-  await expect(row.locator('.ff-sr')).toHaveText('Garden 1 of 10');
-  await expect(row.locator('[aria-hidden="true"]').first()).toHaveText('1 of 10');
+  await expect(row.locator('.ff-sr')).toHaveText('Garden 1: chapter 1, garden 1 of 10');
+  await expect(row.locator('[aria-hidden="true"]').first()).toHaveText('Chapter 1 · 1 of 10');
+  await expect(row.locator('.ff-chapter-prefix')).toBeHidden(); // 390 px: the row has room for "1 of 10" only
+  // The heading is the garden's running number across the whole path.
+  await expect(page.locator('.ff-top .ff-title, .ff-title').first()).toHaveText('Garden 1');
   await expect(row.locator('.ff-difficulty-word')).toHaveText('Easy');
   await expect(row.locator('.ff-difficulty')).toHaveAttribute('data-leaves', '1');
   await expect(row.locator('.ff-leaf-on')).toHaveCount(1);
@@ -896,3 +903,141 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
     expect(say.t).toBeGreaterThanOrEqual(title.b - 6);
   });
 }
+
+test('getting around: the map goes home, Escape continues, and back steps back inside the game until home', async ({ page }) => {
+  await open(page);
+  const first = await level(page);
+  await tapCell(page, first.answer[0]!);
+  await expect.poll(async () => (await level(page)).placed).toEqual([first.answer[0]]);
+  const map = page.locator('.ff-map');
+  const home = page.locator('.ff-home');
+  // Back on a garden opens the map (the board is parked, never lost); Escape there continues.
+  await page.goBack();
+  await expect(map).toBeVisible();
+  expect(page.url()).toContain('localhost');
+  await page.keyboard.press('Escape');
+  await expect(map).toBeHidden();
+  await expect.poll(async () => (await level(page))?.placed).toEqual([first.answer[0]]);
+  // The map's Home button opens the home screen, whose button carries on with the same board.
+  await page.locator('.ff-gear[aria-label="Garden map"]').click();
+  await page.locator('.ff-map-home').click();
+  await expect(home).toBeVisible();
+  await expect(map).toBeHidden();
+  await page.locator('.ff-home-go').click();
+  await expect(home).toBeHidden();
+  await expect.poll(async () => (await level(page))?.placed).toEqual([first.answer[0]]);
+  // A sheet open on the garden: back closes it first.
+  await page.locator('.ff-gear[aria-label=Settings]').first().click();
+  await expect(page.locator('.ff-sheet-done')).toBeInViewport();
+  await page.goBack();
+  await expect(page.locator('.ff-sheet-done')).toBeHidden();
+  // Garden, then map, then home; on home, back leaves the game.
+  await page.goBack();
+  await expect(map).toBeVisible();
+  await page.goBack();
+  await expect(home).toBeVisible();
+  await page.goBack();
+  await expect.poll(() => page.url()).not.toContain('localhost');
+});
+
+test('a grown garden replays from the journal: no coins, no chapter moment, and the next garden is still the next one', async ({ page }) => {
+  await open(page);
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  await page.evaluate((ids) => window.__ff.markSolved(ids), chapters[0]!.slice(0, 3));
+  await page.locator('.ff-gear[aria-label="Garden map"]').click();
+  // An opened chapter's stop is a button: its journal page.
+  await page.locator('.ff-map-bed-go').first().click();
+  await expect(page.locator('.ff-journal-layer')).toBeVisible();
+  await expect(page.locator('.ff-journal-play')).toHaveCount(3);
+  const coins = (await page.evaluate(() => window.__ff.wallet())).coins;
+  await page.locator('.ff-journal-play').nth(1).click();
+  await expect(page.locator('.ff-journal-layer')).toBeHidden();
+  await expect(page.locator('.ff-map')).toBeHidden();
+  expect((await level(page)).id).toBe(chapters[0]![1]);
+  await solveByTaps(page);
+  await expect(page.locator('.ff-complete')).toBeVisible();
+  await expect(page.locator('.ff-complete-chip')).toBeHidden();
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(coins);
+  const ends = (await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'level_end');
+  expect(ends.at(-1)).toEqual(expect.objectContaining({ reason: 'replay', outcome: 'solved' }));
+  for (const e of await page.evaluate(() => window.__ff.events())) expect(validateEvent(e), JSON.stringify(e)).toEqual([]);
+  await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  await page.locator('.ff-complete-next').click();
+  await expect.poll(async () => (await level(page)).id).toBe(chapters[0]![3]);
+});
+
+test('vibration: a tick on a placement, a knock on a clash, a soft buzz on a hint, a flourish on a solve; off means none', async ({ page }) => {
+  await open(page);
+  const buzzes = () => page.evaluate(() => [...window.__ff.platform.haptics]);
+  // The first garden's tiles 0 and 4 share a column with nothing between: the second clashes.
+  await tapCell(page, 0);
+  await expect.poll(buzzes).toEqual(['light']);
+  await tapCell(page, 4);
+  await expect.poll(buzzes).toEqual(['light', 'light', 'warn']);
+  await page.locator('.ff-quiet', { hasText: 'Undo' }).click();
+  await page.locator('.ff-quiet', { hasText: 'Undo' }).click();
+  await expect.poll(async () => (await level(page)).placed).toEqual([]);
+  await page.locator('.ff-hint').click();
+  await expect.poll(async () => (await buzzes()).includes('soft')).toBe(true);
+  await solveByTaps(page);
+  await expect.poll(async () => (await buzzes()).at(-1)).toBe('success');
+  // The setting: shown where the device can buzz; Off silences every buzz, and it is saved.
+  await page.locator('.ff-gear[aria-label=Settings]').first().click();
+  const row = page.getByRole('radiogroup', { name: 'Vibration' });
+  await expect(row).toBeVisible();
+  await row.getByRole('radio', { name: 'Off' }).click();
+  await page.locator('.ff-sheet-done').click();
+  const before = (await buzzes()).length;
+  await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  await page.locator('.ff-complete-next').click();
+  await tapCell(page, (await level(page)).answer[0]!);
+  await page.waitForTimeout(300);
+  expect((await buzzes()).length).toBe(before);
+  await page.reload();
+  await pastHome(page);
+  await page.locator('.ff-gear[aria-label=Settings]').first().click();
+  await expect(page.getByRole('radiogroup', { name: 'Vibration' }).getByRole('radio', { name: 'Off' })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('a replay never costs a board: a retried garden with fireflies on it comes back after the replay', async ({ page }) => {
+  await open(page);
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  const first = await level(page);
+  await tapCell(page, first.answer[0]!);
+  await tapCell(page, first.answer[1]!);
+  await expect.poll(async () => (await level(page)).placed.length).toBe(2);
+  // Map (parked), Continue (back as a retry with its fireflies, no moves yet), then map again.
+  const map = page.locator('.ff-gear[aria-label="Garden map"]');
+  await map.click();
+  await page.locator('.ff-map-continue').click();
+  await expect.poll(async () => (await level(page))?.placed.length).toBe(2);
+  await map.click();
+  await page.evaluate((ids) => window.__ff.markSolved(ids), [chapters[0]![5]!]);
+  await page.locator('.ff-map-home').click();
+  await page.locator('.ff-home-icon[aria-label="Garden journal"]').click();
+  await page.locator('.ff-journal-play').first().click();
+  await expect.poll(async () => (await level(page))?.id).toBe(chapters[0]![5]);
+  // A replay never waits behind the map: Continue goes to the real place, with its board.
+  await map.click();
+  await expect(page.locator('.ff-map-continue')).toContainText('Garden 1');
+  await page.locator('.ff-map-continue').click();
+  await expect.poll(async () => (await level(page))?.id).toBe(first.id);
+  expect((await level(page)).placed.length).toBe(2);
+});
+
+test('back on the home screen closes the journal or settings first, then leaves', async ({ page }) => {
+  await page.goto('/');
+  const home = page.locator('.ff-home:not([hidden])');
+  await expect(home).toBeVisible();
+  await page.locator('.ff-home-icon[aria-label="Garden journal"]').click();
+  await expect(page.locator('.ff-journal-layer')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.ff-journal-layer')).toBeHidden();
+  expect(page.url()).toContain('localhost');
+  await page.locator('.ff-home-icon[aria-label="Settings"]').click();
+  await page.locator('.ff-sheet-done').click();
+  // Closed with its own button: no guard is left behind, so one back leaves.
+  await page.waitForTimeout(200);
+  await page.goBack();
+  await expect.poll(() => page.url()).not.toContain('localhost');
+});

@@ -2,7 +2,7 @@ import { hintCell, hintStep, PLAYER_CONFIG } from '@firefly/core';
 import type { Evaluation, NextLevel, Transform } from '@firefly/core';
 import { AudioEngine } from '../audio/engine.ts';
 import type { AudioState, Voice } from '../audio/engine.ts';
-import type { Platform, TestPlatform } from '../platform/index.ts';
+import type { HapticKind, Platform, TestPlatform } from '../platform/index.ts';
 import type { Catalog } from '../state/catalog.ts';
 import { EVENT_LOG_KEY, EventLog, parseEventLog } from '../state/events.ts';
 import type { EventBody } from '../state/events.ts';
@@ -14,7 +14,7 @@ import { Session } from '../state/session.ts';
 import { cuesFor } from '../state/cues.ts';
 import type { Cue, Move } from '../state/cues.ts';
 import { describeCell } from '../state/describe.ts';
-import { boardStatus, completeLine, finishedStatus, FIRST_GARDEN, introStatus, noticeStatus, opensUntouched } from '../state/status.ts';
+import { boardStatus, completeLine, completeTitle, finishedStatus, gardenHeading, FIRST_GARDEN, introStatus, noticeStatus, opensUntouched } from '../state/status.ts';
 import type { Notice, StatusText } from '../state/status.ts';
 import { conflictWords, crossTipDue } from '../state/teach.ts';
 import type { TipId } from '../state/teach.ts';
@@ -200,26 +200,34 @@ export class GameApp {
       continue: () => this.leaveMap(),
       settings: () => this.openSettings(),
       journal: () => this.openJournal(),
+      home: () => this.goHome(),
+      chapter: (i) => this.openJournal(i),
     }, palette);
     this.homeScreen = new HomeScreen({
       go: () => this.leaveHome(),
       settings: () => this.openSettings(),
       journal: () => this.openJournal(),
     }, palette);
+    this.journal.onPlay = (id) => this.replay(id);
     this.journal.onClose = () => {
+      if (this.homeScreen.isOpen) this.releaseGuard();
       this.mapScreen.root.inert = false;
       this.homeScreen.root.inert = false;
     };
     this.settingsSheet = new SettingsSheet({
       sound: (on) => this.setSound(on),
       motion: (m) => this.setMotion(m),
+      vibration: (on) => this.setVibration(on),
       copyLog: () => this.copyLog(),
       copyCode: () => this.copyCode(),
       checkCode: (text) => this.checkCode(text),
       useCode: () => this.useCode(),
       forgetCode: () => { this.pendingCode = null; },
     });
-    this.settingsSheet.onClose = () => this.resumeClock();
+    this.settingsSheet.onClose = () => {
+      if (this.homeScreen.isOpen) this.releaseGuard();
+      this.resumeClock();
+    };
   }
 
   async start(): Promise<void> {
@@ -250,6 +258,7 @@ export class GameApp {
     this.audio.setMuted('setting', !this.settings.sound);
     this.audio.setMuted('hidden', document.hidden);
     this.setupKeyboard();
+    window.addEventListener('popstate', () => this.onPop());
     if (import.meta.env.DEV) this.fpsMeter();
     new ResizeObserver(() => this.layout()).observe(this.screen.boardHost);
     window.addEventListener('resize', () => this.updateBand());
@@ -402,6 +411,19 @@ export class GameApp {
     this.journal.setMotion(!reduced);
   }
 
+  private setVibration(on: boolean): void {
+    this.settings = { ...this.settings, vibration: on };
+    // A taste of it when turned on, so the player knows what they chose.
+    if (on) this.buzz('light');
+    this.scheduleSave();
+  }
+
+  /** A buzz, where the device has one and the player wants it (never under an ad). */
+  private buzz(kind: HapticKind): void {
+    if (!this.settings.vibration || this.adShowing) return;
+    this.platform.haptic?.(kind);
+  }
+
   private setSound(on: boolean): void {
     this.settings = { ...this.settings, sound: on };
     this.audio.setMuted('setting', !on);
@@ -415,13 +437,16 @@ export class GameApp {
   }
 
   /** The garden journal, over the map or the home screen (only they have its button). */
-  private openJournal(): void {
+  private openJournal(chapter?: number): void {
     const over = this.mapScreen.isOpen ? this.mapScreen : this.homeScreen.isOpen ? this.homeScreen : null;
     if (!over || this.journal.isOpen || this.chapterCard.isOpen || this.adShowing || this.settingsSheet.isOpen) return;
     const pages = journalPages(this.catalog.chapters, (id) => this.session.isSolved(id), this.session.progress.history,
       (id) => this.catalog.levels.get(id)?.tier ?? 1);
     // Open first, so the journal records the book button as where focus returns; then the map goes inert.
-    this.journal.open(pages, openingPage(pages), (id) => (this.session.isSolved(id) ? gardenSketch(this.catalog.board(id), this.catalog.solution(id)) : null));
+    const start = chapter !== undefined && pages[chapter] && pages[chapter].state !== 'dark' ? chapter : openingPage(pages);
+    this.journal.open(pages, start, (id) => (this.session.isSolved(id) ? gardenSketch(this.catalog.board(id), this.catalog.solution(id)) : null));
+    // Back closes the journal, even over the home screen (which otherwise holds no guard).
+    this.guardBack();
     over.root.inert = true;
   }
 
@@ -429,9 +454,12 @@ export class GameApp {
     if (this.adShowing || this.hintSheet.isOpen || this.settingsSheet.isOpen) return;
     this.play?.pause();
     const s = this.log.summary();
-    this.settingsSheet.open({ sound: this.settings.sound, motion: this.settings.motion, played: s.played, solved: s.solved, hints: s.hints,
+    this.settingsSheet.open({ sound: this.settings.sound, motion: this.settings.motion,
+      vibration: this.platform.haptic ? this.settings.vibration : null, played: s.played, solved: s.solved, hints: s.hints,
       canCarry: this.session.progress.history.length > 0 || this.session.progress.solved.size > 0,
       codes: browserCodec.supported });
+    // Back closes the sheet, even over the home screen (which otherwise holds no guard).
+    this.guardBack();
   }
 
   private async copyLog(): Promise<boolean> {
@@ -616,12 +644,23 @@ export class GameApp {
     const play = this.play, cur = this.current;
     // Peeking at the map from an untouched board is not a quit: the board waits, unchanged.
     const untouched = play !== null && play.placements === 0 && play.undos === 0 && play.hints === 0 && play.restarts === 0;
-    if (play && cur && !play.solved && untouched) {
+    // A replay never waits behind the map (Continue and home go to the player's real place).
+    if (play && cur && !play.solved && untouched && cur.reason !== 'replay') {
       play.pause();
       this.showMap();
       return;
     }
-    if (play && cur && !play.solved) {
+    if (play && cur && !play.solved && cur.reason === 'replay') {
+      // A replay left unfinished is simply put down: not a quit, never parked (it's grown already).
+      play.pause();
+      this.platform.gameplayStop();
+      this.emit({
+        type: 'level_end', level: cur.id, reason: cur.reason, attempt: this.attempt, outcome: 'quit', seconds: play.seconds,
+        placements: play.placements, undos: play.undos, restarts: play.restarts, hints: play.hints,
+      });
+      this.play = null;
+      this.current = null;
+    } else if (play && cur && !play.solved) {
       play.pause();
       this.platform.gameplayStop();
       const endedAt = Date.now();
@@ -671,7 +710,7 @@ export class GameApp {
       beds,
       coins: this.wallet.coins,
       continueLabel: nextMain ? 'Continue' : 'Every garden is glowing',
-      continueSub: nextPlace ? `Chapter ${chapterNo} · Garden ${nextPlace.index + 1}` : 'More gardens are on the way',
+      continueSub: nextPlace && nextMain ? `Garden ${this.gardenNumber(nextMain)} · Chapter ${chapterNo}` : 'More gardens are on the way',
       finished: !nextMain,
       flyFrom: unlock.from,
       motion: !this.reducedMotion(),
@@ -814,9 +853,11 @@ export class GameApp {
     const word = (id: string) => difficultyOf(this.catalog.levels.get(id)?.tier ?? 1).word;
     const where = (id: string) => {
       const p = this.catalog.place(id);
-      return p ? { chapter: this.catalog.chapters.indexOf(p.chapter) + 1, garden: p.index + 1 } : null;
+      return p ? { chapter: this.catalog.chapters.indexOf(p.chapter) + 1, garden: this.gardenNumber(id) ?? p.index + 1 } : null;
     };
     const nextMain = this.catalog.mainPath.find((id) => !solved(id));
+    // A board left waiting behind the map (the map's Home button): the button goes back to it.
+    if (this.waitingBoard()) return { kind: 'resume', at: where(this.current!.id), word: word(this.current!.id) };
     const saved = this.launchSave;
     if (saved && !solved(saved.levelId)) return { kind: 'resume', at: where(saved.levelId), word: word(saved.levelId) };
     if (this.session.progress.history.length === 0 && this.session.progress.solved.size === 0) return { kind: 'first' };
@@ -842,6 +883,149 @@ export class GameApp {
     this.homeScreen.root.inert = false;
     this.homeScreen.hide();
     for (const el of this.homeBackground()) el.inert = false;
+    this.guardBack();
+  }
+
+  /**
+   * Play a grown garden again, chosen from the journal (over the map or the home screen). The
+   * player's place is kept: a board saved at launch is parked as a retry first, and a board left
+   * on the map was parked when the map opened (an untouched one is simply put down).
+   */
+  private replay(id: string): void {
+    if (!this.session.isSolved(id) || !this.journal.isOpen || this.adShowing || this.settingsSheet.isOpen || this.chapterCard.isOpen) return;
+    this.journal.close();
+    if (this.homeScreen.isOpen) {
+      const saved = this.launchSave;
+      this.launchSave = null;
+      if (saved && saved.levelId !== id && !this.session.isSolved(saved.levelId) && this.catalog.mainIds.has(saved.levelId)) {
+        this.parked = [...this.parked.filter((p) => p.levelId !== saved.levelId), saved].slice(-MAX_PARKED);
+      }
+    }
+    if (this.mapScreen.isOpen) {
+      this.chapterRun++;
+      this.mapScreen.hide();
+      for (const el of this.mapBackground()) el.inert = false;
+    }
+    // A board still waiting behind the map or home has no moves this play, but may hold fireflies
+    // (a retry comes back with its board): keep it parked so the policy serves it again as it was.
+    if (this.waitingBoard()) this.putDownWaiting();
+    this.attempt = this.session.attempt(id);
+    this.show({ id, reason: 'replay' }, new Play(this.catalog.board(id), this.catalog.solution(id), this.clock, {}, this.rules(id)));
+    this.emit({ type: 'level_start', level: id, reason: 'replay', attempt: this.attempt });
+    this.screen.focusMap();
+    this.scheduleSave();
+  }
+
+  /** Close out the board waiting behind the map or home: logged as left, parked if it holds anything. */
+  private putDownWaiting(): void {
+    const play = this.play!, cur = this.current!;
+    play.pause();
+    this.platform.gameplayStop();
+    this.emit({
+      type: 'level_end', level: cur.id, reason: cur.reason, attempt: this.attempt, outcome: 'quit', seconds: play.seconds,
+      placements: play.placements, undos: play.undos, restarts: play.restarts, hints: play.hints,
+    });
+    const board = boardOf(play);
+    const holds = board.placed.length + board.locked.length + board.crossed.length + board.marks.length > 0;
+    if (cur.reason !== 'replay' && holds && this.catalog.mainIds.has(cur.id)) {
+      this.parked = [...this.parked.filter((p) => p.levelId !== cur.id), {
+        levelId: cur.id, key: this.catalog.levelKey(cur.id), reason: cur.reason, ...board,
+      }].slice(-MAX_PARKED);
+    }
+    this.play = null;
+    this.current = null;
+  }
+
+  /** An unsolved board on the play screen, paused behind the map or the home screen. */
+  private waitingBoard(): boolean {
+    return this.play !== null && !this.play.solved && this.current !== null;
+  }
+
+  /**
+   * The map's Home button (and back on the map): the map closes and the home screen opens over
+   * whatever waits on the play screen. Never while the chapter card, the journal, a sheet or an
+   * ad is up, or while the map is inert through a chapter's moves.
+   */
+  private goHome(): void {
+    if (!this.mapScreen.isOpen || this.mapScreen.root.inert || this.chapterCard.isOpen || this.journal.isOpen
+      || this.settingsSheet.isOpen || this.hintSheet.isOpen || this.adShowing) return;
+    this.chapterRun++;
+    this.mapScreen.hide();
+    for (const el of this.mapBackground()) el.inert = false;
+    this.releaseGuard();
+    this.showHome();
+  }
+
+  // ---------------------------------------------------------------- back gesture
+
+  /**
+   * One history entry guards the game while the player is past the home screen, so the browser's
+   * or Android's back gesture steps back inside the game (a sheet or the journal closes, a garden
+   * goes to the map, the map goes home) instead of leaving it. On the home screen there is no
+   * guard: back leaves, as a player expects.
+   */
+  private backGuarded = false;
+  /** The next popstate is the game's own `history.back()` (giving up the guard): ignore it. */
+  private ignorePop = false;
+
+  /**
+   * Give up the guard entry (home is where back leaves the game); its popstate is ours, ignored.
+   * Only while the guard is the current entry: in a portal's frame the page may have pushed its
+   * own since, and stepping back then would take the player off the portal page instead.
+   */
+  private releaseGuard(): void {
+    if (!this.backGuarded) return;
+    this.backGuarded = false;
+    if (history.state?.firefly === 'guard') {
+      this.ignorePop = true;
+      history.back();
+    }
+  }
+
+  private guardBack(): void {
+    // A give-up still on its way (its popstate not yet in): arming now would be undone by it.
+    if (this.backGuarded || this.ignorePop) return;
+    try {
+      history.pushState({ firefly: 'guard' }, '');
+      this.backGuarded = true;
+    } catch {
+      // A sandboxed frame may refuse history: back then behaves as the page's own, as before.
+    }
+  }
+
+  private onPop(): void {
+    this.backGuarded = false;
+    if (this.ignorePop) {
+      this.ignorePop = false;
+      // The player moved on before the give-up landed (left home, or opened the journal or a sheet
+      // over it again): arm the guard now.
+      if (!this.homeScreen.isOpen || this.journal.isOpen || this.settingsSheet.isOpen) this.guardBack();
+      return;
+    }
+    if (this.back()) this.guardBack();
+  }
+
+  /** One step back inside the game. False on the home screen: there, back leaves the game. */
+  private back(): boolean {
+    if (this.adShowing) return true;
+    // A sheet or the journal closes first; over the home screen, home then holds no guard.
+    const overHome = this.homeScreen.isOpen;
+    if (this.settingsSheet.isOpen || this.hintSheet.isOpen || this.journal.isOpen) {
+      if (this.settingsSheet.isOpen) this.settingsSheet.close();
+      else if (this.hintSheet.isOpen) this.hintSheet.close();
+      else this.journal.close();
+      return !overHome;
+    }
+    if (overHome) return false;
+    if (this.mapScreen.isOpen) {
+      // The chapter card and its moves own the map until Start: back waits.
+      if (this.chapterCard.isOpen || this.mapScreen.root.inert) return true;
+      this.goHome();
+      // goHome gave up the guard itself; home holds none.
+      return false;
+    }
+    this.openMap();
+    return true;
   }
 
   /**
@@ -851,6 +1035,12 @@ export class GameApp {
   private leaveHome(): void {
     if (!this.homeScreen.isOpen || this.journal.isOpen || this.settingsSheet.isOpen || this.adShowing) return;
     const start = this.homeStart();
+    if (this.waitingBoard()) {
+      this.closeHome();
+      this.resumeClock();
+      this.screen.focusMap();
+      return;
+    }
     const saved = this.launchSave;
     this.launchSave = null;
     this.closeHome();
@@ -903,16 +1093,22 @@ export class GameApp {
     const chapter = place?.chapter ?? this.chapterForProgress();
     const dots = chapter.levels.map((id, i): 'done' | 'now' | 'todo' =>
       place && i === place.index ? 'now' : this.session.isSolved(id) ? 'done' : 'todo');
-    // "3 of 10" beside the difficulty (screen readers hear "Garden 3 of 10"): the row is narrow on phones.
-    const label = place
-      ? `${place.index + 1} of ${chapter.levels.length}`
-      : 'Bonus garden';
+    // The heading is the garden's running number ("Garden 23": how far the player has come); the
+    // row beside the difficulty gives its place in the chapter.
+    const number = this.gardenNumber(next.id);
+    const heading = gardenHeading(place && number !== null
+      ? { number, chapter: this.catalog.chapters.indexOf(place.chapter) + 1, index: place.index, total: chapter.levels.length } : null);
     const level = this.catalog.levels.get(next.id);
-    this.screen.setChapter(label, `The ${chapter.area}`, dots, level ? difficultyOf(level.tier) : undefined,
-      place ? `Garden ${label}` : label);
+    this.screen.setChapter(heading.label, heading.title, dots, level ? difficultyOf(level.tier) : undefined, heading.spoken, heading.chapter);
     this.refresh(true);
     this.resumeClock();
     this.platform.gameplayStart();
+  }
+
+  /** A main-path garden's running number (1 to the path's length), or null for a bonus garden. */
+  private gardenNumber(id: string): number | null {
+    const i = this.catalog.mainPath.indexOf(id);
+    return i < 0 ? null : i + 1;
   }
 
   /** For a detour level: the chapter of the next main-path level, for the progress dots. */
@@ -967,23 +1163,26 @@ export class GameApp {
       this.tips.add('cross');
       this.notice = { kind: 'tip-cross' };
     }
-    // After a hint first crosses tiles, the next move teaches the player to mark their own (once).
+    // The player's own X is taught once: after a hint first crosses tiles, or, in an opening
+    // garden, by the fourth firefly placed (the playtest: most players never met the hold).
     if ((r === 'placed' || r === 'removed') && !this.notice && !this.tips.has('hold-x')
-      && play.crossGroups.some((g) => g.technique !== 'wrong')) {
+      && (play.crossGroups.some((g) => g.technique !== 'wrong') || (this.isOpening(this.current!.id) && play.placements >= 4))) {
       this.tips.add('hold-x');
       this.notice = { kind: 'tip-hold' };
     }
-    if (r === 'marked' || (hold && r === 'cleared')) this.platform.haptic?.('light');
+    if (r === 'marked' || (hold && r === 'cleared')) this.buzz('light');
     // A placed firefly flies out of the jar and lands when it arrives; a lifted one flies home
     // (a hold on a firefly lifts it too, leaving the X).
     const lifted = r === 'removed' || (r === 'marked' && hadFirefly);
     const flew = r === 'placed' ? this.flight(cell, 'out', false) : lifted ? this.flight(cell, 'home', false) : false;
+    // The tick first: a clash's knock (playCues) or a solve's flourish replaces it (a new pattern
+    // cancels the running one).
+    if (r === 'placed') this.buzz('light');
     if (r === 'placed' || lifted) {
       this.playCues(cuesFor(before, play.evaluation, r === 'placed' ? this.placeMove('placed', cell) : { kind: 'removed' }), flew ? FLIGHT_MS - 80 : 0);
     }
     this.refresh(false, null, flew && r === 'placed' ? cell : null);
     if (viaKeyboard) this.announceFocus(true);
-    if (r === 'placed') this.platform.haptic?.('light');
     if (play.solved) this.solved();
     else if (r !== 'locked') this.scheduleSave();
   }
@@ -1031,9 +1230,11 @@ export class GameApp {
     // The same pointing hint on the same board: show it again, free (nothing new to learn).
     if (play.repeatsPoint(peek)) {
       play.reshow(peek);
-      this.notice = { kind: 'hint', hint: peek };
+      // Said another way, so the button never seems to do nothing.
+      this.notice = { kind: 'hint', hint: peek, again: true };
       this.refresh();
-      this.screen.announce(peek.reason);
+      this.buzz('soft');
+      this.screen.announce(noticeStatus(this.notice).sub);
       return;
     }
     // One tap: the garden's free hints first, then any saved from an earlier video. Only once
@@ -1092,16 +1293,19 @@ export class GameApp {
     const cur = this.current!;
     play.pause();
     this.platform.gameplayStop();
-    this.platform.haptic?.('success');
+    this.buzz('success');
     const before = this.wallet.coins;
+    // A replay (a grown garden chosen from the journal) earns nothing, finishes no chapter and stays
+    // out of the play history, so breathers, journal totals and the hint economy never see it.
+    const replay = cur.reason === 'replay';
     // Asked before this solve is recorded: did it finish the chapter?
-    const chapter = chapterFinishedBy(this.catalog.chapters, cur.id, (id) => this.session.isSolved(id));
-    this.wallet.creditSolve();
+    const chapter = replay ? null : chapterFinishedBy(this.catalog.chapters, cur.id, (id) => this.session.isSolved(id));
+    if (!replay) this.wallet.creditSolve();
     const garden = this.wallet.coins - before;
     // The chapter bonus is credited (and saved) now, so a reload can't lose it; the chapter card shows it.
     if (chapter !== null) this.wallet.creditChapter();
     this.chapterMoment = chapter;
-    this.session.record({ levelId: cur.id, reason: cur.reason, solved: true, seconds: play.seconds, hints: play.hints, endedAt: Date.now() });
+    if (!replay) this.session.record({ levelId: cur.id, reason: cur.reason, solved: true, seconds: play.seconds, hints: play.hints, endedAt: Date.now() });
     this.emit({
       type: 'level_end', level: cur.id, reason: cur.reason, attempt: this.attempt, outcome: 'solved', seconds: play.seconds,
       placements: play.placements, undos: play.undos, restarts: play.restarts, hints: play.hints,
@@ -1120,7 +1324,7 @@ export class GameApp {
     this.solvedAt = Date.now();
     // The +10 flies from the card's chip once it has risen in (its CSS: 400 ms after the card, over
     // 700 ms), then lands in the coin pill, which counts up.
-    this.screen.landCoins(before, before + garden, starts === null ? 0 : cardDelay + 1150 + 560);
+    this.screen.landCoins(before, before + garden, starts === null || garden === 0 ? 0 : cardDelay + 1150 + 560);
     // Without a celebration no firefly flies to the progress track: the dash turns gold now. With
     // one, it turns gold as the first lands; and once the last is due it is gold whatever happened
     // (reduced motion switched on, a resize cancelling the flights, the map opened).
@@ -1132,8 +1336,9 @@ export class GameApp {
         this.screen.lightProgress(false);
       }, due);
     }
-    this.screen.showComplete({ sub, coins, more, ...(chapter !== null ? { nextLabel: 'Finish the chapter' } : {}) }, cardDelay, cardReady);
-    this.screen.announce(`Solved! The garden is glowing. ${sub} ${coins} coins earned.`);
+    const title = completeTitle(this.gardenNumber(cur.id));
+    this.screen.showComplete({ title, sub, coins, more, ...(chapter !== null ? { nextLabel: 'Finish the chapter' } : {}) }, cardDelay, cardReady);
+    this.screen.announce(`Solved! ${title} ${sub}${coins > 0 ? ` ${coins} coins earned.` : ''}`);
     this.screen.focusNext();
   }
 
@@ -1141,7 +1346,7 @@ export class GameApp {
   private solvedLine(levelId: string, seconds: number, hints: number): string {
     const place = this.catalog.place(levelId);
     return completeLine(place
-      ? { kind: 'main', index: place.index, total: place.chapter.levels.length, area: place.chapter.area }
+      ? { kind: 'main', chapter: this.catalog.chapters.indexOf(place.chapter) + 1, index: place.index, total: place.chapter.levels.length, area: place.chapter.area }
       : { kind: 'bonus', area: this.chapterForProgress().area }, seconds, hints);
   }
 
@@ -1169,6 +1374,9 @@ export class GameApp {
   /** Play cues now, or after `delayMs` (a firefly still flying in rings when it lands). */
   private playCues(cues: readonly Cue[], delayMs = 0): void {
     if (cues.length === 0) return;
+    // A clash buzzes at once (it is a warning, not a landing); a hint gets a soft one.
+    if (cues.some((c) => c.kind === 'conflict')) this.buzz('warn');
+    else if (cues.some((c) => c.kind === 'hint')) this.buzz('soft');
     const go = () => {
       for (const c of cues) this.audio.play(VOICE[c.kind], c.kind === 'place' || c.kind === 'hint' ? c.pitch : 0.5);
     };
@@ -1208,6 +1416,13 @@ export class GameApp {
 
   private key(e: KeyboardEvent): void {
     if (e.defaultPrevented) return;
+    // Escape on the map is Continue (a sheet, the journal or the chapter card takes its own Escape).
+    if (e.key === 'Escape' && this.mapScreen.isOpen && this.mapScreen.canContinue && !this.mapScreen.root.inert && !this.chapterCard.isOpen && !this.journal.isOpen
+      && !this.homeScreen.isOpen && !this.settingsSheet.isOpen && !this.hintSheet.isOpen && !this.adShowing) {
+      e.preventDefault();
+      this.leaveMap();
+      return;
+    }
     const a = keyAction(e);
     const play = this.play;
     if (!a || !play || play.solved || this.blocked()) return;
@@ -1453,7 +1668,7 @@ export class GameApp {
     }) ? this.opening : null;
     const status = opening ? opening
       : ev.solved || !this.notice
-        ? boardStatus(ev, untouched, PLAYER_CONFIG.economy.coinsPerSolve, play.remaining)
+        ? boardStatus(ev, untouched, this.current?.reason === 'replay' ? 0 : PLAYER_CONFIG.economy.coinsPerSolve, play.remaining)
         : noticeStatus(this.notice);
     this.screen.setStatus(status);
     this.screen.setJar(play.remaining, play.jarSize);

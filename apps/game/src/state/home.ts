@@ -8,6 +8,7 @@ export type HomeStart =
   /** Never played: the first garden. */
   | { readonly kind: 'first' }
   /** A garden left unfinished, waiting as it was left (`at` is null for one off the chapters' path, a detour). */
+  /** `garden` is the running number on the main path ("Back to garden 23"). */
   | { readonly kind: 'resume'; readonly at: { readonly chapter: number; readonly garden: number } | null; readonly word: string }
   /** A chapter finished since the map last showed it: its unlock flight waits on the map. */
   | { readonly kind: 'unlock'; readonly chapter: number }

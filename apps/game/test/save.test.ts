@@ -37,7 +37,7 @@ function good(): SaveData {
       marks: [outside[2]!],
       seconds: 12, placements: 3, undos: 1, restarts: 0, hints: 1, priorHints: 2 },
     parked: [],
-    settings: { sound: false, motion: 'off' },
+    settings: { sound: false, motion: 'off', vibration: false },
     tips: new Set(['cross']),
     mapSeen: new Set(),
   };
@@ -195,8 +195,29 @@ describe('save validation (rules.md)', () => {
     expect(parseSave(raw, catalog, NOW, fresh).data!.history).toHaveLength(HISTORY_CAP);
   });
 
+  it('a replay is only ever of a grown garden, and is never parked (an edited save)', () => {
+    const unsolved = parseSave(tamper((o) => { (o.current as Record<string, unknown>).reason = 'replay'; }), catalog, NOW, fresh);
+    expect(unsolved.data!.current).toBeNull();
+    expect(unsolved.problems.join()).toMatch(/replay/);
+    const grown = parseSave(tamper((o) => {
+      (o.current as Record<string, unknown>).reason = 'replay';
+      o.solved = [...(o.solved as string[]), id];
+    }), catalog, NOW, fresh);
+    expect(grown.data!.current?.reason).toBe('replay');
+    const parked = parseSave(tamper((o) => {
+      const c = { ...(o.current as Record<string, unknown>), reason: 'replay' };
+      o.current = null;
+      o.parked = [c];
+    }), catalog, NOW, fresh);
+    expect(parked.data!.parked).toEqual([]);
+  });
+
   it('falls back to default settings field by field', () => {
     expect(parseSave(tamper((o) => { o.settings = { sound: 'yes', motion: 'wild' }; }), catalog, NOW, fresh).data!.settings).toEqual(DEFAULT_SETTINGS);
+    // A save from before Vibration existed keeps its choices and gets vibration on (the default).
+    expect(parseSave(tamper((o) => { o.settings = { sound: false, motion: 'on' }; }), catalog, NOW, fresh).data!.settings)
+      .toEqual({ sound: false, motion: 'on', vibration: true });
+    expect(parseSave(tamper((o) => { o.settings = { sound: true, motion: 'on', vibration: 'buzz' }; }), catalog, NOW, fresh).data!.settings.vibration).toBe(true);
   });
 
   it('ignores prototype keys and extra fields', () => {

@@ -24,7 +24,7 @@ export interface Codec {
  * inflated text is capped at the save's own size limit while it streams (a small code can't expand
  * into a huge one), and what comes out goes through `parseSave`, field by field. What stays with
  * the device: the analytics install id and sitting count (a code never carries them, so two devices
- * never share an id) and the sound and motion settings (preferences of the device, not the garden).
+ * never share an id) and the sound, motion and vibration settings (preferences of the device, not the garden).
  */
 
 const PREFIX = 'FG1';
@@ -117,7 +117,7 @@ export async function readGardenCode(text: string, catalog: Catalog, now: number
   try {
     merged = JSON.stringify({
       ...json, install: device.install, session: device.session,
-      settings: { sound: device.settings.sound, motion: device.settings.motion },
+      settings: { sound: device.settings.sound, motion: device.settings.motion, vibration: device.settings.vibration },
     });
   } catch {
     // JSON nested deep enough to overflow the stack (it parses, but won't stringify back).
