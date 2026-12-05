@@ -85,7 +85,7 @@ export interface HintOptions {
  * Each is said about the ringed bush or tile; the firefly itself is left to the player.
  */
 export const HINT_REASONS: Readonly<Record<TechniqueId, string>> = {
-  'T1-needs-all': 'This bush needs a firefly in every open spot around it.',
+  'T1-needs-all': 'This bush needs a firefly on every open tile around it, diagonals too.',
   'T1-satisfied': 'This bush already has all its fireflies.',
   'T2-one-source': 'This dark tile can only be lit from one spot. Which?',
   'T2-bush-room': 'Every way to fit this bush’s fireflies shares a spot. Which?',

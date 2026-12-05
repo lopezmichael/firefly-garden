@@ -43,6 +43,10 @@ export interface MapHandlers {
   continue(): void;
   settings(): void;
   journal(): void;
+  /** Back to the home screen. */
+  home(): void;
+  /** A chapter's stop (opened or finished): its page in the journal. */
+  chapter(index: number): void;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -144,7 +148,7 @@ export class MapScreen {
   /** Called once the on-demand flight is over: landed, or stopped (closed, motion turned off). */
   private landed: (() => void) | null = null;
 
-  constructor(handlers: MapHandlers, private readonly palette: Palette) {
+  constructor(private readonly handlers: MapHandlers, private readonly palette: Palette) {
     this.root.setAttribute('aria-labelledby', 'ff-map-title');
     this.root.hidden = true;
     const sky = el('div', 'ff-map-sky');
@@ -166,9 +170,16 @@ export class MapScreen {
     book.setAttribute('aria-label', 'Garden journal');
     book.append(icon('book'));
     book.addEventListener('click', () => handlers.journal());
+    const home = el('button', 'ff-gear ff-map-home');
+    home.type = 'button';
+    home.setAttribute('aria-label', 'Home');
+    home.append(icon('home'));
+    home.addEventListener('click', () => handlers.home());
+    const left = el('div', 'ff-map-top-left');
+    left.append(home, title);
     const right = el('div', 'ff-map-top-right');
     right.append(book, coinBox, gear);
-    top.append(title, right);
+    top.append(left, right);
 
     const card = el('div', 'ff-map-card');
     const head = el('div', 'ff-map-card-head');
@@ -196,20 +207,36 @@ export class MapScreen {
     return !this.root.hidden;
   }
 
+  /** Continue leads somewhere (not once every garden glows). */
+  get canContinue(): boolean {
+    return !this.continueButton.disabled;
+  }
+
   show(view: MapView): void {
     this.view = view;
     this.coins.textContent = String(view.coins);
     this.areaName.textContent = `The ${view.area}`;
     this.areaCount.textContent = `${view.solved} of ${view.total}`;
     this.areaFill.style.width = `${view.total === 0 ? 0 : Math.round((view.solved / view.total) * 100)}%`;
-    this.beds.replaceChildren(...view.beds.map((b) => {
+    this.beds.replaceChildren(...view.beds.map((b, i) => {
       const li = el('li', 'ff-map-bed');
       li.dataset.state = b.state;
       const what = b.state === 'done' ? `${b.solved} of ${b.total} glowing`
         : b.waiting ? `${b.solved} of ${b.total} · a garden is waiting`
           : b.state === 'now' ? `${b.solved} of ${b.total} · you are here` : 'Still dark';
       li.dataset.waiting = String(b.waiting);
-      li.append(el('strong', undefined, b.title), el('span', undefined, what));
+      const words = [el('strong', undefined, b.title), el('span', undefined, what)];
+      if (b.state === 'dark') {
+        li.append(...words);
+        return li;
+      }
+      // An opened chapter's label is a button: its page in the journal, where its gardens replay.
+      const go = el('button', 'ff-map-bed-go');
+      go.type = 'button';
+      go.setAttribute('aria-label', `${b.title}, ${what}. Open its journal page`);
+      go.append(...words);
+      go.addEventListener('click', () => this.handlers.chapter(i));
+      li.append(go);
       return li;
     }));
     this.continueLabel.textContent = view.continueLabel;
@@ -335,6 +362,9 @@ export class MapScreen {
         g.append(lock);
       } else {
         g.append(bushlet(b.state === 'done' ? 3 : 1));
+        // The stop itself opens the chapter's journal page too (its label is the accessible button).
+        g.classList.add('ff-mstop-go');
+        g.addEventListener('click', () => this.handlers.chapter(i));
       }
       if (b.state === 'now') g.append(svg('circle', { r: 38 }, 'ff-mstop-dash'));
       parts.push(g);

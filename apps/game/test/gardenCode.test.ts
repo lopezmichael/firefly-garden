@@ -18,7 +18,7 @@ const NOW = Date.UTC(2026, 10, 27, 18);
 const id = catalog.mainPath[4]!;
 const solution = [...catalog.solution(id)];
 const wrong = catalog.board(id).paths.find((c) => !catalog.solution(id).has(c))!;
-const device: DeviceFields = { install: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', session: 9, settings: { sound: true, motion: 'device' } };
+const device: DeviceFields = { install: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', session: 9, settings: { sound: true, motion: 'device', vibration: false } };
 
 function garden(): SaveData {
   return {
@@ -27,7 +27,7 @@ function garden(): SaveData {
     history: catalog.mainPath.slice(0, 4).map((l, i) => ({ levelId: l, reason: 'main' as const, solved: true, seconds: 30 + i, hints: 0, endedAt: NOW - 1000 * (4 - i) })),
     playedReserve: new Set(), quitMain: new Set(),
     current: { levelId: id, key: catalog.levelKey(id), reason: 'main', placed: [solution[1]!], locked: [solution[0]!], crossed: [], marks: [], seconds: 12, placements: 3, undos: 1, restarts: 0, hints: 1, priorHints: 0 },
-    parked: [], settings: { sound: false, motion: 'off' }, tips: new Set(['cross']), mapSeen: new Set(),
+    parked: [], settings: { sound: false, motion: 'off', vibration: false }, tips: new Set(['cross']), mapSeen: new Set(),
   };
 }
 
@@ -129,7 +129,7 @@ describe('garden code', () => {
     const coord = (c: number) => [Math.floor(c / catalog.board(id).w), c % catalog.board(id).w];
     const evil = {
       ...json, coins: MAX_COINS * 10, bank: 999, install: 'ffffffffffffffffffffffffffffffff', session: 5,
-      settings: { sound: false, motion: 'off' }, solved: [...(json.solved as string[]), 'not-a-level', '__proto__'],
+      settings: { sound: false, motion: 'off', vibration: false }, solved: [...(json.solved as string[]), 'not-a-level', '__proto__'],
       current: { ...cur, locked: [coord(wrong)] }, ['__proto__']: { polluted: true },
     };
     const r = await readGardenCode(codeOf(JSON.stringify(evil)), catalog, NOW, device, browserCodec);
