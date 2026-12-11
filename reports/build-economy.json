@@ -12,6 +12,7 @@
   "startingCoins": 60,
   "chapterBonus": 30,
   "leaf": 5,
+  "cleanChapter": 100,
   "daily": 25,
   "dailySeconds": 120,
   "welcome": 10,
@@ -95,7 +96,7 @@
   902,
   922
  ],
- "coinsPerMinute": 7.956310390584337,
+ "coinsPerMinute": 8.167598654901543,
  "islandMinutes": [
   194.7984825842652,
   253.1287806099327,
@@ -114,6 +115,7 @@
   "leaf": 175.0174999998771,
   "doubler": 66.55099999999914,
   "chapter": 149.99999999998445,
+  "clean": 39.19999999999991,
   "chapterDoubler": 67.41000000000217,
   "replay": 49.72650000000183
  },
@@ -140,12 +142,12 @@
      "island": "Rose Bed",
      "price": 1155,
      "mainPathCovers": 0.7411255411255411,
-     "byOwnEnd": 0.9779,
+     "byOwnEnd": 0.9911500000000001,
      "byOwnEndByProfile": {
       "newcomer": 0.9975,
-      "casual": 0.9905,
-      "puzzler": 0.955,
-      "expert": 0.8385
+      "casual": 0.9925,
+      "puzzler": 0.9835,
+      "expert": 0.9715
      },
      "byNextEnd": 1,
      "noExtrasByOwnEnd": 0,
@@ -155,12 +157,12 @@
      "island": "Orchard",
      "price": 1155,
      "mainPathCovers": 0.7393939393939394,
-     "byOwnEnd": 0.9837250000000001,
+     "byOwnEnd": 0.996275,
      "byOwnEndByProfile": {
       "newcomer": 0.9995,
-      "casual": 0.9935,
-      "puzzler": 0.9695,
-      "expert": 0.858
+      "casual": 0.996,
+      "puzzler": 0.9925,
+      "expert": 0.9945
      },
      "byNextEnd": 1,
      "noExtrasByOwnEnd": 0,
@@ -170,12 +172,12 @@
      "island": "Mushroom Glade",
      "price": 1185,
      "mainPathCovers": 0.739240506329114,
-     "byOwnEnd": 0.989825,
+     "byOwnEnd": 0.99825,
      "byOwnEndByProfile": {
       "newcomer": 0.999,
-      "casual": 0.997,
-      "puzzler": 0.981,
-      "expert": 0.9055
+      "casual": 0.998,
+      "puzzler": 0.9975,
+      "expert": 0.999
      },
      "byNextEnd": 1,
      "noExtrasByOwnEnd": 0,
@@ -185,12 +187,12 @@
      "island": "Moon Meadow",
      "price": 1220,
      "mainPathCovers": 0.739344262295082,
-     "byOwnEnd": 0.993875,
+     "byOwnEnd": 0.9996750000000001,
      "byOwnEndByProfile": {
       "newcomer": 1,
-      "casual": 0.999,
-      "puzzler": 0.9885,
-      "expert": 0.9325
+      "casual": 0.9995,
+      "puzzler": 0.9995,
+      "expert": 1
      },
      "byNextEnd": 1,
      "noExtrasByOwnEnd": 0,
@@ -200,12 +202,12 @@
      "island": "Lantern Walk",
      "price": 1170,
      "mainPathCovers": 0.7418803418803419,
-     "byOwnEnd": 0.9944,
+     "byOwnEnd": 0.9996750000000001,
      "byOwnEndByProfile": {
       "newcomer": 1,
-      "casual": 0.999,
-      "puzzler": 0.9905,
-      "expert": 0.935
+      "casual": 0.9995,
+      "puzzler": 0.9995,
+      "expert": 1
      },
      "byNextEnd": 1,
      "noExtrasByOwnEnd": 0,
@@ -215,12 +217,12 @@
      "island": "Koi Pond",
      "price": 1225,
      "mainPathCovers": 0.7395918367346939,
-     "byOwnEnd": 0.9942500000000001,
+     "byOwnEnd": 0.9997750000000001,
      "byOwnEndByProfile": {
       "newcomer": 1,
-      "casual": 0.9985,
-      "puzzler": 0.9905,
-      "expert": 0.9365
+      "casual": 0.9995,
+      "puzzler": 1,
+      "expert": 1
      },
      "byNextEnd": 1,
      "noExtrasByOwnEnd": 0,
@@ -230,12 +232,12 @@
      "island": "Stone Bridge",
      "price": 1220,
      "mainPathCovers": 0.739344262295082,
-     "byOwnEnd": 0.99495,
+     "byOwnEnd": 0.9997750000000001,
      "byOwnEndByProfile": {
       "newcomer": 1,
-      "casual": 0.999,
-      "puzzler": 0.9915,
-      "expert": 0.942
+      "casual": 0.9995,
+      "puzzler": 1,
+      "expert": 1
      },
      "byNextEnd": 1,
      "noExtrasByOwnEnd": 0,
@@ -245,14 +247,14 @@
      "island": "Old Greenhouse",
      "price": 1245,
      "mainPathCovers": 0.7405622489959839,
-     "byOwnEnd": 0.9948,
+     "byOwnEnd": 0.9995499999999999,
      "byOwnEndByProfile": {
       "newcomer": 1,
-      "casual": 0.9985,
-      "puzzler": 0.9915,
-      "expert": 0.9435
+      "casual": 0.999,
+      "puzzler": 1,
+      "expert": 1
      },
-     "byNextEnd": 0.9948,
+     "byNextEnd": 0.9995499999999999,
      "noExtrasByOwnEnd": 0,
      "medianIdle": 0
     }
@@ -264,13 +266,13 @@
     "name": "A reference player",
     "how": "Each island costs what the median casual player (extras at their own habits) earns while playing that island.",
     "prices": [
-     1485,
+     1525,
      1540,
-     1590,
-     1690,
+     1595,
+     1695,
      1560,
      1635,
-     1630,
+     1635,
      1625
     ]
    },
@@ -278,106 +280,106 @@
    "islands": [
     {
      "island": "Rose Bed",
-     "price": 1485,
-     "mainPathCovers": 0.5764309764309764,
-     "byOwnEnd": 0.421825,
+     "price": 1525,
+     "mainPathCovers": 0.5613114754098361,
+     "byOwnEnd": 0.448625,
      "byOwnEndByProfile": {
-      "newcomer": 0.6955,
-      "casual": 0.4635,
-      "puzzler": 0.023,
-      "expert": 0
+      "newcomer": 0.648,
+      "casual": 0.4835,
+      "puzzler": 0.1465,
+      "expert": 0.147
      },
      "byNextEnd": 1,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 55
+     "medianIdle": 59
     },
     {
      "island": "Orchard",
      "price": 1540,
      "mainPathCovers": 0.5545454545454546,
-     "byOwnEnd": 0.42865,
+     "byOwnEnd": 0.444775,
      "byOwnEndByProfile": {
-      "newcomer": 0.716,
-      "casual": 0.469,
-      "puzzler": 0.014,
-      "expert": 0
+      "newcomer": 0.693,
+      "casual": 0.4875,
+      "puzzler": 0.0695,
+      "expert": 0.072
      },
      "byNextEnd": 1,
+     "noExtrasByOwnEnd": 0,
+     "medianIdle": 34
+    },
+    {
+     "island": "Mushroom Glade",
+     "price": 1595,
+     "mainPathCovers": 0.5492163009404388,
+     "byOwnEnd": 0.445725,
+     "byOwnEndByProfile": {
+      "newcomer": 0.713,
+      "casual": 0.487,
+      "puzzler": 0.056,
+      "expert": 0.0295
+     },
+     "byNextEnd": 0.9996750000000001,
      "noExtrasByOwnEnd": 0,
      "medianIdle": 26
     },
     {
-     "island": "Mushroom Glade",
-     "price": 1590,
-     "mainPathCovers": 0.5509433962264151,
-     "byOwnEnd": 0.43615,
+     "island": "Moon Meadow",
+     "price": 1695,
+     "mainPathCovers": 0.5321533923303835,
+     "byOwnEnd": 0.447725,
      "byOwnEndByProfile": {
-      "newcomer": 0.7295,
-      "casual": 0.478,
-      "puzzler": 0.011,
-      "expert": 0
+      "newcomer": 0.7235,
+      "casual": 0.489,
+      "puzzler": 0.05,
+      "expert": 0.0125
      },
-     "byNextEnd": 0.9972000000000001,
+     "byNextEnd": 0.975225,
      "noExtrasByOwnEnd": 0,
      "medianIdle": 22
-    },
-    {
-     "island": "Moon Meadow",
-     "price": 1690,
-     "mainPathCovers": 0.5337278106508876,
-     "byOwnEnd": 0.440825,
-     "byOwnEndByProfile": {
-      "newcomer": 0.735,
-      "casual": 0.4845,
-      "puzzler": 0.0115,
-      "expert": 0
-     },
-     "byNextEnd": 0.9212750000000001,
-     "noExtrasByOwnEnd": 0,
-     "medianIdle": 19
     },
     {
      "island": "Lantern Walk",
      "price": 1560,
      "mainPathCovers": 0.5564102564102564,
-     "byOwnEnd": 0.452075,
+     "byOwnEnd": 0.461775,
      "byOwnEndByProfile": {
-      "newcomer": 0.75,
-      "casual": 0.4995,
-      "puzzler": 0.0115,
-      "expert": 0
+      "newcomer": 0.739,
+      "casual": 0.507,
+      "puzzler": 0.0575,
+      "expert": 0.0085
      },
-     "byNextEnd": 0.8684800309597525,
+     "byNextEnd": 0.9462906346749227,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 21
+     "medianIdle": 18
     },
     {
      "island": "Koi Pond",
      "price": 1635,
      "mainPathCovers": 0.5541284403669725,
-     "byOwnEnd": 0.44658041795665626,
+     "byOwnEnd": 0.4556536377708978,
      "byOwnEndByProfile": {
-      "newcomer": 0.7425180598555211,
-      "casual": 0.4925,
-      "puzzler": 0.011,
-      "expert": 0
+      "newcomer": 0.7342621259029928,
+      "casual": 0.5005,
+      "puzzler": 0.0495,
+      "expert": 0.005
      },
-     "byNextEnd": 0.8043398371531967,
+     "byNextEnd": 0.8858482509047044,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 23
+     "medianIdle": 18
     },
     {
      "island": "Stone Bridge",
-     "price": 1630,
-     "mainPathCovers": 0.5533742331288344,
-     "byOwnEnd": 0.4361199034981906,
+     "price": 1635,
+     "mainPathCovers": 0.5516819571865443,
+     "byOwnEnd": 0.443342671893848,
      "byOwnEndByProfile": {
-      "newcomer": 0.7050663449939686,
-      "casual": 0.494,
-      "puzzler": 0.0115,
-      "expert": 0
+      "newcomer": 0.6972255729794934,
+      "casual": 0.499,
+      "puzzler": 0.0465,
+      "expert": 0.0065
      },
-     "byNextEnd": 0.7504901639344262,
+     "byNextEnd": 0.8255938524590164,
      "noExtrasByOwnEnd": 0,
      "medianIdle": 20
     },
@@ -385,14 +387,14 @@
      "island": "Old Greenhouse",
      "price": 1625,
      "mainPathCovers": 0.5673846153846154,
-     "byOwnEnd": 0.41765819672131144,
+     "byOwnEnd": 0.4235532786885246,
      "byOwnEndByProfile": {
-      "newcomer": 0.648360655737705,
-      "casual": 0.491,
-      "puzzler": 0.011,
-      "expert": 0
+      "newcomer": 0.639344262295082,
+      "casual": 0.496,
+      "puzzler": 0.042,
+      "expert": 0.003
      },
-     "byNextEnd": 0.41765819672131144,
+     "byNextEnd": 0.4235532786885246,
      "noExtrasByOwnEnd": 0,
      "medianIdle": 19
     }
@@ -402,54 +404,54 @@
    "method": {
     "id": "C",
     "name": "A time budget",
-    "how": "Each island costs the coins earned in its own play time plus 40% more, at the median rate across all players (8.0 coins a minute, extras included).",
+    "how": "Each island costs the coins earned in its own play time plus 40% more, at the median rate across all players (8.2 coins a minute, extras included).",
     "prices": [
-     2170,
-     2820,
-     3030,
-     3620,
-     2900,
-     3085,
-     3215,
-     3110
+     2225,
+     2895,
+     3110,
+     3715,
+     2975,
+     3165,
+     3300,
+     3195
     ]
    },
    "firstBy3": 1,
    "islands": [
     {
      "island": "Rose Bed",
-     "price": 2170,
-     "mainPathCovers": 0.39447004608294933,
-     "byOwnEnd": 0.010125,
+     "price": 2225,
+     "mainPathCovers": 0.38471910112359553,
+     "byOwnEnd": 0.008025,
      "byOwnEndByProfile": {
-      "newcomer": 0.0315,
+      "newcomer": 0.0245,
       "casual": 0.0015,
       "puzzler": 0,
       "expert": 0
      },
-     "byNextEnd": 0.999975,
+     "byNextEnd": 0.99935,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 49
+     "medianIdle": 51
     },
     {
      "island": "Orchard",
-     "price": 2820,
-     "mainPathCovers": 0.3028368794326241,
-     "byOwnEnd": 0.00105,
+     "price": 2895,
+     "mainPathCovers": 0.2949913644214162,
+     "byOwnEnd": 0.00075,
      "byOwnEndByProfile": {
-      "newcomer": 0.0035,
+      "newcomer": 0.0025,
       "casual": 0,
       "puzzler": 0,
       "expert": 0
      },
-     "byNextEnd": 0.27554999999999996,
+     "byNextEnd": 0.24972499999999997,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 45
+     "medianIdle": 46
     },
     {
      "island": "Mushroom Glade",
-     "price": 3030,
-     "mainPathCovers": 0.2891089108910891,
+     "price": 3110,
+     "mainPathCovers": 0.28167202572347266,
      "byOwnEnd": 0.0003,
      "byOwnEndByProfile": {
       "newcomer": 0.001,
@@ -457,14 +459,14 @@
       "puzzler": 0,
       "expert": 0
      },
-     "byNextEnd": 0.08895,
+     "byNextEnd": 0.07125,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 66
+     "medianIdle": 73
     },
     {
      "island": "Moon Meadow",
-     "price": 3620,
-     "mainPathCovers": 0.24917127071823206,
+     "price": 3715,
+     "mainPathCovers": 0.24279946164199193,
      "byOwnEnd": 0,
      "byOwnEndByProfile": {
       "newcomer": 0,
@@ -472,14 +474,14 @@
       "puzzler": 0,
       "expert": 0
      },
-     "byNextEnd": 0.01425,
+     "byNextEnd": 0.010125,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 63
+     "medianIdle": 56
     },
     {
      "island": "Lantern Walk",
-     "price": 2900,
-     "mainPathCovers": 0.2993103448275862,
+     "price": 2975,
+     "mainPathCovers": 0.2917647058823529,
      "byOwnEnd": 0,
      "byOwnEndByProfile": {
       "newcomer": 0,
@@ -487,14 +489,14 @@
       "puzzler": 0,
       "expert": 0
      },
-     "byNextEnd": 0.0047843653250773995,
+     "byNextEnd": 0.0025469814241486067,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 66
+     "medianIdle": 75
     },
     {
      "island": "Koi Pond",
-     "price": 3085,
-     "mainPathCovers": 0.29367909238249595,
+     "price": 3165,
+     "mainPathCovers": 0.2862559241706161,
      "byOwnEnd": 0,
      "byOwnEndByProfile": {
       "newcomer": 0,
@@ -502,14 +504,14 @@
       "puzzler": 0,
       "expert": 0
      },
-     "byNextEnd": 0.000225,
+     "byNextEnd": 0,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 80
+     "medianIdle": 72
     },
     {
      "island": "Stone Bridge",
-     "price": 3215,
-     "mainPathCovers": 0.2805598755832037,
+     "price": 3300,
+     "mainPathCovers": 0.2733333333333333,
      "byOwnEnd": 0,
      "byOwnEndByProfile": {
       "newcomer": 0,
@@ -519,12 +521,12 @@
      },
      "byNextEnd": 0,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 64
+     "medianIdle": 69
     },
     {
      "island": "Old Greenhouse",
-     "price": 3110,
-     "mainPathCovers": 0.2964630225080386,
+     "price": 3195,
+     "mainPathCovers": 0.28857589984350546,
      "byOwnEnd": 0,
      "byOwnEndByProfile": {
       "newcomer": 0,
@@ -534,7 +536,7 @@
      },
      "byNextEnd": 0,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 67
+     "medianIdle": 75
     }
    ]
   },
@@ -544,11 +546,11 @@
     "name": "Work back from the outcome",
     "how": "Each island's price is searched so that 50% of players (weighted by profile) have built it by the end of its own gardens.",
     "prices": [
-     1435,
      1480,
+     1510,
      1570,
-     1620,
-     1530,
+     1645,
+     1575,
      1570,
      1560,
      1570
@@ -558,121 +560,121 @@
    "islands": [
     {
      "island": "Rose Bed",
-     "price": 1435,
-     "mainPathCovers": 0.5965156794425087,
-     "byOwnEnd": 0.5084,
+     "price": 1480,
+     "mainPathCovers": 0.5783783783783784,
+     "byOwnEnd": 0.5170250000000001,
      "byOwnEndByProfile": {
-      "newcomer": 0.78,
-      "casual": 0.578,
-      "puzzler": 0.0715,
-      "expert": 0
+      "newcomer": 0.7065,
+      "casual": 0.561,
+      "puzzler": 0.2115,
+      "expert": 0.2065
      },
      "byNextEnd": 1,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 49
+     "medianIdle": 51
     },
     {
      "island": "Orchard",
-     "price": 1480,
-     "mainPathCovers": 0.577027027027027,
-     "byOwnEnd": 0.51055,
+     "price": 1510,
+     "mainPathCovers": 0.5655629139072847,
+     "byOwnEnd": 0.51135,
      "byOwnEndByProfile": {
-      "newcomer": 0.791,
-      "casual": 0.587,
-      "puzzler": 0.0455,
-      "expert": 0
+      "newcomer": 0.7465,
+      "casual": 0.566,
+      "puzzler": 0.132,
+      "expert": 0.126
      },
      "byNextEnd": 1,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 25
+     "medianIdle": 30
     },
     {
      "island": "Mushroom Glade",
      "price": 1570,
      "mainPathCovers": 0.5579617834394904,
-     "byOwnEnd": 0.504425,
+     "byOwnEnd": 0.5095000000000001,
      "byOwnEndByProfile": {
-      "newcomer": 0.7855,
-      "casual": 0.5815,
-      "puzzler": 0.0355,
-      "expert": 0
+      "newcomer": 0.761,
+      "casual": 0.5675,
+      "puzzler": 0.1125,
+      "expert": 0.0665
      },
      "byNextEnd": 1,
+     "noExtrasByOwnEnd": 0,
+     "medianIdle": 22
+    },
+    {
+     "island": "Moon Meadow",
+     "price": 1645,
+     "mainPathCovers": 0.5483282674772036,
+     "byOwnEnd": 0.5162,
+     "byOwnEndByProfile": {
+      "newcomer": 0.783,
+      "casual": 0.576,
+      "puzzler": 0.1005,
+      "expert": 0.04
+     },
+     "byNextEnd": 0.988425,
      "noExtrasByOwnEnd": 0,
      "medianIdle": 19
     },
     {
-     "island": "Moon Meadow",
-     "price": 1620,
-     "mainPathCovers": 0.5567901234567901,
-     "byOwnEnd": 0.509175,
-     "byOwnEndByProfile": {
-      "newcomer": 0.7985,
-      "casual": 0.5845,
-      "puzzler": 0.033,
-      "expert": 0
-     },
-     "byNextEnd": 0.96135,
-     "noExtrasByOwnEnd": 0,
-     "medianIdle": 16
-    },
-    {
      "island": "Lantern Walk",
-     "price": 1530,
-     "mainPathCovers": 0.5673202614379085,
-     "byOwnEnd": 0.5093749999999999,
+     "price": 1575,
+     "mainPathCovers": 0.5511111111111111,
+     "byOwnEnd": 0.5053249999999999,
      "byOwnEndByProfile": {
-      "newcomer": 0.8005,
-      "casual": 0.5845,
-      "puzzler": 0.031,
-      "expert": 0
+      "newcomer": 0.7755,
+      "casual": 0.5625,
+      "puzzler": 0.0915,
+      "expert": 0.025
      },
-     "byNextEnd": 0.9158482198142416,
+     "byNextEnd": 0.9618338235294117,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 16
+     "medianIdle": 17
     },
     {
      "island": "Koi Pond",
      "price": 1570,
      "mainPathCovers": 0.5770700636942675,
-     "byOwnEnd": 0.5124120743034056,
+     "byOwnEnd": 0.51058653250774,
      "byOwnEndByProfile": {
-      "newcomer": 0.8023735810113519,
-      "casual": 0.588,
-      "puzzler": 0.0355,
-      "expert": 0
+      "newcomer": 0.7781217750257998,
+      "casual": 0.5725,
+      "puzzler": 0.0925,
+      "expert": 0.0205
      },
-     "byNextEnd": 0.865514595898673,
+     "byNextEnd": 0.9295420687575392,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 17
+     "medianIdle": 15
     },
     {
      "island": "Stone Bridge",
      "price": 1560,
      "mainPathCovers": 0.5782051282051283,
-     "byOwnEnd": 0.5133875150784077,
+     "byOwnEnd": 0.513804583835947,
      "byOwnEndByProfile": {
-      "newcomer": 0.7804583835946924,
-      "casual": 0.603,
-      "puzzler": 0.0395,
-      "expert": 0
+      "newcomer": 0.7593486127864898,
+      "casual": 0.5905,
+      "puzzler": 0.0955,
+      "expert": 0.0235
      },
-     "byNextEnd": 0.8275930327868853,
+     "byNextEnd": 0.8944176229508196,
      "noExtrasByOwnEnd": 0,
-     "medianIdle": 16
+     "medianIdle": 14
     },
     {
      "island": "Old Greenhouse",
      "price": 1570,
      "mainPathCovers": 0.5872611464968153,
-     "byOwnEnd": 0.5042827868852459,
+     "byOwnEnd": 0.5046266393442622,
      "byOwnEndByProfile": {
-      "newcomer": 0.7434426229508196,
-      "casual": 0.607,
-      "puzzler": 0.0405,
-      "expert": 0
+      "newcomer": 0.719672131147541,
+      "casual": 0.5955,
+      "puzzler": 0.098,
+      "expert": 0.023
      },
-     "byNextEnd": 0.504282786885246,
+     "byNextEnd": 0.5046266393442622,
      "noExtrasByOwnEnd": 0,
      "medianIdle": 14
     }
@@ -682,28 +684,28 @@
  "sweep": [
   {
    "multiple": 1.35,
-   "roseOnTime": 0.9762000000000001,
-   "orchardOnTime": 0.9839
+   "roseOnTime": 0.9897999999999999,
+   "orchardOnTime": 0.9961
   },
   {
    "multiple": 1.5,
-   "roseOnTime": 0.7575000000000001,
-   "orchardOnTime": 0.7953
+   "roseOnTime": 0.8651000000000001,
+   "orchardOnTime": 0.8832000000000001
   },
   {
    "multiple": 1.65,
-   "roseOnTime": 0.5734999999999999,
-   "orchardOnTime": 0.6145999999999999
+   "roseOnTime": 0.6881,
+   "orchardOnTime": 0.6946000000000001
   },
   {
    "multiple": 1.8,
-   "roseOnTime": 0.33809999999999996,
-   "orchardOnTime": 0.38589999999999997
+   "roseOnTime": 0.4132,
+   "orchardOnTime": 0.42129999999999995
   },
   {
    "multiple": 2,
-   "roseOnTime": 0.1644,
-   "orchardOnTime": 0.1956
+   "roseOnTime": 0.19169999999999998,
+   "orchardOnTime": 0.2056
   }
  ]
 }

@@ -26,6 +26,8 @@ export const MODEL = {
   chapterBonus: 30,
   /** Extra sources (decided in principle; amounts are first estimates). */
   leaf: 5,
+  /** Decided 2026-12-11: finishing a whole chapter without a hint pays this once per chapter. */
+  cleanChapter: 100,
   daily: 25,
   dailySeconds: 120,
   welcome: 10,
@@ -117,7 +119,7 @@ function rng(seed: number): () => number {
 }
 
 // ---------------------------------------------------------------------------------- a player's earnings
-type Source = 'start' | 'solve' | 'chapter' | 'leaf' | 'daily' | 'welcome' | 'replay' | 'doubler' | 'chapterDoubler';
+type Source = 'clean' | 'start' | 'solve' | 'chapter' | 'leaf' | 'daily' | 'welcome' | 'replay' | 'doubler' | 'chapterDoubler';
 
 interface Earning {
   readonly day: number;
@@ -150,6 +152,8 @@ function playOne(profile: PlayerProfile, habits: Habits, r: () => number, extras
   let next = 0;
   let total = 0;
   let lastDoubled = -10;
+  // Whether every garden of the chapter so far was solved without a hint (the leaf was earned).
+  let clean = true;
   for (let day = 1; day <= MODEL.days && next < gardens.length; day++) {
     if (r() > habits.daysPerWeek / 7) continue;
     let budget = minutes * 60 * (0.7 + r() * 0.6);
@@ -173,6 +177,7 @@ function playOne(profile: PlayerProfile, habits: Habits, r: () => number, extras
       next++;
       earn(pay, 'solve');
       if (extras && r() < (MODEL.leafChance[Math.max(0, Math.min(2, gap))] ?? 0)) earn(MODEL.leaf, 'leaf');
+      else clean = false;
       if (extras && next % MODEL.doublerEvery === 0 && next - lastDoubled > 1 && r() < adTake) {
         earn(pay, 'doubler');
         lastDoubled = next;
@@ -180,6 +185,8 @@ function playOne(profile: PlayerProfile, habits: Habits, r: () => number, extras
       const after = gardens[next];
       if (!after || after.chapter !== g.chapter || after.island !== g.island) {
         earn(MODEL.chapterBonus, 'chapter');
+        if (extras && clean) earn(MODEL.cleanChapter, 'clean');
+        clean = true;
         if (extras && r() < adTake) earn(MODEL.chapterBonus, 'chapterDoubler');
       }
       if (!after || after.island !== g.island) {

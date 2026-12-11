@@ -25,7 +25,15 @@ playing to earn more, but **balanced**.
    some of the extra coins (dailies, leaves, replays, doublers).
 8. **Prices come from method D** (chosen after the planning model): pick the outcome, half of all
    players finishing an island by the end of its own gardens, and let the model search each
-   island's price. About 1,435 coins for the Rose Bed at today's assumptions.
+   island's price. About 1,480 coins for the Rose Bed at today's assumptions.
+9. **Fast players lag one island behind, by design.** The daily garden and the welcome gift stay
+   per day: they are the return loop for most players. Fast players finish each island during the
+   next one, and an unfinished island gives them a reason to come back between content updates.
+   - The home screen opens on the island being played, and buying there comes first.
+   - Older islands with pieces left show a quiet "3 pieces left" on the chain map, never a nag.
+10. **A clean-chapter bonus of 100 coins** for finishing a whole chapter without a hint. It is a
+    skill reward, earned mostly by skilled players. In the model it lets about a fifth of skilled
+    players finish the Rose Bed on time, for about 3% on prices.
 
 This replaces section 3 of `2026-11-28-hints-coins-journal.md` ("Coins plant the garden map"),
 which planned planting spots on the old map. The idea is the same: coins grow the world you see.
@@ -78,6 +86,7 @@ What changes is that the world is now the island home.
 | **Solve a garden** | **Decided:** paid by difficulty: Easy 8, Medium 10, Hard 14, Expert 20 (today a flat 10) | Hard gardens feel worth it, and later areas pay more without new rules because they have more hard gardens |
 | **Chapter bonus** | 30, doubled by an optional ad (as today) | Kept |
 | **Garden doubler** | **Decided:** an optional video on the complete card doubles that garden's coins. Offered now and then (about one garden in five, never twice in a row), never in the same break as a midgame ad (the project plan's ad rule), with "No thanks" the same size | Ads pay for the game, so a fair, optional boost is the right way to earn faster |
+| **Clean chapter** | **Decided:** 100, once per chapter, when every garden in it was solved without a hint | A challenge that rewards skill, and lets the best players keep pace without making the islands cheap for everyone |
 | **No-hint leaf** | **Decided:** +5 the first time a garden is solved without a hint (the "mastery mark" in the rewards plan) | Rewards skill without punishing hints |
 | **Daily garden** | **Decided:** 25 a day, plus a little more on a streak (the gentle streak in the rewards plan) | The return loop: a reason to open the game tomorrow when the island is nearly done |
 | **Replay a finished garden** | **Decided:** 3 coins, at most 10 replays a day | A slow, honest way to save up. Capped so it never feels like the best use of time |
@@ -216,12 +225,13 @@ On the Rose Bed, a casual player's coins come from:
 | No-hint leaf | 175 |
 | Daily garden | 162 |
 | Chapter bonuses | 150 |
+| Clean chapters | 39 |
 | Welcome-back gift | 107 |
 | Garden doubler | 67 |
 | Chapter doubler | 67 |
 | Starting coins | 60 |
 | Replays | 50 |
-| **Total** | **about 1,500** |
+| **Total** | **about 1,540** |
 
 The main path alone (start, gardens and chapters) pays 856 on the Rose Bed and 854 to 922 on each
 later island. The extras add about 70% on top for a casual player. The no-hint leaf is the biggest
@@ -234,20 +244,27 @@ extra, so its amount matters most.
 | **A. A multiple of what the gardens pay** | Price = the island's main-path pay × a dial. The model tried 1.35, 1.5, 1.65, 1.8 and 2.0 | 1,155 at 1.35× | 98% at 1.35×, 76% at 1.5×, 57% at 1.65×, 34% at 1.8×, 16% at 2× | Simple and transparent, but blind to the extras: change a daily amount and the feel changes silently |
 | **B. A reference player** | Price = what the median casual player (with extras) earns while playing that island | 1,485 | About 43% | An easy story ("a typical player finishes on time"), but it rests on one persona's guessed habits |
 | **C. A time budget** | Price = coins earned in the island's play time plus 40% more | 2,170 | About 1% | Rejected. Play time varies hugely between players, so it priced islands far too high |
-| **D. Work back from the outcome** (chosen) | Pick the outcome (half of all players finish an island by the end of its own gardens) and let the model search each island's price | 1,435 | 50% by design | Says "a little hard, not too hard" directly. The same targets become the economy test. Re-tunes itself when content, amounts or real data change |
+| **D. Work back from the outcome** (chosen) | Pick the outcome (half of all players finish an island by the end of its own gardens) and let the model search each island's price | 1,435 (1,480 with the clean-chapter bonus) | 50% by design | Says "a little hard, not too hard" directly. The same targets become the economy test. Re-tunes itself when content, amounts or real data change |
 
-D's prices for all eight islands, at a 50% on-time target:
+The comparison above was run before the clean-chapter bonus was added. With it, method A's
+multiples land a few points easier (for example, 87% on time at 1.5×, 41% at 1.8×), and B and C
+are unchanged in kind.
+
+D's prices for all eight islands, at a 50% on-time target, with the clean-chapter bonus:
 
 | Island | Price | Main path pays | On time: all players | Newcomer | Casual | Puzzler | Expert | By the next island's end |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Rose Bed | 1,435 | 60% | 51% | 78% | 58% | 7% | 0% | 100% |
-| Orchard | 1,480 | 58% | 51% | 79% | 59% | 5% | 0% | 100% |
-| Mushroom Glade | 1,570 | 56% | 50% | 79% | 58% | 4% | 0% | 100% |
-| Moon Meadow | 1,620 | 56% | 51% | 80% | 58% | 3% | 0% | 96% |
-| Lantern Walk | 1,530 | 57% | 51% | 80% | 58% | 3% | 0% | 92% |
-| Koi Pond | 1,570 | 58% | 51% | 80% | 59% | 4% | 0% | 87% |
-| Stone Bridge | 1,560 | 58% | 51% | 78% | 60% | 4% | 0% | 83% |
-| Old Greenhouse | 1,570 | 59% | 50% | 74% | 61% | 4% | 0% | 50% (the last island: built at all) |
+| Rose Bed | 1,480 | 58% | 52% | 71% | 56% | 21% | 21% | 100% |
+| Orchard | 1,510 | 57% | 51% | 75% | 57% | 13% | 13% | 100% |
+| Mushroom Glade | 1,570 | 56% | 51% | 76% | 57% | 11% | 7% | 100% |
+| Moon Meadow | 1,645 | 55% | 52% | 78% | 58% | 10% | 4% | 99% |
+| Lantern Walk | 1,575 | 55% | 51% | 78% | 56% | 9% | 3% | 96% |
+| Koi Pond | 1,570 | 58% | 51% | 78% | 57% | 9% | 2% | 93% |
+| Stone Bridge | 1,560 | 58% | 51% | 76% | 59% | 10% | 2% | 89% |
+| Old Greenhouse | 1,570 | 59% | 50% | 72% | 60% | 10% | 2% | 50% (the last island: built at all) |
+
+Later islands are harder to play clean, so fewer skilled players finish them on time. That is the
+lag decided above (decision 9). The playtest will show whether it feels right.
 
 Across all four methods:
 - Every player can buy a first piece within 3 gardens.
@@ -260,7 +277,7 @@ check on it.
 
 ### What the model shows that we need to decide
 
-1. **Fast players outrun the daily coins.** The daily garden and the welcome gift pay per day, not
+1. **Fast players outrun the daily coins** (decided: they lag one island, plus a clean-chapter bonus; see decisions 9 and 10). The daily garden and the welcome gift pay per day, not
    per garden. A puzzler finishes the Rose Bed in about 6 days and an expert in 3, against 14 for a
    casual player and 35 for a newcomer. So fast players almost never finish an island on time
    (puzzlers 3 to 7%, experts 0%). They do finish it during the next island.
@@ -283,7 +300,7 @@ There is no database. The data comes in stages (`docs/references/analytics.md`):
 3. **Only if portal dashboards fall short:** a small pipeline of our own.
 
 The model's habits are refit from these events. The events the building economy adds (new coin
-reasons, `offer`, `build`, `daily`, `session_start.online`) are listed in the analytics doc and
+reasons, including `clean`, `offer`, `build`, `daily`, `session_start.online`) are listed in the analytics doc and
 are built with the coin sources.
 
 ## Later: players going offline to avoid ads (Michael, 2026-12-11)
@@ -321,7 +338,7 @@ prices and rates come from the simulation and the Rose Bed mock.
 - [x] A planning model to compare pricing methods (`scripts/economy-model.ts`, 2026-12-11).
 - [x] Choose the pricing method: D (Michael, 2026-12-11).
 - [x] The events to measure it, planned in `docs/references/analytics.md` (2026-12-11).
-- [ ] Decide the fast-player question (accept that they lag one island, or move value to per-garden coins).
+- [x] The fast-player question: they lag one island by design, and a clean-chapter bonus of 100 (Michael, 2026-12-11).
 - [ ] Price the Rose Bed's catalog piece by piece.
 - [ ] Extend the simulation and report. Tune until the targets hold. Add the targets to
       `tests/economy.test.ts`.
