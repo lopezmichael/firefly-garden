@@ -301,8 +301,8 @@ Rules 1 to 6 are checked by code in the prototype renderer, and must become a un
 
 ## 9. Building it in the game
 
-The build plan goes in `docs/plans/` once the open questions are settled. These constraints come
-from `CLAUDE.md` and apply whatever the plan says:
+The build plan is `docs/plans/2026-12-11-island-home.md`. These constraints come from `CLAUDE.md`
+and apply whatever the plan says:
 
 - **Baked, not live.**
   - Tiles and props are drawn with 2D canvas and baked per size into sprites, the same way as

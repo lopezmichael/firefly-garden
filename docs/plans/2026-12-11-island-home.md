@@ -1,0 +1,264 @@
+# The island home: build plan
+
+Replace today's home screen (the painted garden with Pip's caption) and the garden map (chapters
+as stops on a dotted path) with the isometric island home: one floating island per area, joined
+in a chain, which the player drags through. Then add planting on it, with the coins the building
+economy prices.
+
+- **Look and placement rules:** `docs/design/garden-worlds.md` (the world spec).
+- **What pieces cost:** `docs/design/world-economy.md` and `docs/plans/2026-12-11-building-economy.md`.
+- **Reference boards:** the design canvas (https://claude.ai/artifact/JYTEsJmpHaWKATru6UMvDG),
+  page "Garden home". Rounds 5 and 6 are the look to match:
+  - *Soft line · the Rose Bed* (the home at phone size);
+  - *The tile kit · 28 pieces*, *A palette per world* and *Clusters · doors and pools*;
+  - *Planting 1–3*, *The garden doubler* and *The Rose Bed catalog*.
+
+  Round 3 has the chain, tablet and desktop frames, but in the older ink-line look.
+- **Reference renderer:** the Python prototype that drew those boards (`geo2.py`, `gen5.py`,
+  `gen6.py`, `whimsy.py`). Slice 0 adds it to the repo under `art/island/`, so the TypeScript port
+  can be checked against it.
+
+## Decisions this plan rests on
+
+Decided by Michael (see the spec and the economy plan): the island home replaces the home screen
+and the map. It is a chain of floating islands with free panning, flat colour with a soft themed
+outline, a palette per world inside one dusk, fixed spots with a choice of looks, and no coin gate
+on puzzles.
+
+Assumed here (Michael can overrule any of these; each is cheap to change before its slice):
+
+1. **Chapters show on the island as five chapter stones.** The spec says "the lamps light as
+   chapters finish", but lamps are now a piece you buy. So chapter progress gets its own free
+   fixture instead:
+   - five small stones set along the path, one per chapter, each with the chapter's seal;
+   - a stone lights when its chapter is finished;
+   - the stone in play has the old map's gold dashed ring and a hovering firefly.
+
+   The chapter-end flight, which today flies a firefly between map stops, flies between stones.
+2. **Pip's line moves into the title card.** The board's card shows the island's name over one
+   short line. The line is Pip's words from `homeWords` (`state/home.ts`), so the cases and the
+   length limits the e2e test measures carry over. Pip stands at the cottage door and waves. Pip
+   is redrawn in flat colour with a soft outline, in code like the other props. The ink-and-wash
+   Pip in the old baked `cast.webp` would clash with the island and leave a generated file with
+   no generator.
+3. **The buttons:** settings top left; the coin chip top right, which opens planting from slice 3;
+   Continue (label and sub-line) at the foot; the trowel beside it from slice 3; the journal
+   behind a book button beside the trowel. That is the round 1 trio of Continue, Plant and Journal.
+4. **Today only the Rose Bed is playable.** The chain shows the Rose Bed sharp, the Orchard as a
+   blurred "planned" island, and one "???" islet. Other islands join as their content ships.
+5. **Planting comes after the friends playtest unless Michael says otherwise.** Slices 1 and 2
+   (the home and the chain) can ship before the playtest without any economy risk.
+6. **The island is drawn with 2D canvas, not Pixi.** The board is a Pixi (WebGL) app. During the
+   chapter-end move the board and the island are on screen together, and a second WebGL context
+   is a real risk on slow portal phones. The island is one baked bitmap plus about 20 small
+   moving sprites, and 2D canvas draws that cheaply. It also never loses a WebGL context.
+7. **What Continue does in each case**, now that the home and the map are one screen:
+   - **Waiting:** an untouched board was left waiting (the board's home button, mid-session).
+     Pip says "Welcome back!" and Continue reads "Back to garden N"; it returns to the same
+     board and clock. This is a new `HomeStart` case beside the launch-time `resume`.
+   - **Unlock:** a chapter was finished and its flight hasn't been seen (after a reload, or after
+     leaving its last garden by the home button). Arriving home plays the stone flight at once,
+     as the map does today, and marks it seen. The words change to the next chapter's, and
+     Continue opens its first garden.
+   - **Finished:** every garden glows. Continue is disabled, reading "Every garden is glowing" over
+     "More gardens are on the way", and focus goes to Settings, as on today's map.
+   - **First and next:** unchanged.
+8. **One inert rule.** While the island home is open, everything under it is inert except the
+   island screen itself, the chapter card, the journal and the sheets. This is today's map rule;
+   the home's rule would wrongly make the chapter card inert. Closing the journal restores the
+   inert state in one place.
+9. **Deferred from the spec until a second island is playable:** pinch or ctrl-scroll zoom-out,
+   the arrows and dots, and the map button showing the whole chain. With one sharp island and two
+   distant ones, a drag covers the whole chain. They come with the Orchard's content.
+
+## What the old home and map do (every row must carry over)
+
+The behaviour inventory. Each row names where it goes and how it is checked.
+
+| Today | Where | Goes to | Checked by |
+| --- | --- | --- | --- |
+| Every launch opens on the home screen, over everything; the screens behind it are inert | `app.ts` `showHome`, `homeBackground` | The island home opens on launch, with the same inert handling | e2e: launch shows `.ff-island`; the board behind is inert |
+| The big button: back into the unfinished board; the chapter flight when one is waiting; every garden glowing; or the next garden | `leaveHome`, `homeStart` | Continue, same rules. "Waiting flight" plays on the island's stones instead of opening the map | e2e: the resume, unlock and next cases |
+| Pip's words per case (first, resume, unlock, next, finished), within `HOME_LIMITS` | `state/home.ts` | The same function; the title card shows title and line; the button shows go and sub | unit: `home.test.ts`; e2e: one height at 320 and 360 px |
+| The coin count, with an aria label | `home.ts` | The coin chip (and its badge when a spot can be afforded, slice 3) | e2e |
+| Journal and settings from the home | `home.ts` | The book and gear buttons | e2e: journal opens over the home, which goes inert, and back |
+| The scene stops drawing while hidden, and draws one still frame under reduced motion | `view/home/scene.ts` | The island scene does the same | e2e: `homeFrames` stays still under reduced motion |
+| The scene loads late without blocking: the screen works over a plain background until it's ready, and a late scene from an old show is dropped | `startScene`, `generation` | Same pattern for the island bake | unit, plus a slow-load e2e |
+| Layout: phone column; short and wide screens split into scene and panel | `homeFit` | Phone: island centred, card on top, buttons at the foot. Wide: chain left, a panel right with the card, the chapter list and the buttons (round 3) | layout unit tests; screenshots at 320, 360, 768 and 1280 px |
+| The map: the area card and its progress, chapters with done, now and dark states, and "a garden is waiting" on a chapter with a parked board | `ui/map.ts`, `showMap` | The title card shows "N of 50 glow". The stones show the chapter states. The chapter list (panel on wide screens, a sheet on phones) shows each chapter's count and the waiting note | e2e: the waiting note; the stone states |
+| Leaving the board for the map (an untouched board waits; a touched one is parked as a quit) | `openMap` | Leaving the board goes to the island home with the same rules. The board's map button becomes a home button. An untouched board shows the "waiting" case (assumption 7) | e2e: peek and quit paths, Back to garden N mid-session |
+| Chapter end, tap 1: the board shrinks into its stop while the map fades in, then the chapter card settles over the map; the map is inert | `finishChapter` | The board shrinks into the chapter's stone on the island; the card settles over the island | e2e: the chapter-end test, retargeted |
+| Chapter end, tap 2: a firefly flies to the next stop, which lights, the view zooms in and the next garden opens; under reduced motion, cuts | `startNextChapter`, `playFlight`, `zoomInto` | The firefly flies stone to stone, the island zooms toward the next stone, and the garden opens | e2e: one flier, then the board |
+| The flight plays once: `mapSeen` is saved, so a reload never replays it, and a reload on the card sends the player through the home to the flight | `mapProgress.ts`, `save.ts` | Unchanged; the save key keeps its name | e2e: the reload tests |
+| The build's last chapter ends on the "Every garden is glowing" card, whose button shows the map | `finishChapter` | Its button shows the island home | e2e |
+| The map's own coin chip follows the wallet | `setCoins` | The home's coin chip follows the wallet | unit |
+| Fireflies circle every finished chapter's stop | `map.ts` orbits | Fireflies over every lit stone | screenshot |
+| The complete card's "Garden map" button | `complete.ts` | Renamed "Garden"; it opens the island home (same peek and quit rules) | e2e |
+| Analytics: `continue.choice` is `next` or `map`; core's `validateEvent` rejects other values | `logContinue`, `docs/references/analytics.md` | Keep `map`, documented as "to the garden home". No schema change | events unit test |
+| Audio: `chapter` on the chapter card, `opens` on Start chapter N | `finishChapter`, `startNextChapter` | Unchanged, same moments | unit (audio cue calls) |
+| Focus: Continue on show; `screen.focusMap()` after leaving; the journal returns focus to its button; Settings when finished | `home.ts`, `map.ts`, `app.ts` | The same targets on the island screen | e2e: focus checks |
+| Taps on the home or map never wake the moon easter egg | `screen.ts` (skips `.ff-map`) | The filter skips `.ff-island` | e2e |
+| `blocked()` treats an open home or map as blocking | `app.ts` | Checks the island screen | unit or e2e |
+| A resize never replays the flight; the map scrolls the chapter in play into view before reading a stop | `map.ts` `flown`, `scrollToFocus` | The camera frames the stone before the board shrinks into it; a resize keeps the flight's state | e2e: resize during the chapter card |
+| The chapters are always in the DOM as a list (`.ff-map-bed`, `data-waiting`) for screen readers and tests | `map.ts` | Each stone is a real button over the canvas with its state in `data-state` and an aria label. The chapter list is also in the DOM, shown as a panel on wide screens and a sheet on phones | e2e on the DOM, never on pixels |
+
+## Architecture
+
+```text
+apps/game/src/garden/              pure TypeScript, no DOM: tested in apps/game/test
+  islands.ts       island layouts as data (grid, tiles, walls, props, spots, stones)
+  rose-bed.ts      the Rose Bed's layout
+  rules.ts         the placement rules (spec section 8) as checks over a layout
+  catalog.ts       spots and prices (moved from scripts/economy-catalog.ts in slice 3)
+  planted.ts       planted pieces: the type, and parsing a save's entry (untrusted)
+apps/game/src/view/island/         drawing
+  iso.ts           P(i, j, z), the prism with per-face heights, draw order
+  draw.ts          tiles, walls (doors, windows, arches), the plinth, water, stairs
+  props.ts         the kit's props as Canvas2D paths (port of geo2.py Props and whimsy.py)
+  bake.ts          draws an island to an offscreen canvas once per size and state
+  scene.ts         2D canvas: the baked islands, panned; fireflies, smoke, waterfall, Pip
+                   drawn per frame with drawImage; drag and glide; stops when hidden or still
+apps/game/src/ui/
+  island.ts        the island home screen (replaces home.ts and map.ts)
+```
+
+- **Baked, not live.** Islands are drawn with Canvas2D at load and per size into offscreen
+  bitmaps. Each frame only copies those and draws the moving sprites. A frame is drawn only
+  while something moves or the player drags. No SVG filters. The planned
+  island's blur is a canvas `filter` applied once while baking, never on screen.
+- **Colours from tokens.**
+  - Every palette value in the spec's section 6 becomes a token in `theme.css`, read by name
+    through `view/tokens.ts` (as the board does).
+  - The Rose Bed's tokens come first. Silhouette islands need only the plinth and line tokens.
+- **Islands are data.** A unit test runs the placement rules over every island, the way
+  `tests/levels.test.ts` runs over levels.
+- **Draw order:** tiles sort by `i + j`, then `i`; a prop draws keyed `i + j + 1 + sub`.
+- **Budget:** drawing at load costs only code. The old home's baked `scene.webp` and `cast.webp`
+  (204 KB) go. Check: `npm run check:bundle`.
+- **Never hang on the art.** The screen works over the plain dusk sky until the bake is ready,
+  as the old home works over plain bands. `finishChapter` waits for the island at most a short
+  time (about 300 ms) before reading a stone's position. Past that, it uses the stone button's
+  DOM position, or cuts. Chapter end and Continue never depend on the bake succeeding.
+- **Counts come from the catalog.** "N of 50" and the number of stones come from the catalog's
+  chapters for the island's area. A test checks that the layout has one stone per chapter.
+- **Input.** The island canvas sets `touch-action: none` and handles pointer drag itself. Arrow
+  keys pan only while the island has focus, and the global `keydown` handler (`app.ts`) leaves
+  them alone then. Tab still reaches every button.
+
+## Slices
+
+Each slice ends green: typecheck, tests, build, bundle, e2e. Each has evidence: screenshots beside
+the matching board, at 360 px and one wide size, with a reduced-motion pass.
+
+### Slice 0: groundwork
+
+- [ ] Add the prototype renderer under `art/island/` (reference only, not built), with a README
+      on how it draws the boards.
+- [ ] The Rose Bed's palette tokens in `theme.css` and `view/tokens.ts`, with a theme test that
+      every island token exists.
+- [ ] `garden/islands.ts` types and `garden/rose-bed.ts`: the round 6 layout (tiles, terraces,
+      stairs, walls, props, spots, chapter stones).
+- [ ] `garden/rules.ts`, the placement rules as pure checks, plus a test that runs them over the
+      Rose Bed, and a mutation the test catches (a door onto air; a prop off its tile).
+
+### Slice 1: the Rose Bed island as the home screen
+
+- [ ] `view/island/iso.ts`, `draw.ts`, `props.ts`: port tiles, walls, plinth, stairs, pool,
+      planters and the Rose Bed's props, with soft outlines from tokens.
+- [ ] `bake.ts`: draws the island once per size into a canvas; a unit test checks the bake is
+      deterministic (same size and state, same pixels hash) and draws nothing outside its bounds.
+- [ ] `scene.ts`: the baked island on a 2D canvas, with fireflies, cottage smoke, the waterfall
+      dash and the new flat Pip waving at the door. One still frame under reduced motion; no frames
+      while hidden.
+- [ ] `ui/island.ts`: the title card (island name, Pip's line), coins, settings, Continue (go and
+      sub), book. Every row of the inventory that belongs to the home moves here.
+- [ ] The five chapter stones with their states (lit, current, dark), and the "N of 50 glow" count.
+- [ ] The "waiting" case in `HomeStart` and `homeWords` (assumption 7), with unit tests.
+- [ ] Remove `ui/home.ts`, `view/home/`, `art/home/`, `assets/home/`, and the `art:home` script
+      and its mentions in `CLAUDE.md` and `ARCHITECTURE.md`. Slice 1 keeps the old map: Continue
+      in the unlock and finished cases still opens it until slice 2.
+- [ ] e2e: the home tests retargeted to the island, including one height for every message at 320
+      and 360 px, and the still-scene check.
+- [ ] Evidence: screenshots beside *Soft line · the Rose Bed*.
+
+### Slice 2: the chain replaces the map
+
+- [ ] The chain: the Rose Bed, a dark plank bridge (it lights once the Orchard is reached), the
+      Orchard blurred (its layout as data, baked once with blur), and one "???" islet behind a
+      dotted ghost bridge.
+- [ ] Drag to pan with a glide on release; the banner names the nearest island; the camera opens
+      on the current island. Keyboard: arrow keys pan, and Tab reaches every button.
+- [ ] The chapter list: a panel on wide screens and a sheet on phones, each chapter with its
+      count and "a garden is waiting".
+- [ ] The chapter-end moment on the island: the camera frames the stone, the board shrinks into
+      it, the card settles, and Start chapter N flies a firefly to the next stone, zooms and opens
+      the garden. Reduced motion: cuts. `mapSeen` keeps the once-only rule. Waits on the bake are
+      capped (see Architecture).
+- [ ] Arriving home with an unseen flight plays it (assumption 7), and the finished case disables
+      Continue and focuses Settings.
+- [ ] The board's map button and the complete card's "Garden map" button go to the island home
+      (the peek and quit rules unchanged). `continue.choice` keeps the value `map`.
+- [ ] The moon-tap filter, `blocked()`, the one inert rule (assumption 8) and focus targets, with
+      e2e checks for each.
+- [ ] Remove `ui/map.ts` and its CSS; retarget the map e2e tests (chapter end, reload on the
+      card, waiting note, focus).
+- [ ] Wide layout: the chain on the left, the panel on the right (round 3).
+- [ ] Evidence: screenshots of the chain, the chapter-end moment, and the wide layout.
+
+### Slice 3: the economy goes live
+
+The building economy plan says its amounts are set by the simulated players before anything ships.
+So the new pay and the simulator's targets land before any price is shown.
+
+- [ ] `garden/catalog.ts` from `scripts/economy-catalog.ts`; the model imports it from there.
+- [ ] The new amounts in `PLAYER_CONFIG.economy`: pay by tier, leaf, clean chapter, daily garden,
+      welcome gift, replay, and the doubler's rate. They replace the flat 10 per garden.
+- [ ] Extend the player simulator with building and add the targets to `tests/economy.test.ts`:
+      about half on time, first purchase within 3 gardens, the falling earned ÷ open curve.
+- [ ] The garden doubler on the complete card (*The garden doubler*), through the platform's
+      rewarded ad, never twice in a row; it doubles base and leaf.
+- [ ] The no-hint leaf and the clean-chapter bonus on the complete and chapter cards.
+- [ ] The daily garden, the welcome-back gift and replay coins, each with its own short spec first.
+- [ ] `/security-review` (the doubler calls the rewarded-ad path; new saved fields for the daily
+      garden and gifts).
+
+### Slice 4: planting
+
+- [ ] `garden/planted.ts`: the save's planted pieces (`spot → look`), parsed as untrusted against
+      the island's spots and each spot's looks; unknown entries are dropped with a problem noted,
+      as `save.ts` does for `mapSeen`. Unit tests for good, unknown, duplicate and wrong-type input.
+      The save schema's version goes up, and older saves load with nothing planted. Garden codes
+      (`state/gardenCode.ts`) carry planted pieces too, through the same parser.
+- [ ] Buying: the wallet spends coins (`coins.why: 'build'`), it can never go negative, and a spot
+      is bought once. Free swaps between a spot's looks.
+- [ ] The island draws what is planted. Empty spots stay grass, and glow only when the cheapest
+      open spot is affordable. The coin chip's badge follows the same rule.
+- [ ] The spot sheet (*Planting 2*): the looks that fit, one price, balance and what is left after,
+      "Plant for N" and "Not now"; reopening a planted spot offers free swaps.
+- [ ] The landing (*Planting 3*): the piece drops in with sparkles; reduced motion lands it still.
+- [ ] Analytics: `build` and `offer` events and the new `coins.why` values, as planned in
+      `docs/references/analytics.md`.
+- [ ] `/security-review` (saved progress is touched).
+- [ ] Evidence: the three planting screenshots beside the boards.
+
+- [ ] Price the other seven islands with `docs/design/world-economy.md` as their content ships.
+
+## Risks
+
+- **Port fidelity.** The prototype is SVG with strokes; the port is 2D canvas. Match line joins,
+  stroke opacity and the soft outline's colour. Check screenshots against the boards at 2×.
+- **Performance on slow portal phones.** Bake once per size; keep the moving sprites few (about
+  20 fireflies); stop the ticker when hidden. Measure frame time on the e2e build with CPU
+  throttling.
+- **Memory during chapter end.** The board (WebGL) and the island (2D canvas) share the screen for
+  about a second. Keep the island's bake at the screen's device pixel ratio capped at 2, and free
+  the bake when the home closes, as the old home freed its scene.
+- **The chapter-end choreography** is the most tested flow today. Keep its function boundaries
+  (`finishChapter`, `startNextChapter`, `leaveMap`) and swap only what they animate.
+- **Text sizes.** The title card replaces Pip's bubble. Measure the longest lines against the
+  card at 320 px before removing the old screen.
+
+## Open questions for Michael
+
+1. Are the chapter stones right (assumption 1), or should chapters show another way?
+2. Should planting ship in the friends playtest, or after it (assumption 5)?

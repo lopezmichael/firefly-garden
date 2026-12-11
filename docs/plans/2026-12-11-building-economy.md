@@ -353,5 +353,5 @@ prices and rates come from the simulation and the Rose Bed mock.
 - [ ] Price the other launch islands the same way (`docs/design/world-economy.md`, section 9).
 - [ ] Extend the simulation and report. Tune until the targets hold. Add the targets to
       `tests/economy.test.ts`.
-- [ ] Build it with the island home (its own build plan). Saves for planted pieces are validated,
+- [ ] Build it with the island home (slices 3 and 4 of `docs/plans/2026-12-11-island-home.md`). Saves for planted pieces are validated,
       and the change gets a `/security-review`.
