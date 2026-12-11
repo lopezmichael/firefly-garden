@@ -368,5 +368,5 @@ prices and rates come from the simulation and the Rose Bed mock.
 - [x] Extend the simulation. The targets hold at today's amounts and are in
       `tests/economy.test.ts` (`packages/core/src/building.ts`, 2026-12-11). The report panel
       (coins over time, share built) is still to do.
-- [ ] Build it with the island home (slices 3 and 4 of `docs/plans/2026-12-11-island-home.md`). Saves for planted pieces are validated,
-      and the change gets a `/security-review`.
+- [x] Build it with the island home (slices 3 and 4 of `docs/plans/2026-12-11-island-home.md`). Saves for planted pieces are validated,
+      and the change gets a `/security-review` (done with slice 4, 2026-12-11: no findings).
