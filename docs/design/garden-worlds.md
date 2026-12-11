@@ -256,7 +256,7 @@ from `scripts/launch-plan.ts`.
 | World | Twist it echoes | Palette in one line | Signature pieces | Hero piece (top terrace) |
 | --- | --- | --- | --- | --- |
 | Rose Bed | None: it teaches the basics | Dusk plum, pink roses | Raised rose beds, a rose gateway, lamps, the sleeping cat, a waterfall | The mushroom cottage, Pip's home |
-| Orchard | Shaped gardens (L-shapes) | Golden peach, coral fruit | Fruit trees in rows, an L-shaped terrace | A big old fruit tree with a swing (to design) |
+| Orchard | Shaped gardens (L-shapes) | Golden peach, coral fruit | Fruit trees in rows, an L-shaped terrace | A big old fruit tree with a swing (chosen by Michael 2026-12-11 over a windmill, a cider barn and a giant peach cottage) |
 | Mushroom Glade | Mushrooms | Teal, glowing caps | Glowing mushrooms of every size, hollow-log doors | A giant glowing mushroom |
 | Moon Meadow | Moonlit tiles | Silver-blue, white blooms | Moonstones, pale flowers, a still pond that holds the moon | A tall moonstone that catches the light |
 | Lantern Walk | Lanterns | Warm amber | Lamp posts along winding paths, a lantern string | A lantern tower (to design) |
@@ -342,7 +342,7 @@ as a reference if wanted. The game's renderer will be a TypeScript port.
    and the gold glow tie them together. Does the board need a light pass toward the home's look,
    or is the contrast welcome?
 4. **Friends:** which friend lives behind which island's burrow door, and what unlocks each?
-5. **Hero pieces** still to design: the Orchard's tree, the Lantern Walk's tower, the Koi Pond's
+5. **Hero pieces** still to design: the Orchard's tree (chosen; drawn in slice C of the Orchard plan), the Lantern Walk's tower, the Koi Pond's
    ring pond.
 6. **Kit additions** to consider next: a rope bridge between terraces, a swing, a well, a windmill,
    a hollow log, stepping stones.
