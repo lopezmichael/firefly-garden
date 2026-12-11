@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { PLAYER_CONFIG } from '@firefly/core';
 import { createCatalog } from '../src/state/catalog.ts';
 import { Play } from '../src/state/play.ts';
-import { boardStatus, clockText, completeLine, litPercent, noticeStatus, opensUntouched } from '../src/state/status.ts';
+import { boardStatus, clockText, completeLine, litPercent, noticeStatus, opensUntouched, completeTitle, gardenHeading } from '../src/state/status.ts';
 import { everyStatus } from './status-samples.ts';
 
 const LEVELS = join(import.meta.dirname, '../../../levels');
@@ -49,7 +49,11 @@ describe('status card', () => {
     expect(noticeStatus({ kind: 'hint', hint: { ...point, technique: 'T2-one-source' } })).toMatchObject({ title: 'Look at this dark tile', sub: 'P' });
     expect(noticeStatus({ kind: 'hint', hint: { ...point, technique: 'T1-needs-all' } }).title).toBe('Look at this bush');
     expect(noticeStatus({ kind: 'hint', hint: { ...point, technique: null } }).title).toBe('Look around here');
-    expect(noticeStatus({ kind: 'hint', hint: { kind: 'remove', cell: 0, reason: 'X' } })).toMatchObject({ title: "That firefly can't stay", sub: 'X' });
+    expect(noticeStatus({ kind: 'hint', hint: { kind: 'remove', cell: 0, reason: 'X' } })).toMatchObject({ title: 'That one flew home', sub: 'X' });
+    // Asked again on the same board: the same ring, said another way (never silent, never the tile).
+    const again = { kind: 'point', technique: 'T1-needs-all', reason: 'R', because: [0], target: 0 } as const;
+    expect(noticeStatus({ kind: 'hint', hint: again, again: true })).toMatchObject({ title: 'Same hint, a closer look', sub: expect.stringMatching(/diagonals/) });
+    expect(noticeStatus({ kind: 'hint', hint: { ...again, technique: null }, again: true }).sub).toMatch(/only one spot/);
     expect(noticeStatus({ kind: 'no-hints' }).title).toBe('No hints left here');
     expect(noticeStatus({ kind: 'tip-hold' }).sub).toMatch(/Hold a tile/);
     expect(noticeStatus({ kind: 'jar-empty' }).title).toBe('The jar is empty');
@@ -62,11 +66,31 @@ describe('status card', () => {
   });
 });
 
+describe('garden numbers', () => {
+  it('heads a garden with its running number and gives its place in the chapter beside it', () => {
+    expect(gardenHeading({ number: 23, chapter: 3, index: 2, total: 10 })).toEqual({
+      title: 'Garden 23', chapter: 'Chapter 3 · ', label: '3 of 10', spoken: 'Garden 23: chapter 3, garden 3 of 10',
+    });
+    expect(gardenHeading(null)).toEqual({ title: 'Bonus garden', chapter: '', label: 'Bonus', spoken: 'Bonus garden' });
+  });
+
+  it('the complete card names the garden by its number; a bonus garden by none', () => {
+    expect(completeTitle(23)).toBe('Garden 23 is glowing!');
+    expect(completeTitle(null)).toBe('The garden is glowing!');
+  });
+
+  it('a solve that earns nothing (a replay) says no "+0"', () => {
+    const solved = { solved: true, conflicts: [], bushes: [], unlit: 0 } as unknown as Parameters<typeof boardStatus>[0];
+    expect(boardStatus(solved, false, 10).sub).toBe('Solved · +10 coins');
+    expect(boardStatus(solved, false, 0).sub).toBe('Solved');
+  });
+});
+
 describe('level-complete line', () => {
   it('names the garden, the time and any hints', () => {
-    const main = { kind: 'main', index: 5, total: 10, area: 'Rose Bed' } as const;
-    expect(completeLine(main, 48, 0)).toBe('Garden 6 of 10 in the Rose Bed. Solved in 0:48.');
-    expect(completeLine(main, 125, 1)).toBe('Garden 6 of 10 in the Rose Bed. Solved in 2:05 with 1 hint.');
+    const main = { kind: 'main', chapter: 3, index: 5, total: 10, area: 'Rose Bed' } as const;
+    expect(completeLine(main, 48, 0)).toBe('Chapter 3, garden 6 of 10. Solved in 0:48.');
+    expect(completeLine(main, 125, 1)).toBe('Chapter 3, garden 6 of 10. Solved in 2:05 with 1 hint.');
     expect(completeLine({ kind: 'bonus', area: 'Rose Bed' }, 61, 3)).toBe('A bonus garden in the Rose Bed. Solved in 1:01 with 3 hints.');
     expect(completeLine({ kind: 'daily' }, 95, 2)).toBe("Today's garden is glowing. Solved in 1:35 with 2 hints.");
   });
@@ -93,7 +117,7 @@ describe('status wording fits the card', () => {
 
   it('every title fits on one line and every sub-line in two', () => {
     const all = everyStatus();
-    expect(all).toHaveLength(55);
+    expect(all).toHaveLength(65);
     for (const s of all) {
       expect(s.title.length, s.title).toBeLessThanOrEqual(TITLE_MAX);
       expect(s.sub.length, s.sub).toBeLessThanOrEqual(SUB_MAX);

@@ -8,6 +8,8 @@ import { coin, icon } from './icons.ts';
  */
 
 export interface CompleteView {
+  /** "Garden 23 is glowing!" (a bonus garden: "The garden is glowing!"). */
+  readonly title: string;
   /** "Garden 6 of 10 in the Rose Bed. Solved in 0:48." */
   readonly sub: string;
   readonly coins: number;
@@ -40,6 +42,7 @@ export class CompleteCard {
   readonly root = el('section', 'ff-complete');
   private readonly panel = el('div', 'ff-complete-panel');
   private readonly sub = el('p', 'ff-complete-sub');
+  private readonly title = el('h2', 'ff-complete-title', 'The garden is glowing!');
   private readonly chip = el('div', 'ff-complete-chip');
   private readonly chipText = el('span');
   private readonly chipSr = el('span', 'ff-sr');
@@ -62,7 +65,7 @@ export class CompleteCard {
     this.root.setAttribute('aria-labelledby', 'ff-complete-title');
     const head = el('div', 'ff-complete-head');
     const words = el('div', 'ff-complete-words');
-    const title = el('h2', 'ff-complete-title', 'The garden is glowing!');
+    const title = this.title;
     title.id = 'ff-complete-title';
     words.append(title, this.sub);
     this.chipText.setAttribute('aria-hidden', 'true');
@@ -112,8 +115,11 @@ export class CompleteCard {
         if (this.focusWanted) this.focus();
       }, readyMs);
     }
+    this.title.textContent = view.title;
     this.sub.textContent = view.sub;
     this.setCoins(view.coins, view.leaf ?? 0, false);
+    // A replay earns nothing: no chip, rather than a "+0".
+    this.chip.hidden = view.coins <= 0;
     this.doubleButton.hidden = !view.doubler;
     this.doubling(false);
     this.nextButton.hidden = !view.more;

@@ -9,6 +9,7 @@ export type HomeStart =
   /** Never played: the first garden. */
   | { readonly kind: 'first' }
   /** A garden left unfinished, waiting as it was left (`at` is null for one off the chapters' path, a detour). */
+  /** `garden` is the running number on the main path ("Back to garden 23"). */
   | { readonly kind: 'resume'; readonly at: { readonly chapter: number; readonly garden: number } | null; readonly word: string }
   /** A board left untouched mid-session (the board's home button): it waits behind, clock paused. */
   | { readonly kind: 'waiting'; readonly at: { readonly chapter: number; readonly garden: number } | null; readonly word: string }

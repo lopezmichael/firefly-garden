@@ -45,9 +45,11 @@ export type MotionSetting = 'device' | 'on' | 'off';
 export interface Settings {
   readonly sound: boolean;
   readonly motion: MotionSetting;
+  /** Buzz on taps, clashes, hints and solves where the device can (Android browsers, the iOS app). */
+  readonly vibration: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { sound: true, motion: 'device' };
+export const DEFAULT_SETTINGS: Settings = { sound: true, motion: 'device', vibration: true };
 
 /** The level on the board when the game was closed. */
 export interface CurrentPlay {
@@ -139,7 +141,7 @@ export interface ParsedSave {
 }
 
 const REASONS: ReadonlySet<string> = new Set<NextReason>([
-  'main', 'retry', 'warm-up', 'breather-after-quit', 'breather-after-long', 'breather-after-hints',
+  'main', 'retry', 'warm-up', 'breather-after-quit', 'breather-after-long', 'breather-after-hints', 'replay',
 ]);
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -241,6 +243,15 @@ function parseCrossed(v: unknown, board: Board, solution: ReadonlySet<number>, p
   return out;
 }
 
+/** A board saved as a replay must be of a garden already grown (an edited save could say otherwise). */
+function replayOfGrown(c: CurrentPlay | null, solved: ReadonlySet<string>, problems: string[]): CurrentPlay | null {
+  if (c && c.reason === 'replay' && !solved.has(c.levelId)) {
+    problems.push('current: a replay of a garden not grown; dropped');
+    return null;
+  }
+  return c;
+}
+
 /**
  * A saved board. The `daily` slot holds only a daily garden, with reason `daily`; `current` and
  * `parked` never hold one (a daily is never played as a path garden, nor the other way round).
@@ -328,10 +339,12 @@ function parseSettings(v: unknown, problems: string[]): Settings {
     problems.push('settings is not an object');
     return DEFAULT_SETTINGS;
   }
-  const sound = own(v, 'sound'), motion = own(v, 'motion');
+  const sound = own(v, 'sound'), motion = own(v, 'motion'), vibration = own(v, 'vibration');
   return {
     sound: typeof sound === 'boolean' ? sound : DEFAULT_SETTINGS.sound,
     motion: motion === 'device' || motion === 'on' || motion === 'off' ? motion : DEFAULT_SETTINGS.motion,
+    // Saves from before the setting existed have none: on, the default.
+    vibration: typeof vibration === 'boolean' ? vibration : DEFAULT_SETTINGS.vibration,
   };
 }
 
@@ -380,7 +393,7 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
     history: parseHistory(own(json, 'history'), catalog, now, problems),
     playedReserve: idSet(own(json, 'playedReserve'), catalog.reserveIds, catalog.reserveIds.size, 'playedReserve', problems),
     quitMain: idSet(own(json, 'quitMain'), catalog.mainIds, catalog.mainIds.size, 'quitMain', problems),
-    current: parseCurrent(own(json, 'current'), catalog, problems),
+    current: replayOfGrown(parseCurrent(own(json, 'current'), catalog, problems), solved, problems),
     parked: [],
     settings: parseSettings(own(json, 'settings'), problems),
     tips: new Set([...idSet(own(json, 'tips'), TIP_IDS, TIP_IDS.size, 'tips', problems)].filter(isTipId)),
@@ -408,7 +421,8 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
       const parked: CurrentPlay[] = [];
       for (const raw of rawParked.slice(-MAX_PARKED).reverse()) {
         const p = parseCurrent(raw, catalog, problems);
-        if (!p || seen.has(p.levelId) || data.solved.has(p.levelId)) continue;
+        // A replay is never parked (its garden is grown already): one here is an edited save.
+        if (!p || p.reason === 'replay' || seen.has(p.levelId) || data.solved.has(p.levelId)) continue;
         seen.add(p.levelId);
         parked.push(p);
       }
@@ -483,7 +497,7 @@ export function serializeSave(d: SaveData, catalog: Catalog): string {
     quitMain: [...d.quitMain],
     current: cur && play(cur),
     parked: d.parked.slice(-MAX_PARKED).map(play),
-    settings: { sound: d.settings.sound, motion: d.settings.motion },
+    settings: { sound: d.settings.sound, motion: d.settings.motion, vibration: d.settings.vibration },
     tips: [...d.tips],
     mapSeen: [...d.mapSeen],
     worldsSeen: [...d.worldsSeen],

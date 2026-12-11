@@ -68,9 +68,11 @@ export function everyStatus(): StatusText[] {
   out.push(hint(cross([0, 1, 2, 3], 'T1-satisfied', ZERO_BUSH_REASON)));
   out.push(hint({ kind: 'wrong-x', cell: 0, reason: WRONG_X_REASON }));
   for (const reason of Object.values(STUCK_REASONS)) out.push(hint({ kind: 'point', technique: null, reason, because: [0], target: 0 }));
+  out.push(noticeStatus({ kind: 'hint', hint: { kind: 'point', technique: null, reason: STUCK_REASONS.row, because: [0], target: 0 }, again: true }));
   for (const reason of Object.values(REMOVE_REASONS)) out.push(hint({ kind: 'remove', cell: 0, reason }));
   for (const technique of Object.keys(HINT_REASONS) as TechniqueId[]) {
     out.push(hint({ kind: 'point', technique, reason: HINT_REASONS[technique], because: [0], target: 0 }));
+    out.push(noticeStatus({ kind: 'hint', hint: { kind: 'point', technique, reason: HINT_REASONS[technique], because: [0], target: 0 }, again: true }));
     for (const n of [1, HINT_CROSS_MAX]) {
       out.push(hint(cross(Array.from({ length: n }, (_, i) => i), technique, ruleOutReason(technique, n))));
     }

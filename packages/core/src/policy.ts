@@ -24,8 +24,10 @@ export interface PolicyLevel {
 /**
  * Why a garden is on the board. `daily` is the day's garden from the daily pack: the game plays it
  * outside the path and never records it in the policy's history, so `nextLevel` never sees one.
+ * `replay` is the player's own choice of a garden already grown (from the journal); the policy
+ * never picks one, and a replay is kept out of the play history.
  */
-export type NextReason = 'main' | 'retry' | 'warm-up' | 'breather-after-quit' | 'breather-after-long' | 'breather-after-hints' | 'daily';
+export type NextReason = 'main' | 'retry' | 'warm-up' | 'breather-after-quit' | 'breather-after-long' | 'breather-after-hints' | 'daily' | 'replay';
 
 export interface PlayRecord {
   readonly levelId: string;

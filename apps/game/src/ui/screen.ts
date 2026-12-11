@@ -154,7 +154,7 @@ export class PlayScreen {
       b.addEventListener('click', () => fn());
     }
     this.hintButton.type = 'button';
-    // "Hint · 3": the garden's free hints left (or "2 saved" from a video; a video mark when none).
+    // "Hint · 3 free": the garden's free hints left (or "2 saved" from a video; a video mark when none).
     const cost = el('span', 'ff-cost');
     cost.append(el('span', 'ff-cost-sep', '·'), this.hintCount);
     this.hintButton.append(icon('hint'), document.createTextNode('Hint'), cost);
@@ -277,8 +277,11 @@ export class PlayScreen {
   }
 
   /** `spoken` is what screen readers hear in place of `label` ("Garden 3 of 10" for "3 of 10"). */
-  setChapter(label: string, title: string, dots: readonly ('done' | 'now' | 'todo')[], difficulty?: Difficulty, spoken = label): void {
-    const shown = el('span', undefined, label);
+  /** `prefix` ("Chapter 3 · ") shows before the label only where the row has room (game.css). */
+  setChapter(label: string, title: string, dots: readonly ('done' | 'now' | 'todo')[], difficulty?: Difficulty, spoken = label, prefix = ''): void {
+    const shown = el('span', undefined);
+    if (prefix) shown.append(el('span', 'ff-chapter-prefix', prefix));
+    shown.append(label);
     if (spoken !== label) shown.setAttribute('aria-hidden', 'true');
     this.chapterLabel.replaceChildren(shown, ...(spoken !== label ? [el('span', 'ff-sr', spoken)] : []));
     this.difficulty.hidden = !difficulty;
@@ -370,7 +373,7 @@ export class PlayScreen {
   /** The hint button's count: this garden's free hints left, else hints saved from a video, else a video mark. */
   setHints(free: number, saved: number): void {
     if (free > 0) {
-      this.hintCount.replaceChildren(String(free));
+      this.hintCount.replaceChildren(`${free} free`);
       this.hintButton.setAttribute('aria-label', `Hint, ${free} free left`);
     } else if (saved > 0) {
       this.hintCount.replaceChildren(`${saved} saved`);

@@ -18,12 +18,15 @@ const ICONS = {
   settings: '<path d="M12 3.2 l1.6 2.4 l2.8 -0.7 l0.5 2.8 l2.7 1 l-1.2 2.6 l1.6 2.4 l-2.6 1.3 l0.1 2.9 l-2.9 -0.2 l-1.5 2.5 l-2.2 -1.9 l-2.6 1.3 l-0.8 -2.8 l-2.8 -0.7 l1 -2.7 l-1.9 -2.2 l2.5 -1.5 l-0.2 -2.9 l2.9 0.1 Z" stroke-width="1.7"></path><circle cx="12" cy="12" r="3.2" stroke-width="1.8"></circle>',
   sound: '<path d="M7 16 C7 9 8.5 6 12 6 C15.5 6 17 9 17 16 Z" stroke-width="1.9"></path><path d="M5.5 16 H18.5 M12 3.5 V6" stroke-width="1.9"></path><circle class="ff-i-ink" cx="12" cy="18.6" r="1.6"></circle>',
   muted: '<g opacity="0.55"><path d="M7 16 C7 9 8.5 6 12 6 C15.5 6 17 9 17 16 Z" stroke-width="1.9"></path><path d="M5.5 16 H18.5" stroke-width="1.9"></path></g><path class="ff-i-slash" d="M4 4 L20 20" stroke-width="2.2"></path>',
-  map: '<path d="M5 19 C9 19 7 13 12 13 C17 13 15 7 19 7" stroke-width="1.9" stroke-dasharray="0.1 3.4"></path><circle class="ff-i-gold" cx="5" cy="19" r="2.2" stroke-width="1.5"></circle><circle cx="19" cy="7" r="2.2" stroke-width="1.5"></circle>',
+  /** A folded paper map, its middle panel marked with a gold firefly. */
+  map: '<path d="M3.5 6.5 L9 4.5 L15 6.5 L20.5 4.5 V17.5 L15 19.5 L9 17.5 L3.5 19.5 Z" stroke-width="1.8"></path><path d="M9 4.5 V17.5 M15 6.5 V19.5" stroke-width="1.5"></path><circle class="ff-i-gold" cx="12" cy="11.5" r="1.8" stroke-width="1.2"></circle>',
+  home: '<path d="M4 11.5 L12 4.5 L20 11.5" stroke-width="1.9"></path><path d="M6.5 9.8 V19.5 H17.5 V9.8" stroke-width="1.9"></path><path d="M10.2 19.5 V14.8 H13.8 V19.5" stroke-width="1.7"></path>',
   leaf: '<path d="M5 19 C5 10 10 5 19 5 C19 14 14 19 5 19 Z" stroke-width="1.8"></path><path d="M5 19 L13 11" stroke-width="1.6"></path>',
   next: '<path d="M5 12 H18 M13 7 L18.5 12 L13 17" stroke-width="2"></path>',
   close: '<path d="M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5" stroke-width="2"></path>',
   locked: '<rect x="6" y="11" width="12" height="9" rx="2" stroke-width="1.9"></rect><path d="M8.5 11 V8.5 a3.5 3.5 0 0 1 7 0 V11" stroke-width="1.9"></path><circle class="ff-i-ink" cx="12" cy="15.5" r="1.3"></circle>',
   motion: '<path d="M4 16 C6 8 10 8 11 12 C12 16 16 16 18 9" stroke-width="1.9"></path><circle class="ff-i-gold" cx="19" cy="7.5" r="2.2" stroke-width="1.4"></circle>',
+  vibrate: '<rect x="8" y="4" width="8" height="16" rx="2" stroke-width="1.9"></rect><path d="M5 9 V15 M19 9 V15 M2.8 10.5 V13.5 M21.2 10.5 V13.5" stroke-width="1.7"></path><circle class="ff-i-gold" cx="12" cy="16.6" r="1.1" stroke-width="1"></circle>',
   log: '<path d="M6 3.5 H14.5 L18.5 7.5 V20.5 H6 Z" stroke-width="1.9"></path><path d="M14.5 3.5 V7.5 H18.5 M9 12 H15.5 M9 15.5 H14" stroke-width="1.7"></path>',
   // Not one of the twelve: the garden code's tag (settings).
   code: '<path d="M4 9.5 L9.5 4 H20 V14.5 L14.5 20 H4 Z" stroke-width="1.9"></path><circle class="ff-i-gold" cx="15" cy="9" r="2.1" stroke-width="1.4"></circle><path d="M7.5 13.5 H12.5 M7.5 16.5 H10.5" stroke-width="1.7"></path>',
