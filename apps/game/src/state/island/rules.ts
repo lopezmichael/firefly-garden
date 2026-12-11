@@ -40,6 +40,8 @@ export const PROP_SIZE: Readonly<Record<PropKind, { readonly base: number; reado
   stone: { base: 0.25, tall: 12 },
   'herb-pots': { base: 0.36, tall: 18 },
   'sunflower-pots': { base: 0.36, tall: 34 },
+  'landing-planks': { base: 0.3, tall: 22 },
+  'landing-stone': { base: 0.3, tall: 22 },
 };
 
 /** A piece's size at its scale. */

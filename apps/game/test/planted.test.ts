@@ -61,7 +61,7 @@ describe('planted pieces', () => {
     expect(openSpots(new Map(), ROSE_BED_ISLAND, ROSE_BED, upTo(2)).map((s) => s.id)).not.toContain('gateway');
   });
 
-  it('never offers a spot whose looks draw nothing yet (the bridge is drawn with the chain)', () => {
+  it('never offers a spot whose looks draw nothing, and every Rose Bed spot now draws', () => {
     // With everything a spot is built on planted, only the spots that draw nothing are left out.
     const everything = new Map(ROSE_BED_ISLAND.spots.map((s) => [s.id, s.looks[0]!.id]));
     for (const spot of ROSE_BED_ISLAND.spots) {
@@ -69,8 +69,9 @@ describe('planted pieces', () => {
       expect(openSpots(rest, ROSE_BED_ISLAND, ROSE_BED, all).some((s) => s.id === spot.id)).toBe(spot.looks.some(draws));
     }
     const ids = openSpots(new Map(), ROSE_BED_ISLAND, ROSE_BED, all).map((s) => s.id);
-    expect(ids).not.toContain('bridge');
     expect(ids).toContain('pots');
+    expect(ROSE_BED_ISLAND.spots.filter((s) => !s.looks.some(draws)).map((s) => s.id)).toEqual([]);
+    expect(openSpots(new Map([['path', 'gravel']]), ROSE_BED_ISLAND, ROSE_BED, all).map((s) => s.id)).toContain('bridge');
     expect(ids).toContain('path');
   });
 

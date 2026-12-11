@@ -521,7 +521,7 @@ test('planting: an affordable spot glows, the sheet plants a look for its price 
   const path = page.locator('.ff-island-spot-item[data-spot="path"]');
   await expect(path).toHaveAttribute('data-state', 'open');
   await expect(path).toHaveAttribute('data-afford', 'true');
-  // Chapter 3's spots are not offered yet; the bridge (drawn with the chain) never is.
+  // Chapter 3's and chapter 5's spots (the lamps, the bridge landing) are not offered yet.
   await expect(page.locator('.ff-island-spot-item[data-spot="lamps"], .ff-island-spot-item[data-spot="bridge"]')).toHaveCount(0);
   await expect(page.locator('.ff-home-sprout')).toBeVisible();
   const before = (await page.evaluate(() => window.__ff.wallet())).coins;

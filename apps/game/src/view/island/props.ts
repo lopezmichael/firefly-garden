@@ -174,6 +174,33 @@ export class Kit {
     return out;
   }
 
+  /**
+   * The bridge landing: a flat deck where the bridge to the next island starts (the world flight's
+   * fireflies build the bridge itself), with a lantern on each inner corner. (x, y) is the deck's
+   * centre; it runs ±0.3 of a tile along i and j. Its planks lie across, as the bridge's do; stone is four slabs.
+   */
+  landing(x: number, y: number, s = 1, kind: 'planks' | 'stone'): Shape[] {
+    const P = (du: number, dv: number): string => `${n(x + (du - dv) * 20 * s)} ${n(y + (du + dv) * 10 * s)}`;
+    const quad = (u0: number, u1: number, v0: number, v1: number) => `M${P(u0, v0)} L${P(u1, v0)} L${P(u1, v1)} L${P(u0, v1)} Z`;
+    const R = 0.3, out: Shape[] = [];
+    if (kind === 'planks') {
+      for (let k = 0; k < 4; k++) {
+        const v0 = -R + (2 * R * k) / 4, v1 = -R + (2 * R * (k + 0.86)) / 4;
+        out.push({ d: quad(-R, R, v0, v1), fill: k % 2 ? 'isle-plank' : 'isle-plank-lo', stroke: 'isle-rope', width: 0.6 });
+      }
+    } else {
+      for (const [u0, v0] of [[-R, -R], [0.02, -R], [-R, 0.02], [0.02, 0.02]] as const) {
+        out.push({ d: quad(u0, u0 + R - 0.02, v0, v0 + R - 0.02), fill: (u0 + v0) % 2 ? this.T.kerb[0] : this.T.path, ...this.st(0.7) });
+      }
+    }
+    // The lanterns stand on the corners away from the bridge, so the built bridge's own posts stay clear.
+    for (const du of [-R, R]) {
+      const [lx, ly] = [x + (du - R) * 20 * s, y + (du + R) * 10 * s];
+      out.push(...this.lamp(lx, ly, s * 0.6));
+    }
+    return out;
+  }
+
   lamp(x: number, y: number, s = 1): Shape[] {
     return [
       this.shadow(x, y, 5 * s, 2 * s),

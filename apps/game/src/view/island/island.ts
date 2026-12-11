@@ -57,6 +57,8 @@ function prop(kit: Kit, ground: Ground, p: Prop, t: Tile): Shape[] {
     case 'hedge': return kit.hedge(x, y, s);
     case 'herb-pots': return kit.herbPots(x, y, s);
     case 'sunflower-pots': return kit.sunflowerPots(x, y, s);
+    case 'landing-planks': return kit.landing(x, y, s, 'planks');
+    case 'landing-stone': return kit.landing(x, y, s, 'stone');
     // A chapter stone: small, a marker along the path rather than a monument.
     case 'stone': return kit.stone(x, y, s, 15);
   }

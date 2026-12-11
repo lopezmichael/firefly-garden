@@ -30,7 +30,7 @@ export const ROSE_BED: readonly Spot[] = [
   { id: 'pool', name: 'The pool', band: 'restore', chapter: 2, price: 50, options: ['Lily pool', 'Still pool'] },
   { id: 'lamps', name: 'Path lamps (four)', band: 'restore', chapter: 3, price: 45, options: ['Round lamps', 'Lantern posts', 'Paper lanterns'], requires: ['path'] },
   { id: 'stairs', name: 'Terrace stairs', band: 'restore', chapter: 4, price: 40, options: ['Stone', 'Timber'], requires: ['path'] },
-  { id: 'bridge', name: 'Bridge to the Orchard', band: 'restore', chapter: 5, price: 45, options: ['Plank bridge', 'Rope bridge'], requires: ['path'] },
+  { id: 'bridge', name: 'The bridge landing', band: 'restore', chapter: 5, price: 45, options: ['Plank landing', 'Stone landing'], requires: ['path'] },
   // Grow: planting, each repeat of a kind a little dearer (about 58%).
   { id: 'bed-1', name: 'Front bed', band: 'grow', chapter: 1, price: 45, options: ['Rose bed', 'Bloom bed', 'Seedling bed'] },
   { id: 'tree-1', name: 'Corner tree', band: 'grow', chapter: 1, price: 40, options: ['Round tree', 'Fruit tree', 'Topiary'] },

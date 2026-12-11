@@ -77,9 +77,16 @@ export const ROSE_BED_ISLAND: Island = {
       looks: [{ id: 'round', name: 'Round lamps', props: [[6, 5], [4, 3], [3, 3], [6, 3]].map(([i, j]) => prop('lamp', i!, j!, 0.7, { scale: 0.95 })) }],
     },
     { id: 'stairs', at: { i: 5, j: 4 }, size: 1, looks: [{ id: 'stone', name: 'Stone', stairs: STAIRS }] },
-    // The bridge to the Orchard is drawn with the chain (the plan's slice 2). A wall's spot sits on
+    // The bridge landing: where the bridge to the Orchard starts (the bridge itself is drawn with the
+    // chain and built by the world flight; Michael, 2026-12-11). A wall's spot sits on
     // the ground at the foot of its wall, the waterfall's beside the pool it pours from.
-    { id: 'bridge', at: { i: 3, j: 1 }, size: 1, looks: [{ id: 'plank', name: 'Plank bridge' }] },
+    {
+      id: 'bridge', at: { i: 4, j: 0 }, size: 1,
+      looks: [
+        { id: 'plank', name: 'Plank landing', props: [prop('landing-planks', 4, 0, 0.05, { v: 0.35 })] },
+        { id: 'stone', name: 'Stone landing', props: [prop('landing-stone', 4, 0, 0.05, { v: 0.35 })] },
+      ],
+    },
     bed('bed-1', 4, 1),
     tree('tree-1', 3, 0, 'round'),
     bed('bed-2', 6, 6),

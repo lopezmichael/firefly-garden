@@ -87,7 +87,7 @@ The Rose Bed's 1,450 coins, split into three bands:
 
 | Band | What it is | Spots | Coins | Share |
 | --- | --- | --- | --- | --- |
-| Restore | Mends the island: path, stairs, lamps, pool, bridge | 5 | 210 | 14% |
+| Restore | Mends the island: path, stairs, lamps, pool, the bridge landing (the bridge itself is built by the world flight) | 5 | 210 | 14% |
 | Grow | Fills it: beds, trees, nook, pots, walls, pond friend, border | 15 | 855 | 59% |
 | Wonder | The big saves: waterfall, gateway, lantern string | 3 | 385 | 27% |
 
@@ -128,7 +128,7 @@ earned by each chapter's end, against the price of every spot open by then:
   (the chapter 4 wonder, the lantern string, the bridge, the far tree, the cliff wall and the
   border), so
   chapters 1 to 3 stayed as generous as before. Dropping replays (Michael, 2026-12-11) lowered it
-  again, to 1,450: the 65 came off chapter 5 (the bridge, the far tree, the cliff wall, the border
+  again, to 1,450: the 65 came off chapter 5 (the bridge landing, the far tree, the cliff wall, the border
   and the lantern string).
 - **Spots that are built on other spots open after them.** The waterfall pours from the pool,
   and the pond friend lives in it, so the pool opens in chapter 2 and both of them later. The
