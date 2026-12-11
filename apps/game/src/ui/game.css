@@ -380,7 +380,9 @@
   .ff-complete .ff-complete-words { display: contents; }
   .ff-complete .ff-complete-title { grid-area: title; font-size: 22px; white-space: nowrap; }
   .ff-complete .ff-complete-sub { grid-area: sub; font-size: 14px; }
-  .ff-complete .ff-complete-chip { grid-area: chip; font-size: 15px; padding: 4px 8px; }
+  .ff-complete .ff-complete-earn { grid-area: chip; gap: 4px; }
+  .ff-complete .ff-complete-chip { font-size: 15px; padding: 4px 8px; }
+  .ff-complete .ff-complete-double { height: 30px; font-size: 13px; }
   .ff-complete .ff-complete-chip .ff-coin { width: 18px; height: 18px; }
   .ff-complete[data-more='true'] .ff-complete-note { display: none; }
 }
@@ -396,6 +398,15 @@
   border-radius: 18px; background: var(--ff-paper-warm); color: var(--ff-sumi); font-weight: 700; font-size: 17px;
 }
 .ff-complete-chip .ff-coin { width: 22px; height: 22px; }
+/* The coins, with the optional doubler pill under them (outlined: Next stays the main button). */
+.ff-complete-earn { flex-shrink: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.ff-complete-double {
+  height: 32px; padding: 0 10px; border-radius: 16px; border: 2px solid var(--ff-sumi); background: var(--ff-paper); color: var(--ff-sumi);
+  font: 700 14px var(--ff-font-body); display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
+}
+.ff-complete-double .ff-icon { width: 18px; height: 18px; }
+.ff-complete-double[hidden] { display: none; }
+.ff-complete-double:disabled { opacity: 0.6; cursor: wait; }
 .ff-complete-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ff-complete[data-more='false'] .ff-complete-buttons { grid-template-columns: minmax(0, 1fr); }
 .ff-complete-buttons button {
@@ -416,6 +427,8 @@
 .ff-app[data-band='wide'] .ff-complete-sub { font-size: 13px; }
 .ff-app[data-band='wide'] .ff-complete-chip { font-size: 15px; padding: 4px 8px; }
 .ff-app[data-band='wide'] .ff-complete-chip .ff-coin { width: 16px; height: 16px; }
+.ff-app[data-band='wide'] .ff-complete-earn { flex-direction: row; align-items: center; }
+.ff-app[data-band='wide'] .ff-complete-double { height: 30px; font-size: 13px; }
 .ff-app[data-band='wide'] .ff-complete-buttons { grid-template-columns: 48px minmax(0, 1fr); gap: 8px; }
 .ff-app[data-band='wide'] .ff-complete[data-more='false'] .ff-complete-buttons { grid-template-columns: minmax(0, 1fr); }
 .ff-app[data-band='wide'] .ff-complete-buttons button { height: 48px; font-size: 14px; padding: 0 8px; gap: 6px; }
@@ -588,6 +601,20 @@
   background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper); color: var(--ff-sumi); font-weight: 700; font-size: 14px;
 }
 .ff-home-coins .ff-coin { width: 15px; height: 15px; }
+/* The welcome-back gift: a small gold-edged note hanging left of the coin pill, in the top row (never over Pip's card). */
+.ff-home-gift {
+  position: absolute; right: calc(100% + 8px); top: -2px; margin: 0; height: 34px; box-sizing: border-box;
+  display: flex; align-items: center; padding: 0 12px; border-radius: 17px; border: 2px solid var(--ff-gold);
+  background: var(--ff-paper); color: var(--ff-sumi); font-weight: 700; font-size: 13px; white-space: nowrap; pointer-events: none;
+}
+.ff-home-gift[hidden] { display: none; }
+.ff-home-gift.ff-gift-in { animation: ff-gift 4200ms ease-out both; }
+@keyframes ff-gift {
+  0% { opacity: 0; top: 6px; }
+  10%, 80% { opacity: 1; top: -2px; }
+  100% { opacity: 0; top: -2px; }
+}
+.ff-app[data-motion='reduced'] .ff-home-gift.ff-gift-in { animation: none; }
 .ff-home-card {
   position: absolute; left: 50%; transform: translateX(-50%); top: max(68px, calc(env(safe-area-inset-top) + 60px));
   width: min(340px, calc(100% - 32px)); box-sizing: border-box; padding: 7px 14px 8px; text-align: center;

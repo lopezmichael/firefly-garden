@@ -1,3 +1,4 @@
+import { isDay, type Day } from './days.ts';
 import { cellCoord, cellIndex, canPlace, HINT_CROSS_MAX } from '@firefly/core';
 import type { Board, Coord, NextReason, PlayRecord } from '@firefly/core';
 import type { Catalog } from './catalog.ts';
@@ -92,6 +93,8 @@ export interface SaveData {
   readonly mapSeen: ReadonlySet<string>;
   /** Gardens with their no-hint leaf. Only solved gardens; anything else is dropped. Absent in older saves. */
   readonly leaves: ReadonlySet<string>;
+  /** The day of the last welcome-back gift (or of a new save's first sitting); null when absent or broken. */
+  readonly giftDay: Day | null;
 }
 
 export interface ParsedSave {
@@ -347,6 +350,7 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
     mapSeen: parseMapSeen(own(json, 'mapSeen'), catalog, solved, problems),
     // A leaf is only for a solved garden: a save can't grant one for a garden it never finished.
     leaves: idSet(own(json, 'leaves'), solved, solved.size, 'leaves', problems),
+    giftDay: parseDay(own(json, 'giftDay'), 'giftDay', problems),
   };
   const rawParked = own(json, 'parked');
   if (rawParked !== undefined) {
@@ -413,7 +417,16 @@ export function serializeSave(d: SaveData, catalog: Catalog): string {
     tips: [...d.tips],
     mapSeen: [...d.mapSeen],
     leaves: [...d.leaves],
+    ...(d.giftDay !== null ? { giftDay: d.giftDay } : {}),
   });
+}
+
+/** A saved day (`YYYY-MM-DD`, a real date): absent is null, anything else is dropped with a problem. */
+function parseDay(v: unknown, field: string, problems: string[]): Day | null {
+  if (v === undefined) return null;
+  if (isDay(v)) return v;
+  problems.push(`${field} is not a day; dropped`);
+  return null;
 }
 
 /** A fresh random install id: 32 hex characters from a caller-supplied random source. */

@@ -40,6 +40,8 @@ export interface ScreenHandlers {
   next(): void;
   settings(): void;
   map(): void;
+  /** The complete card's garden doubler. */
+  double(): void;
 }
 
 export class PlayScreen {
@@ -135,7 +137,7 @@ export class PlayScreen {
     column.append(count, text);
     this.status.append(this.jar, column);
     // The level-complete card sits where the status card and moves are (see game.css).
-    this.complete = new CompleteCard({ next: () => handlers.next(), map: () => handlers.map() });
+    this.complete = new CompleteCard({ next: () => handlers.next(), map: () => handlers.map(), double: () => handlers.double() });
     side.append(top, this.title, this.status, this.complete.root);
 
     this.boardHost.setAttribute('role', 'application');
@@ -393,6 +395,23 @@ export class PlayScreen {
   showComplete(view: CompleteView, enterMs = 0, readyMs = enterMs): void {
     this.root.dataset.complete = 'true';
     this.complete.show(view, enterMs, readyMs);
+  }
+
+  /** The complete card's doubler: on offer now, its ad playing, or paid. */
+  get doublerOffered(): boolean {
+    return this.complete.doublerOffered;
+  }
+
+  completeDoubling(on: boolean): void {
+    this.complete.doubling(on);
+  }
+
+  completeDoubleCancelled(): void {
+    this.complete.doubleCancelled();
+  }
+
+  completeDoubled(): void {
+    this.complete.doubled();
   }
 
   hideComplete(): void {

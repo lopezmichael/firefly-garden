@@ -11,6 +11,8 @@ import type { ShownHint } from '../state/play.ts';
 import { DEFAULT_SETTINGS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, SAVE_KEY, serializeSave } from '../state/save.ts';
 import type { CurrentPlay, MotionSetting, SaveData, Settings } from '../state/save.ts';
 import { Session } from '../state/session.ts';
+import { isDay, localDay, welcomeGift } from '../state/days.ts';
+import type { Day } from '../state/days.ts';
 import { cuesFor } from '../state/cues.ts';
 import type { Cue, Move } from '../state/cues.ts';
 import { describeCell } from '../state/describe.ts';
@@ -121,6 +123,18 @@ export class GameApp {
   private launchSave: CurrentPlay | null = null;
   /** Boards of levels left unsolved, kept so their retry resumes them (newest last). */
   private parked: CurrentPlay[] = [];
+  /** The day of the last welcome-back gift (return-coins plan, 1). */
+  private giftDay: Day | null = null;
+  /**
+   * Whether the garden just solved offered its doubler. Not read yet: the Phase 3 midgame adapter, at
+   * `logContinue`, must skip its break when this is true.
+   */
+  private gardenOffered = false;
+  /** Counts solves, so a doubler's ad that ends after the card moved on pays nothing. */
+  private solveRun = 0;
+  /** The solve / chapter card whose doubler was taken (one `offer` event per offer, retries included). */
+  private gardenWatchedRun = -1;
+  private chapterWatchedRun = -1;
   private board!: BoardView;
   private session!: Session;
   private wallet!: Wallet;
@@ -190,6 +204,7 @@ export class GameApp {
       }),
       hint: () => void this.hint(),
       next: () => {
+        if (this.blocked()) return;
         if (this.chapterMoment !== null) {
           void this.finishChapter(this.chapterMoment);
           return;
@@ -199,6 +214,7 @@ export class GameApp {
       },
       settings: () => this.openSettings(),
       map: () => this.openHome(),
+      double: () => void this.doubleGardenCoins(),
     }, palette);
     this.homeScreen = new IslandHome({
       go: () => this.leaveHome(),
@@ -293,6 +309,7 @@ export class GameApp {
     this.settings = save?.settings ?? DEFAULT_SETTINGS;
     this.tips = new Set(save?.tips ?? []);
     this.mapSeen = save?.mapSeen ?? new Set();
+    this.giftDay = save?.giftDay ?? null;
     this.parked = [...(save?.parked ?? [])];
     this.log = new EventLog(this.install, (save?.session ?? 0) + 1, new Set(this.catalog.levels.keys()), this.wallClock, events.events);
     this.log.dropped = events.dropped;
@@ -318,6 +335,7 @@ export class GameApp {
       install: this.install, session: this.log.session, coins: this.wallet.coins, bank: this.wallet.bank,
       solved: pr.solved, history: pr.history, playedReserve: pr.playedReserve, quitMain: pr.quitMain,
       current, parked: this.parked, settings: this.settings, tips: this.tips, mapSeen: this.mapSeen, leaves: pr.leaves ?? new Set(),
+      giftDay: this.giftDay,
     };
   }
 
@@ -367,6 +385,9 @@ export class GameApp {
       this.log.session++;
       this.startSessionClock();
       this.emit({ type: 'session_start', platform: this.platform.name, coins: this.wallet.coins });
+      // A tab left open overnight on the island: the new day's gift shows now. On a board it waits for
+      // the island to open (welcomeBack runs in showHome), where it can be seen.
+      if (this.homeScreen.isOpen) this.welcomeBack();
       this.scheduleSave();
     } else {
       this.visibleSince = Date.now();
@@ -464,7 +485,7 @@ export class GameApp {
 
   private async checkCode(text: string): Promise<CodeCheck> {
     this.pendingCode = null;
-    const device = { install: this.install, session: this.log.session, settings: this.settings };
+    const device = { install: this.install, session: this.log.session, settings: this.settings, giftDay: this.giftDay };
     const r = await readGardenCode(text, this.catalog, Date.now(), device, browserCodec);
     if (!r.ok) return { ok: false, message: CODE_MESSAGES[r.why] };
     // Problems mean parts of the code were dropped (a level this build doesn't have); the rest is safe to use.
@@ -488,7 +509,8 @@ export class GameApp {
     if (this.saveTimer !== null) clearTimeout(this.saveTimer);
     this.saveTimer = null;
     const load = (key: string) => this.platform.load(key).catch(() => null);
-    const raw = serializeSave(save, this.catalog);
+    // The gift's day is this device's now, not the one captured when the code was checked (maybe yesterday).
+    const raw = serializeSave({ ...save, giftDay: this.giftDay }, this.catalog);
     // A player's garden is never silently lost: this one goes to the backup slot first (the same
     // slot a save from another version is kept in), so a wrong code can still be recovered.
     await this.platform.save(`${SAVE_KEY}-backup`, serializeSave(this.snapshot(), this.catalog)).catch(() => undefined);
@@ -530,10 +552,13 @@ export class GameApp {
 
   /**
    * The player moves on from a solved garden (Next, or the garden home): log how long they stayed. The
-   * tap is also the one hand-off point for a portal's midgame break (Phase 3 adapter).
+   * tap is also the one hand-off point for a portal's midgame break (Phase 3 adapter). That break
+   * must be skipped when this garden offered its doubler (`gardenOffered`): an optional ad and a
+   * forced one never share a break (world-economy.md, *The garden doubler*).
    */
   private logContinue(choice: 'next' | 'map'): void {
     if (this.solvedAt === null || !this.current) return;
+    if (this.screen.doublerOffered && this.gardenWatchedRun !== this.solveRun) this.emit({ type: 'offer', kind: 'garden-doubler', choice: 'decline' });
     // Clamped to the schema's range: a clock moved back, or a card left up for days, still logs.
     const seconds = Math.min(6 * 86_400, Math.max(0, Math.round((Date.now() - this.solvedAt) / 100) / 10));
     this.solvedAt = null;
@@ -730,6 +755,7 @@ export class GameApp {
   private async startNextChapter(): Promise<void> {
     // Never while the doubler's ad plays: the next garden (and its clock) would start under it.
     if (!this.chapterCard.isOpen || this.adShowing) return;
+    if (this.chapterCard.doublerOffered && this.chapterWatchedRun !== this.chapterRun) this.emit({ type: 'offer', kind: 'chapter-doubler', choice: 'decline' });
     const run = ++this.chapterRun;
     const index = this.chapterIndex;
     this.chapterCard.hide();
@@ -822,6 +848,29 @@ export class GameApp {
     // Behind a chapter card nothing flies: the card's Start button plays its own chapter's flight.
     const fly = opts.holdFlight === undefined && unlock.from !== null ? this.stoneIndex(unlock.from) : null;
     this.homeScreen.show(this.islandView(start, fly));
+    this.welcomeBack();
+  }
+
+  /**
+   * The welcome-back gift: the first sitting on a later day than the last gift's pays
+   * `economy.welcome`, shown beside the home's coins (return-coins plan, 1). A new save only
+   * starts its day.
+   */
+  private welcomeBack(): void {
+    const today = localDay(this.wallClock.now());
+    // A clock reset to 1970 after a dead battery: no gift, and nothing saved the parser would refuse.
+    if (!isDay(today)) return;
+    const { gift, giftDay } = welcomeGift(this.giftDay, today);
+    if (giftDay === this.giftDay && !gift) return;
+    this.giftDay = giftDay;
+    const coins = gift ? this.wallet.creditWelcome() : 0;
+    if (coins > 0) {
+      this.homeScreen.setCoins(this.wallet.coins);
+      this.screen.setCoins(this.wallet.coins);
+      this.homeScreen.showGift(coins);
+      this.screen.announce(`${coins} coins from the fireflies, while you were away.`);
+    }
+    this.scheduleSave();
   }
 
   /** The island home's picture of progress: the Rose Bed's chapters as stones, what has grown. */
@@ -1067,6 +1116,7 @@ export class GameApp {
       const choice = await this.hintSheet.ask({ free: this.wallet.economy.freeHints, perAd: this.wallet.economy.hintsPerAd });
       // The sheet resolves after it closes; the board may have changed meanwhile only if the play did.
       if (this.play !== play || play.solved) return;
+      this.emit({ type: 'offer', kind: 'hint-video', choice: choice === 'ad' ? 'watch' : 'decline' });
       if (choice === 'ad') {
         const completed = await this.watchRewarded();
         // Credited only when the ad finished (rules.md); a failed or skipped ad credits nothing.
@@ -1112,6 +1162,8 @@ export class GameApp {
     const before = this.wallet.coins;
     // Asked before this solve is recorded: did it finish the chapter?
     const chapter = chapterFinishedBy(this.catalog.chapters, cur.id, (id) => this.session.isSolved(id));
+    const firstMainSolve = this.catalog.mainIds.has(cur.id) && !this.session.isSolved(cur.id);
+    this.solveRun++;
     // Paid by difficulty, plus the no-hint leaf the first time this garden is solved without a hint.
     const paid = this.wallet.creditSolve(this.catalog.levels.get(cur.id)?.tier, this.session.earnLeaf(cur.id, play.boardHints));
     const garden = paid.pay + paid.leaf;
@@ -1122,6 +1174,7 @@ export class GameApp {
     this.session.record({ levelId: cur.id, reason: cur.reason, solved: true, seconds: play.seconds, hints: play.hints, endedAt: Date.now() });
     // Every garden of the chapter with its leaf: the clean-chapter bonus, once (a chapter finishes once).
     if (chapter !== null && this.chapterClean(chapter)) this.wallet.creditClean();
+    this.gardenOffered = firstMainSolve && this.offersGardenDoubler();
     this.emit({
       type: 'level_end', level: cur.id, reason: cur.reason, attempt: this.attempt, outcome: 'solved', seconds: play.seconds,
       placements: play.placements, undos: play.undos, restarts: play.restarts, hints: play.hints,
@@ -1152,9 +1205,45 @@ export class GameApp {
         this.screen.lightProgress(false);
       }, due);
     }
-    this.screen.showComplete({ sub, coins, leaf: paid.leaf, more, ...(chapter !== null ? { nextLabel: 'Finish the chapter' } : {}) }, cardDelay, cardReady);
+    this.screen.showComplete({
+      sub, coins, leaf: paid.leaf, more, doubler: this.gardenOffered, ...(chapter !== null ? { nextLabel: 'Finish the chapter' } : {}),
+    }, cardDelay, cardReady);
     this.screen.announce(`Solved! The garden is glowing. ${sub} ${coins} coins earned.`);
     this.screen.focusNext();
+  }
+
+  /**
+   * The garden doubler is offered on every `doublerEvery`-th main-path garden solved (so never
+   * twice in a row), and only where a rewarded ad can play. The economy model counts it at this rate.
+   */
+  private offersGardenDoubler(): boolean {
+    const every = this.wallet.economy.doublerEvery ?? 0;
+    if (every <= 0 || !this.platform.rewardedAds) return false;
+    const solved = this.catalog.mainPath.reduce((n, id) => n + (this.session.isSolved(id) ? 1 : 0), 0);
+    return solved % every === 0;
+  }
+
+  /**
+   * The complete card's doubler: an optional rewarded ad that pays this garden's coins (leaf
+   * included) once more. Only a finished ad pays; a cancelled one leaves the offer up. Once per garden.
+   */
+  private async doubleGardenCoins(): Promise<void> {
+    if (!this.screen.doublerOffered || !this.platform.rewardedAds || this.blocked()) return;
+    const run = this.solveRun;
+    if (this.gardenWatchedRun !== run) this.emit({ type: 'offer', kind: 'garden-doubler', choice: 'watch' });
+    this.gardenWatchedRun = run;
+    this.screen.completeDoubling(true);
+    const completed = await this.watchRewarded();
+    if (run !== this.solveRun || !this.screen.doublerOffered) return;
+    if (!completed) {
+      this.screen.completeDoubleCancelled();
+      return;
+    }
+    const extra = this.wallet.creditGardenDoubler(this.solvedCoins);
+    this.screen.completeDoubled();
+    this.screen.setCoins(this.wallet.coins);
+    this.screen.announce(`Coins doubled: ${extra * 2} coins for this garden.`);
+    this.flushSave();
   }
 
   /** Whether every garden of chapter `index` has its no-hint leaf (the clean-chapter bonus). */
@@ -1429,6 +1518,8 @@ export class GameApp {
   private async doubleChapterBonus(): Promise<void> {
     if (!this.chapterCard.isOpen || !this.platform.rewardedAds || this.adShowing) return;
     const run = this.chapterRun;
+    if (this.chapterWatchedRun !== run) this.emit({ type: 'offer', kind: 'chapter-doubler', choice: 'watch' });
+    this.chapterWatchedRun = run;
     this.chapterCard.doubling(true);
     const completed = await this.watchRewarded();
     if (run !== this.chapterRun || !this.chapterCard.isOpen) {

@@ -28,5 +28,5 @@ export type { BuildGarden, BuildRun, BuyResult, CoinSource, Earning, Piece, Piec
 export { isDetour, nextLevel, POLICY_CONFIG } from './policy.ts';
 export type { NextLevel, NextReason, PlayRecord, PolicyInput, PolicyLevel } from './policy.ts';
 export type { Economy, Habits, LevelOutcome, LevelRole, PlayerProfile, PolicyOptions, PolicySimResult, SimLevel, SimResult, SimStep } from './players.ts';
-export { COIN_WHYS, EVENT_SCHEMA_VERSION, validateEvent } from './events.ts';
-export type { AdKind, AnalyticsEvent, CoinWhy, EventType, HintSource } from './events.ts';
+export { COIN_WHYS, EVENT_SCHEMA_VERSION, OFFER_KINDS, validateEvent } from './events.ts';
+export type { AdKind, AnalyticsEvent, CoinWhy, EventType, HintSource, OfferKind } from './events.ts';

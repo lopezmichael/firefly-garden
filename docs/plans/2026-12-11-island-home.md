@@ -267,11 +267,21 @@ So the new pay and the simulator's targets land before any price is shown.
       `PLAYER_CONFIG.building`); the test checks a first piece by the third garden, about half on
       time (40 to 65%), never on the main path alone, the restore pieces in reach, and no pile-up.
       The next-island share stays with the planning model until the Orchard is priced (3a).
-- [ ] The garden doubler on the complete card (*The garden doubler*), through the platform's
-      rewarded ad, never twice in a row; it doubles base and leaf.
+- [x] The garden doubler on the complete card (*The garden doubler*), through the platform's
+      rewarded ad, never twice in a row; it doubles base and leaf (3b). Offered on every fifth
+      main-path garden solved for the first time, as the model counts it, only where rewarded ads
+      exist: an outlined "Double it" pill under the coins (side by side in the wide band), Next
+      still the main button and focused. Moving on is the "no thanks" (logged as `offer` declined).
+      The card's buttons wait while the ad plays. No midgame break exists yet; when the portal
+      adapter adds one at `logContinue`, it must skip the break after a garden that offered the
+      doubler (`gardenOffered`). A chapter's tenth garden offers the garden doubler and then the
+      chapter card's own: both optional, and the model counts both. The `offer` event logs all
+      three optional videos (garden doubler, chapter doubler, hint video).
 - [x] The no-hint leaf and the clean-chapter bonus on the complete and chapter cards. Leaves are
       saved (`leaves`, only solved gardens) and travel in garden codes (3a).
-- [ ] The daily garden, the welcome-back gift and replay coins, each with its own short spec first.
+- [ ] The daily garden, the welcome-back gift and replay coins, each with its own short spec first
+      ([`2026-12-11-return-coins.md`](2026-12-11-return-coins.md): the gift is built; replays and
+      the daily garden follow).
 - [ ] `/security-review` (the doubler calls the rewarded-ad path; new saved fields for the daily
       garden and gifts).
 

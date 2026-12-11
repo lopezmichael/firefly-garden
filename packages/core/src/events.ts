@@ -25,6 +25,9 @@ interface Base {
 /** `free`: the garden's free allowance. `coins` is from builds before 2026-11-28 (hints cost coins then). */
 export type HintSource = 'free' | 'ad' | 'bank' | 'coins';
 export type AdKind = 'midgame' | 'rewarded';
+/** An optional rewarded ad the player is offered (the `offer` event). */
+export const OFFER_KINDS = ['garden-doubler', 'chapter-doubler', 'hint-video'] as const;
+export type OfferKind = (typeof OFFER_KINDS)[number];
 /**
  * Why the coin balance changed. `doubler` is the chapter card's doubled bonus, `garden-doubler` a
  * garden's doubled coins, `build` a planted piece (a negative delta).
@@ -52,6 +55,8 @@ export type AnalyticsEvent =
   | (Base & { readonly type: 'hint'; readonly level: string; readonly source: HintSource; readonly step: number })
   | (Base & { readonly type: 'ad'; readonly kind: AdKind; readonly completed: boolean; readonly seconds: number })
   | (Base & { readonly type: 'coins'; readonly delta: number; readonly balance: number; readonly why: CoinWhy })
+  /** An optional ad was offered and the player chose: `watch` (the `ad` event says if it finished) or `decline`. */
+  | (Base & { readonly type: 'offer'; readonly kind: OfferKind; readonly choice: 'watch' | 'decline' })
   | (Base & {
       /** The player moves on from a solved garden: whether they lingered or rushed. */
       readonly type: 'continue';
@@ -86,6 +91,7 @@ const FIELDS: Readonly<Record<string, readonly string[]>> = {
   ad: ['kind', 'completed', 'seconds'],
   coins: ['delta', 'balance', 'why'],
   continue: ['level', 'choice', 'seconds'],
+  offer: ['kind', 'choice'],
 };
 const BASE_FIELDS = ['v', 'install', 'at', 'session', 'type'];
 const isText = (v: unknown, max = 64) => typeof v === 'string' && v.length > 0 && v.length <= max;
@@ -153,6 +159,10 @@ export function validateEvent(e: unknown, options: { readonly levels?: ReadonlyS
       need('delta', (v) => typeof v === 'number' && Number.isInteger(v) && Math.abs(v) < 1e6, 'an integer');
       need('balance', isCount, 'a count');
       need('why', (v) => typeof v === 'string' && (COIN_WHYS as readonly string[]).includes(v), 'a known reason');
+      break;
+    case 'offer':
+      need('kind', (v) => typeof v === 'string' && (OFFER_KINDS as readonly string[]).includes(v), 'a known offer');
+      need('choice', (v) => v === 'watch' || v === 'decline', '"watch" or "decline"');
       break;
     case 'continue':
       need('level', isText, 'a level id');

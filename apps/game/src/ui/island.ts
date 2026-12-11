@@ -103,6 +103,8 @@ export class IslandHome {
   private readonly settings: HTMLButtonElement;
   private readonly coins = el('span', 'ff-home-coins-n');
   private readonly coinPill = el('div', 'ff-home-coins');
+  /** The welcome-back gift, beside the coins for a moment (return-coins plan, 1). */
+  private readonly gift = el('p', 'ff-home-gift');
   private readonly stones = el('ol', 'ff-island-stones');
   private readonly actions = el('div', 'ff-home-actions');
   private readonly go = el('button', 'ff-home-go');
@@ -163,7 +165,12 @@ export class IslandHome {
     this.card.append(this.title, this.say, countRow);
     this.list.hidden = true;
 
-    this.coinPill.append(coin(), this.coins);
+    // The gift hangs off the pill's left edge, so it follows the pill whatever its width.
+    this.coinPill.append(coin(), this.coins, this.gift);
+    this.gift.hidden = true;
+    this.gift.setAttribute('role', 'status');
+    // With motion it rises, rests and fades; under reduced motion it simply stays until the next show.
+    this.gift.addEventListener('animationend', () => { this.gift.hidden = true; });
     this.go.type = 'button';
     this.go.append(this.goLabel, this.goSub);
     this.go.addEventListener('click', () => this.handlers.go());
@@ -212,6 +219,7 @@ export class IslandHome {
   show(view: IslandView): void {
     this.view = view;
     this.clearNote();
+    this.gift.hidden = true;
     this.title.textContent = view.name;
     this.showWords();
     this.count.textContent = `${view.glowing} of ${view.total} glow`;
@@ -272,6 +280,18 @@ export class IslandHome {
   setCoins(coins: number): void {
     this.coins.textContent = String(coins);
     this.coinPill.setAttribute('aria-label', `${coins} coins`);
+  }
+
+  /** The welcome-back gift: `+N from the fireflies` beside the coin pill, which already counts it. */
+  showGift(coins: number): void {
+    this.gift.textContent = `+${coins} from the fireflies`;
+    this.gift.hidden = false;
+    // A big balance widens the coin pill: where the words would reach the gear, they shorten.
+    const gear = this.settings.getBoundingClientRect(), chip = this.gift.getBoundingClientRect();
+    if (chip.width > 0 && chip.left < gear.right + 8) this.gift.textContent = `+${coins} gift`;
+    this.gift.classList.remove('ff-gift-in');
+    void this.gift.offsetWidth;
+    this.gift.classList.add('ff-gift-in');
   }
 
   /** A chapter stone's centre in viewport pixels, or null before the island is placed. */

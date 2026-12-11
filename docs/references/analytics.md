@@ -47,7 +47,7 @@ so the economy model's guessed habits can be refit. Each goes through `validateE
 | Change | When | Key fields | Refits |
 | --- | --- | --- | --- |
 | `coins.why` gains `leaf`, `clean` (the clean-chapter bonus), `daily`, `welcome`, `replay`, `garden-doubler` and `build` (a negative delta) | Balance changes from the new sources, and spending | as today | Where coins come from, and how fast they're spent |
-| `offer` (new) | An optional ad is offered: the garden doubler, the chapter doubler, the hint video | kind, choice (`watch`, `decline`) | Ad take for each offer (the `ad` event says whether it finished) |
+| `offer` (live) | An optional ad is offered: `garden-doubler` (declined when the player moves on), `chapter-doubler` (declined on Start), `hint-video` (declined on Not now or closing the sheet) | kind, choice (`watch`, `decline`) | Ad take for each offer (the `ad` event says whether it finished) |
 | `build` (new) | A piece is planted, or a spot changed | island, spot, piece, price, balance | What players buy and in what order, and how long they save for wonders |
 | `daily` (new) | The daily garden is solved or abandoned | outcome, streak | How often players do the daily garden |
 | `session_start.online` (new field) | App opened | whether the device was online | How much play happens offline (see the plan's offline note) |

@@ -117,6 +117,8 @@ test('solves the first garden by tapping its answer, the complete card credits t
   await expect(page.locator('.ff-complete-chip')).toContainText(`+${paid}`);
   await expect(page.locator('.ff-complete-leaf')).toBeVisible();
   await expect(page.locator('.ff-complete-chip .ff-sr')).toHaveText(`${paid} coins earned, ${economy.leaf} of them a leaf for no hints`);
+  // The garden doubler waits for every fifth garden.
+  await expect(page.locator('.ff-complete-double')).toBeHidden();
   // The taps unlocked sound and played it (the landing chimes and the flourish).
   const audio = await page.evaluate(() => window.__ff.audio());
   expect(audio.context).toBe('running');
@@ -155,6 +157,205 @@ test('a hint on a board left for the island withholds the leaf when it is solved
   await expect(page.locator('.ff-complete-leaf')).toBeHidden();
 });
 
+test('the garden doubler: every fifth garden offers a video; a cancelled one pays nothing, a finished one doubles the garden, leaf and all', async ({ page }) => {
+  await open(page);
+  const ch1 = (await page.evaluate(() => window.__ff.chapters()))[0]!;
+  const fifth = ch1[economy.doublerEvery! - 1]!;
+  await page.evaluate(({ ids, id }) => {
+    window.__ff.markSolved(ids);
+    window.__ff.openLevel(id);
+  }, { ids: ch1.slice(0, economy.doublerEvery! - 1), id: fifth });
+  await expect.poll(async () => (await level(page)).id).toBe(fifth);
+  const before = (await page.evaluate(() => window.__ff.wallet())).coins;
+  await solveByTaps(page);
+  const garden = payOf(fifth) + economy.leaf!;
+  const double = page.getByRole('button', { name: 'Watch a video to double this garden’s coins' });
+  await expect(double).toBeVisible();
+  await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  // Next stays the main button: focus goes there, not to the offer.
+  await expect(page.locator('.ff-complete-next')).toBeFocused();
+
+  // Cancelled: nothing paid, the offer stays, and nothing on the card moves on while the ad plays.
+  await page.evaluate(() => {
+    window.__ff.platform.adMs = 800;
+    window.__ff.platform.queueRewarded('cancel');
+  });
+  // (By keyboard: Shift+Tab from Next passes Garden, then reaches the offer.)
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('.ff-complete-map')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(double).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.__ff.platform.adShowing)).toBe(true);
+  await expect(page.locator('.ff-complete-next')).toBeDisabled();
+  await expect(page.locator('.ff-complete-map')).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => window.__ff.platform.adShowing)).toBe(false);
+  await expect(double).toBeEnabled();
+  await expect(double).toBeFocused(); // a keyboard player is back on the offer
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(before + garden);
+
+  // Finished: the garden's coins once more, the leaf included; the chip shows the doubled total.
+  await page.keyboard.press('Enter');
+  await expect(double).toBeHidden();
+  await expect(page.locator('.ff-complete-next')).toBeFocused();
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(before + garden * 2);
+  await expect(page.locator('.ff-complete-chip')).toContainText(`+${garden * 2}`);
+  await expect(page.locator('.ff-complete-chip .ff-sr')).toHaveText(`${garden * 2} coins earned, doubled, ${economy.leaf! * 2} of them a leaf for no hints`);
+  await expect(page.locator('.ff-coins')).toContainText(String(before + garden * 2));
+  await expect(page.locator('.ff-complete-next')).toBeEnabled();
+  const events = await page.evaluate(() => window.__ff.events());
+  // One offer, taken (the retry after the cancel is the same offer): the ad events say how each went.
+  expect(events.filter((e) => e.type === 'offer')).toEqual([expect.objectContaining({ kind: 'garden-doubler', choice: 'watch' })]);
+  expect(events.filter((e) => e.type === 'ad').map((e) => e.completed)).toEqual([false, true]);
+  expect(events.filter((e) => e.type === 'coins').at(-1)).toEqual(expect.objectContaining({ why: 'garden-doubler', delta: garden }));
+  // Moving on after a paid double logs no decline.
+  await page.locator('.ff-complete-next').click();
+  await expect.poll(async () => (await level(page)).id).not.toBe(fifth);
+  expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'offer')).toHaveLength(1);
+});
+
+for (const [w, h] of [[320, 568], [740, 360]] as const) {
+  test(`the garden doubler fits the complete card at ${w} × ${h}: coins, the offer and both buttons on screen`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await open(page);
+    const ch1 = (await page.evaluate(() => window.__ff.chapters()))[0]!;
+    await page.evaluate(({ ids, id }) => {
+      window.__ff.markSolved(ids);
+      window.__ff.openLevel(id);
+    }, { ids: ch1.slice(0, economy.doublerEvery! - 1), id: ch1[economy.doublerEvery! - 1]! });
+    await page.waitForTimeout(300);
+    await solveByTaps(page);
+    await expect(page.locator('.ff-complete-double')).toBeVisible();
+    await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+    await page.waitForTimeout(600); // the card's rise has settled
+    for (const sel of ['.ff-complete-chip', '.ff-complete-double', '.ff-complete-map', '.ff-complete-next']) {
+      const box = (await page.locator(sel).boundingBox())!;
+      expect(box.y, sel).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, sel).toBeLessThanOrEqual(h);
+      expect(box.x + box.width, sel).toBeLessThanOrEqual(w);
+    }
+    // Nothing on the card spills out of its panel.
+    const panel = (await page.locator('.ff-complete-panel').boundingBox())!;
+    const next = (await page.locator('.ff-complete-next').boundingBox())!;
+    expect(next.y + next.height).toBeLessThanOrEqual(panel.y + panel.height);
+  });
+}
+
+test('a garden already solved, played again, never offers the doubler', async ({ page }) => {
+  await open(page);
+  const ch1 = (await page.evaluate(() => window.__ff.chapters()))[0]!;
+  const fifth = ch1[economy.doublerEvery! - 1]!;
+  await page.evaluate(({ ids, id }) => {
+    window.__ff.markSolved(ids);
+    window.__ff.openLevel(id);
+  }, { ids: ch1.slice(0, economy.doublerEvery!), id: fifth });
+  await expect.poll(async () => (await level(page)).id).toBe(fifth);
+  await solveByTaps(page);
+  await expect(page.locator('.ff-complete')).toBeVisible();
+  await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  await expect(page.locator('.ff-complete-double')).toBeHidden();
+});
+
+test('moving on past the garden doubler logs it declined, and the next garden offers none', async ({ page }) => {
+  await open(page);
+  const ch1 = (await page.evaluate(() => window.__ff.chapters()))[0]!;
+  const fifth = ch1[economy.doublerEvery! - 1]!;
+  await page.evaluate(({ ids, id }) => {
+    window.__ff.markSolved(ids);
+    window.__ff.openLevel(id);
+  }, { ids: ch1.slice(0, economy.doublerEvery! - 1), id: fifth });
+  await expect.poll(async () => (await level(page)).id).toBe(fifth);
+  await solveByTaps(page);
+  await expect(page.locator('.ff-complete-double')).toBeVisible();
+  await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  await page.locator('.ff-complete-next').click();
+  await expect.poll(async () => (await level(page)).id).not.toBe(fifth);
+  expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'offer')).toEqual([
+    expect.objectContaining({ kind: 'garden-doubler', choice: 'decline' }),
+  ]);
+  expect((await page.evaluate(() => window.__ff.platform.calls)).rewarded).toBe(0);
+  // Never twice in a row.
+  await solveByTaps(page);
+  await expect(page.locator('.ff-complete')).toBeVisible();
+  await expect(page.locator('.ff-complete-double')).toBeHidden();
+});
+
+test('the welcome-back gift: none on the first day, once on a later day, never twice that day or with the clock moved back', async ({ page }) => {
+  const day = (d: number) => new Date(2026, 11, d, 10, 0);
+  await page.clock.setFixedTime(day(11));
+  await page.goto('/');
+  await expect(page.locator('.ff-home')).toBeVisible();
+  await expect(page.locator('.ff-home-gift')).toBeHidden();
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(startingCoins);
+  await page.waitForTimeout(400); // the validated save is written back
+
+  // The next morning: Pip has it ready, credited as the home opens and shown beside the coins.
+  await page.clock.setFixedTime(day(12));
+  await page.reload();
+  const gift = page.locator('.ff-home-gift');
+  await expect(gift).toBeVisible();
+  await expect(gift).toHaveText(`+${economy.welcome} from the fireflies`);
+  await expect(page.locator('.ff-home-coins-n')).toHaveText(String(startingCoins + economy.welcome!));
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(startingCoins + economy.welcome!);
+  expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'coins').at(-1)).toEqual(expect.objectContaining({ why: 'welcome', delta: economy.welcome }));
+  await page.waitForTimeout(400);
+
+  // Again the same day, and with the clock moved back: nothing more.
+  await page.reload();
+  await expect(page.locator('.ff-home')).toBeVisible();
+  await expect(gift).toBeHidden();
+  await page.clock.setFixedTime(day(11));
+  await page.reload();
+  await expect(page.locator('.ff-home')).toBeVisible();
+  await expect(gift).toBeHidden();
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(startingCoins + economy.welcome!);
+});
+
+test('the welcome-back gift on a small phone with a big balance stays clear of the gear, and a tab left open overnight gets it once', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const at = (d: number, h: number) => new Date(2026, 11, d, h, 0);
+  await page.clock.setFixedTime(at(11, 22));
+  await page.goto('/');
+  await expect(page.locator('.ff-home')).toBeVisible();
+  await page.waitForTimeout(400);
+  // A balance of four digits widens the coin pill.
+  // (Written as the next load starts: the page saves itself on the way out.)
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('rich')) return;
+    sessionStorage.setItem('rich', '1');
+    const key = 'firefly-garden:progress';
+    const o = JSON.parse(localStorage.getItem(key)!) as Record<string, unknown>;
+    o.coins = 9990;
+    localStorage.setItem(key, JSON.stringify(o));
+  });
+  await page.reload();
+  await expect(page.locator('.ff-home-coins-n')).toHaveText('9990');
+  await page.waitForTimeout(400);
+
+  // Left open overnight: hidden at 22:00, back at 10:00 the next day, still on the island.
+  const setHidden = (hidden: boolean) => page.evaluate((h) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await setHidden(true);
+  await page.clock.setFixedTime(at(12, 10));
+  await setHidden(false);
+  const gift = page.locator('.ff-home-gift');
+  await expect(gift).toBeVisible();
+  await expect(page.locator('.ff-home-coins-n')).toHaveText(String(9990 + economy.welcome!));
+  const chip = (await gift.boundingBox())!, gear = (await page.locator('.ff-island-gear').boundingBox())!;
+  expect(chip.x).toBeGreaterThanOrEqual(gear.x + gear.width);
+  expect(chip.x + chip.width).toBeLessThanOrEqual(320);
+  // Showing the island again that day gifts nothing more.
+  await page.locator('.ff-home:not([hidden]) .ff-home-go').click();
+  await page.waitForFunction(() => window.__ff?.level() != null);
+  await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
+  await expect(page.locator('.ff-island')).toBeVisible();
+  await expect(gift).toBeHidden();
+  expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'coins' && e.why === 'welcome')).toHaveLength(1);
+});
+
 test('three free one-tap hints per garden, then a video: a cancelled ad credits nothing and is silent; a finished one credits hints; coins never pay', async ({ page }) => {
   await open(page);
   // The last garden of the build: big enough that three hints and a few fireflies leave it unsolved.
@@ -176,6 +377,12 @@ test('three free one-tap hints per garden, then a video: a cancelled ad credits 
   expect((await level(page)).locked).toEqual([]); // a hint never places a firefly
   expect(await page.evaluate(() => window.__ff.wallet())).toEqual({ coins: startingCoins, bank: 0 });
   const afterFree = await level(page);
+
+  // Not now: the sheet closes, nothing changes, and the offer is logged as declined.
+  await page.getByRole('button', { name: /^Hint/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Not now' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect((await level(page)).hints).toBe(afterFree.hints);
 
   // Cancelled ad: no credit, no hint, and sound muted while it shows.
   await page.evaluate(() => {
@@ -200,6 +407,9 @@ test('three free one-tap hints per garden, then a video: a cancelled ad credits 
   await expect.poll(() => page.evaluate(() => window.__ff.wallet().bank)).toBe(hintsPerAd - 1);
   await expect.poll(async () => (await level(page)).hints).toBe(freeHints + 1);
   expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(startingCoins);
+  // Each time the sheet offered the video, the choice was logged.
+  expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'offer').map((e) => `${e.kind}:${e.choice}`))
+    .toEqual(['hint-video:decline', 'hint-video:watch', 'hint-video:watch']);
 });
 
 /** Open the first garden of the first three chapters whose next hint is the kind asked for. */
@@ -526,8 +736,10 @@ test('finishing a chapter: Finish the chapter, the card over the island with its
   const double = page.locator('.ff-chapter-double');
   const withBonus = (await page.evaluate(() => window.__ff.wallet())).coins;
   await page.evaluate(() => window.__ff.platform.queueRewarded('cancel', 'complete'));
-  await double.click();
+  await double.focus();
+  await page.keyboard.press('Enter');
   await expect(double).toBeEnabled();
+  await expect(double).toBeFocused(); // a keyboard player is back on the offer after a cancel
   expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(withBonus);
   await double.click();
   await expect(card).toContainText(`+${bonus * 2} chapter bonus`);
@@ -536,6 +748,9 @@ test('finishing a chapter: Finish the chapter, the card over the island with its
   await expect(go).toBeFocused();
   // Tap 2: one firefly flies stone to stone, then chapter 2's first garden opens.
   await go.click();
+  // The chapter's tenth garden offered its doubler too, passed by on Finish the chapter; the card's was taken (once, retry and all).
+  expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'offer').map((e) => `${e.kind}:${e.choice}`))
+    .toEqual(['garden-doubler:decline', 'chapter-doubler:watch']);
   await expect(page.locator('.ff-island-flier')).toHaveCount(1);
   await expect.poll(async () => (await level(page))?.id, { timeout: 10_000 }).toBe(next);
   await expect(page.locator('.ff-island')).toBeHidden();

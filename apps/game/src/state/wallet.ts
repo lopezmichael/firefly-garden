@@ -84,6 +84,24 @@ export class Wallet {
     if (bonus > 0) this.change(bonus, 'doubler');
   }
 
+  /**
+   * The complete card's garden doubler (a rewarded ad that finished): this garden's coins once
+   * more, its leaf included. `coins` is what the solve paid; at most one garden's top pay.
+   */
+  creditGardenDoubler(coins: number): number {
+    const top = Math.max(this.economy.coinsPerSolve, ...Object.values(this.economy.payByTier ?? {}).filter((n): n is number => n !== undefined)) + (this.economy.leaf ?? 0);
+    const paid = Math.max(0, Math.min(Math.floor(coins), top));
+    if (paid > 0) this.change(paid, 'garden-doubler');
+    return paid;
+  }
+
+  /** The welcome-back gift: the first sitting of a new day (none if the economy has none). */
+  creditWelcome(): number {
+    const gift = this.economy.welcome ?? 0;
+    if (gift > 0) this.change(gift, 'welcome');
+    return gift;
+  }
+
   /** A chapter's main path is finished: the chapter card's bonus (none if the economy has none). */
   creditChapter(): void {
     const bonus = this.economy.chapterBonus ?? 0;

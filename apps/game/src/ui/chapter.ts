@@ -132,12 +132,25 @@ export class ChapterCard {
     this.root.hidden = true;
   }
 
+  /** Whether the doubler is on offer now (shown and not yet used). */
+  get doublerOffered(): boolean {
+    return this.isOpen && !this.double.hidden;
+  }
+
   /** The double's ad is playing (the button waits) or came back without finishing (offer it again). */
   doubling(on: boolean): void {
+    // Asked before anything is disabled: a disabled button drops focus to the page.
+    const refocus = !on && this.doubleHadFocus;
+    if (on) this.doubleHadFocus = document.activeElement === this.double;
     // Both wait while the ad plays: nothing on the card may start the next garden under it.
     this.double.disabled = on;
     this.button.disabled = on;
+    // Came back unfinished: a keyboard player is back on the offer.
+    if (refocus) this.double.focus({ preventScroll: true });
   }
+
+  /** Whether the double had focus when its ad began. */
+  private doubleHadFocus = false;
 
   /** The double paid: the chip shows the new total and the offer goes (and a coins figure, if shown, catches up). */
   doubled(total: number, coins: number): void {

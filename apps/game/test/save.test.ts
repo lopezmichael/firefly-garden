@@ -41,6 +41,7 @@ function good(): SaveData {
     tips: new Set(['cross']),
     mapSeen: new Set(),
     leaves: new Set(catalog.mainPath.slice(0, 2)),
+    giftDay: '2026-12-10',
   };
 }
 
@@ -232,6 +233,20 @@ describe('map seen chapters (the unlock flight plays once)', () => {
     expect(parseSave(JSON.stringify(raw), catalog, NOW, fresh).data!.leaves.size).toBe(0);
     delete raw.leaves;
     expect(parseSave(JSON.stringify(raw), catalog, NOW, fresh).data!.leaves.size).toBe(0);
+  });
+
+  it('keeps the welcome gift\'s day only when it is a real day; an older save has none', () => {
+    expect(parseSave(serializeSave(good(), catalog), catalog, NOW, fresh).data!.giftDay).toBe('2026-12-10');
+    for (const bad of ['2026-02-30', '2026-12-10T00:00', 20261210, ['2026-12-10'], { day: '2026-12-10' }, '']) {
+      const odd = parseSave(tamper((o) => { o.giftDay = bad; }), catalog, NOW, fresh);
+      expect(odd.data!.giftDay).toBeNull();
+      expect(odd.problems.some((p) => p.startsWith('giftDay'))).toBe(true);
+    }
+    const older = parseSave(tamper((o) => { delete o.giftDay; }), catalog, NOW, fresh);
+    expect(older.data!.giftDay).toBeNull();
+    expect(older.problems).toEqual([]);
+    // A save without one writes none.
+    expect(JSON.parse(serializeSave({ ...good(), giftDay: null }, catalog))).not.toHaveProperty('giftDay');
   });
 
   it('reads an older save with no mapSeen as nothing seen', () => {
