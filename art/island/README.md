@@ -24,6 +24,7 @@ How it maps to the game:
   - no cone tree at (0, 0): it stood inside the cottage's 2 x 2 terrace, hidden behind it;
   - the cliff windows and arches are fixed walls, there before anything is planted (the board drew
     them only on the finished island);
+  - the stairs are a spot (bought in chapter 4), so the unplanted island has none;
   - the front border's hedges at (6, 8) and (7, 8), a catalog spot the board left out;
   - the chapter stones, which the boards drew on the map.
 

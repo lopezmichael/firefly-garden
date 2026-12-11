@@ -14,7 +14,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { PLAYER_CONFIG } from '../packages/core/src/index.ts';
 import type { PlayerProfile } from '../packages/core/src/index.ts';
-import { ROSE_BED, ROSE_BED_TOTAL } from './economy-catalog.ts';
+import { ROSE_BED, ROSE_BED_TOTAL } from '../apps/game/src/state/island/catalog.ts';
 
 // ---------------------------------------------------------------------------------- the model
 export const MODEL = {
@@ -474,7 +474,7 @@ const sweep = [1.35, 1.5, 1.65, 1.8, 2.0].map((k) => {
 
 const evaluated = [methodA, methodB, methodC, methodD].map(evaluate);
 
-// The Rose Bed's real catalog (economy-catalog.ts), checked against method D: the other islands keep
+// The Rose Bed's real catalog (apps/game/src/state/island/catalog.ts), checked against method D: the other islands keep
 // D's generic catalogs, the Rose Bed's pieces are the priced spots with their chapter unlocks.
 function withRoseCatalog(prices: readonly number[]): Piece[] {
   const rose: Piece[] = ROSE_BED.map((sp) => ({ island: 0, unlockAt: chapterStart(0, sp.chapter - 1), price: sp.price, band: sp.band }));
@@ -527,7 +527,7 @@ for (const ev of evaluated) {
   }
 }
 lines.push('');
-lines.push(`Rose Bed catalog (economy-catalog.ts): ${ROSE_BED.length} spots, ${ROSE_BED_TOTAL} coins (D's price ${pricesD[0]}).`);
+lines.push(`Rose Bed catalog (apps/game/src/state/island/catalog.ts): ${ROSE_BED.length} spots, ${ROSE_BED_TOTAL} coins (D's price ${pricesD[0]}).`);
 lines.push(`   On time: ${pct(roseAll)} (${profiles.map((p) => `${p.id} ${pct(roseOnTime[p.id] ?? 0)}`).join(', ')}); first purchase within 3 gardens ${pct(roseFirstBy3)}`);
 lines.push(`   Casual player by chapter end, coins earned / price of everything unlocked: ${roseChapters.map((x) => `ch${x.chapter} ${Math.round(x.casualEarned)}/${x.unlockedPrice}`).join(', ')}`);
 lines.push('');

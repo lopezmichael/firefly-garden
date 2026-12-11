@@ -133,8 +133,8 @@ describe('the Rose Bed', () => {
   });
 });
 
-describe('the Rose Bed island and its priced catalog (scripts/economy-catalog.ts) agree', async () => {
-  const { ROSE_BED } = await import('../../../scripts/economy-catalog.ts');
+describe('the Rose Bed island and its priced catalog (state/island/catalog.ts) agree', async () => {
+  const { ROSE_BED } = await import('../src/state/island/catalog.ts');
 
   it('has the same spots', () => {
     expect(ROSE_BED_ISLAND.spots.map((s) => s.id).sort()).toEqual(ROSE_BED.map((s) => s.id).sort());

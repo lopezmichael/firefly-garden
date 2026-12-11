@@ -1,12 +1,14 @@
 // The Rose Bed's planting catalog, priced (docs/plans/2026-12-11-building-economy.md).
 //
-// A planning draft, read by scripts/economy-model.ts to check the prices against method D's
-// target. Fixed spots, each offering a few pieces that fit it; options on one spot cost the same, so
+// Read by scripts/economy-model.ts to check the prices against method D's target, and by the game
+// (the island grows by chapter until planting ships). Fixed spots, each offering a few pieces that fit it; options on one spot cost the same, so
 // the choice is about taste. A spot's chapter is the Rose Bed chapter (1 to 5) that unlocks it.
 // Pip's mushroom cottage, the cone trees beside it and the burrow doors are not for sale: the
 // cottage is there from the start and the doors are rewards.
 //
-// When the island home is built this moves into the game's island data, with each spot's tile.
+// Each spot's tiles and looks are in rose-bed.ts; a test keeps the two in step.
+
+import type { Island, Planted } from './types.ts';
 
 export type Band = 'restore' | 'grow' | 'wonder';
 
@@ -52,3 +54,13 @@ export const ROSE_BED: readonly Spot[] = [
 ];
 
 export const ROSE_BED_TOTAL = ROSE_BED.reduce((a, s) => a + s.price, 0);
+
+/**
+ * What grows on the island before planting ships (the island home plan, assumption 11): every spot
+ * whose chapter is finished, with the look its island lists first. A finished chapter is one whose
+ * every garden glows; `chaptersDone` holds their numbers (1 is the area's first), in any order.
+ */
+export function grownSpots(catalog: readonly Spot[], island: Island, chaptersDone: ReadonlySet<number>): Planted {
+  const open = new Set(catalog.filter((s) => chaptersDone.has(s.chapter)).map((s) => s.id));
+  return new Map(island.spots.filter((s) => open.has(s.id) && s.looks[0]).map((s) => [s.id, s.looks[0]!.id]));
+}

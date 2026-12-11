@@ -17,15 +17,13 @@ export const COLOR_TOKENS = [
   'ruled', 'mark', 'mark-deep', 'mark-light', 'pollen', 'firefly-rib', 'wing',
   'jar-paper', 'jar-rib',
   'level-hard', 'level-expert', 'level-expert-text',
-  'lantern-light', 'friend-mint', 'friend-peach', 'friend-sky', 'friend-lilac',
-  'home-sky-top', 'home-sky', 'home-haze', 'home-meadow', 'home-ground',
 ] as const;
 
 /** Island pieces every world shares (`--ff-isle-<name>`), read by the island renderer. */
 export const ISLE_TOKENS = [
   'shadow', 'glow', 'glow-edge', 'door-line', 'wall', 'wall-lo', 'chimney', 'cap', 'cap-lo', 'cap-spot', 'smoke',
   'cat', 'cat-lo', 'cat-ear', 'pad', 'frog', 'frog-eye', 'shell', 'shell-line', 'snail', 'mote',
-  'lantern-1', 'lantern-2', 'lantern-3', 'lantern-4', 'lantern-5',
+  'lantern-1', 'lantern-2', 'lantern-3', 'lantern-4', 'lantern-5', 'lantern-glow', 'ink', 'light', 'rose-swirl',
 ] as const;
 
 /** One world's palette (`--ff-world-<world>-<key>`): docs/design/garden-worlds.md section 6. */

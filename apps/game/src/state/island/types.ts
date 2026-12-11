@@ -64,6 +64,8 @@ export interface LanternString {
   readonly to: { readonly i: number; readonly j: number };
   /** How far above the tiles' tops the string is tied. */
   readonly lift: number;
+  /** Its place in the draw order, on the props' scale (i + j + 1 + sub): after what it hangs in front of. */
+  readonly order: number;
 }
 
 /** Water leaving a pool over its outer lip (rule 5): from i0 to i1 along the pool's j + 1 edge. */

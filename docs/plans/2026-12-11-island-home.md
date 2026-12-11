@@ -67,7 +67,26 @@ Assumed here (Michael can overrule any of these; each is cheap to change before 
    island screen itself, the chapter card, the journal and the sheets. This is today's map rule;
    the home's rule would wrongly make the chapter card inert. Closing the journal restores the
    inert state in one place.
-9. **Deferred from the spec until a second island is playable:** pinch or ctrl-scroll zoom-out,
+9. **Fireflies show progress, world by world** (Michael, 2026-12-11). Each island keeps one
+   firefly for every garden finished in its area, drifting over that island (and the old orbits
+   over each lit stone). A new island starts dark and fills as its gardens glow. They are drawn as
+   sprites over the bake, capped on screen for frame time, and hold still under reduced motion.
+10. **Finishing a world flies its fireflies to the next** (Michael, 2026-12-11). When an area's
+   last chapter is finished, its fireflies rise from the island and stream across the bridge to
+   the next island. The bridge lights as they cross, and the island sharpens from blurred to lit
+   as they land. Then the camera settles there and Continue opens its first garden. This is the
+   chapter-end flight at world scale and follows its rules: it plays once (saved like
+   `mapSeen`), a reload never replays it, arriving home with it unseen plays it, a resize keeps
+   its state, and reduced motion cuts to the end state. Until the Orchard is playable, finishing
+   the Rose Bed keeps today's ending card. The flight is built and tested in slice 2 against a
+   test-only second island, so it is ready when the Orchard's gardens are.
+11. **Until planting ships, the island grows by chapter** (slices 1 and 2). An empty island
+   would be a step back from today's painted home, but buying waits for slice 4. So every
+   finished chapter plants its own spots (the catalog's `chapter`) with their first looks:
+   `grownSpots` in `catalog.ts`. A first launch shows the cottage, its trees and bare terraces,
+   and the garden fills in as chapters glow. Slice 4 replaces this with the player's own planting,
+   and keeps what a player has already seen grow as planted, so nothing disappears.
+12. **Deferred from the spec until a second island is playable:** pinch or ctrl-scroll zoom-out,
    the arrows and dots, and the map button showing the whole chain. With one sharp island and two
    distant ones, a drag covers the whole chain. They come with the Orchard's content.
 
@@ -83,8 +102,8 @@ The behaviour inventory. Each row names where it goes and how it is checked.
 | The coin count, with an aria label | `home.ts` | The coin chip (and its badge when a spot can be afforded, slice 3) | e2e |
 | Journal and settings from the home | `home.ts` | The book and gear buttons | e2e: journal opens over the home, which goes inert, and back |
 | The scene stops drawing while hidden, and draws one still frame under reduced motion | `view/home/scene.ts` | The island scene does the same | e2e: `homeFrames` stays still under reduced motion |
-| The scene loads late without blocking: the screen works over a plain background until it's ready, and a late scene from an old show is dropped | `startScene`, `generation` | Same pattern for the island bake | unit, plus a slow-load e2e |
-| Layout: phone column; short and wide screens split into scene and panel | `homeFit` | Phone: island centred, card on top, buttons at the foot. Wide: chain left, a panel right with the card, the chapter list and the buttons (round 3) | layout unit tests; screenshots at 320, 360, 768 and 1280 px |
+| The scene loads late without blocking: the screen works over a plain background until it's ready, and a late scene from an old show is dropped | `startScene`, `generation` | n/a: the island bakes synchronously from pure shapes, so there is nothing to wait for | none needed |
+| Layout: phone column; short and wide screens split into scene and panel | `homeFit` | Phone: island centred, card on top, buttons at the foot. Wide: chain left, a panel right with the card, the chapter list and the buttons (round 3) | `placeIsland` unit tests at the measured spaces; e2e fit at 320 × 568, 390 × 844, 640 × 360, 800 × 450, 844 × 390 and 1280 × 720 (card, buttons and every stone on screen, apart and tappable); screenshots |
 | The map: the area card and its progress, chapters with done, now and dark states, and "a garden is waiting" on a chapter with a parked board | `ui/map.ts`, `showMap` | The title card shows "N of 50 glow". The stones show the chapter states. The chapter list (panel on wide screens, a sheet on phones) shows each chapter's count and the waiting note | e2e: the waiting note; the stone states |
 | Leaving the board for the map (an untouched board waits; a touched one is parked as a quit) | `openMap` | Leaving the board goes to the island home with the same rules. The board's map button becomes a home button. An untouched board shows the "waiting" case (assumption 7) | e2e: peek and quit paths, Back to garden N mid-session |
 | Chapter end, tap 1: the board shrinks into its stop while the map fades in, then the chapter card settles over the map; the map is inert | `finishChapter` | The board shrinks into the chapter's stone on the island; the card settles over the island | e2e: the chapter-end test, retargeted |
@@ -109,7 +128,7 @@ apps/game/src/state/island/        pure TypeScript, no DOM (the state ratchets a
   types.ts         island layouts as data (grid, tiles, walls, props, spots, stones), resolveIsland
   rose-bed.ts      the Rose Bed's layout
   rules.ts         the placement rules (spec section 8) as checks over a layout
-  catalog.ts       spots and prices (moved from scripts/economy-catalog.ts in slice 3)
+  catalog.ts       spots and prices (moved from scripts/economy-catalog.ts in slice 1)
   planted.ts       planted pieces: the type, and parsing a save's entry (untrusted)
 apps/game/src/view/island/         drawing
   iso.ts           P(i, j, z), the prism with per-face heights, draw order
@@ -163,23 +182,27 @@ the matching board, at 360 px and one wide size, with a reduced-motion pass.
 
 ### Slice 1: the Rose Bed island as the home screen
 
-- [ ] `view/island/iso.ts`, `draw.ts`, `props.ts`: port tiles, walls, plinth, stairs, pool,
-      planters and the Rose Bed's props, with soft outlines from tokens.
-- [ ] `bake.ts`: draws the island once per size into a canvas; a unit test checks the bake is
-      deterministic (same size and state, same pixels hash) and draws nothing outside its bounds.
-- [ ] `scene.ts`: the baked island on a 2D canvas, with fireflies, cottage smoke, the waterfall
+- [x] `view/island/geo.ts` (projection, tiles, walls, plinth, stairs, pool, planters), `props.ts`,
+      `island.ts` (draw order), `paint.ts` (shapes, `toSvg`): the Rose Bed matches the prototype on
+      99.96% of pixels (`scripts/island-compare.ts`).
+- [x] `bake.ts`: draws the island once per size into a canvas. Unit tests check the shapes are
+      deterministic, use only theme tokens, and mark what moves (node has no canvas, so the pixels
+      are checked by the comparison script and the e2e screenshots instead).
+- [x] `scene.ts`: the baked island on a 2D canvas, with fireflies, cottage smoke, the waterfall
       dash and the new flat Pip waving at the door. One still frame under reduced motion; no frames
       while hidden.
-- [ ] `ui/island.ts`: the title card (island name, Pip's line), coins, settings, Continue (go and
+- [x] `ui/island.ts`: the title card (island name, Pip's line), coins, settings, Continue (go and
       sub), book. Every row of the inventory that belongs to the home moves here.
-- [ ] The five chapter stones with their states (lit, current, dark), and the "N of 50 glow" count.
-- [ ] The "waiting" case in `HomeStart` and `homeWords` (assumption 7), with unit tests.
-- [ ] Remove `ui/home.ts`, `view/home/`, `art/home/`, `assets/home/`, and the `art:home` script
+- [x] The five chapter stones with their states (lit, current, dark), and the "N of 50 glow" count.
+- [x] One drifting firefly per finished garden of the island's area (assumption 9), capped on
+      screen; still under reduced motion. Unit test: the count follows the save.
+- [x] The island grows by chapter until planting ships (assumption 11, `grownSpots`).
+- [x] Remove `ui/home.ts`, `view/home/`, `art/home/`, `assets/home/`, and the `art:home` script
       and its mentions in `CLAUDE.md` and `ARCHITECTURE.md`. Slice 1 keeps the old map: Continue
       in the unlock and finished cases still opens it until slice 2.
-- [ ] e2e: the home tests retargeted to the island, including one height for every message at 320
-      and 360 px, and the still-scene check.
-- [ ] Evidence: screenshots beside *Soft line · the Rose Bed*.
+- [x] e2e: the home tests run on the island unchanged (it keeps their hooks), including one height
+      for every message and the still-scene check.
+- [x] Evidence: screenshots beside *Soft line · the Rose Bed*.
 
 ### Slice 2: the chain replaces the map
 
@@ -194,8 +217,14 @@ the matching board, at 360 px and one wide size, with a reduced-motion pass.
       it, the card settles, and Start chapter N flies a firefly to the next stone, zooms and opens
       the garden. Reduced motion: cuts. `mapSeen` keeps the once-only rule. Waits on the bake are
       capped (see Architecture).
+- [ ] The world flight (assumption 10): when an area's last chapter finishes, its fireflies stream
+      across the bridge, the bridge lights, and the next island sharpens as they land. It plays
+      once, survives a reload or resize, and cuts under reduced motion. Tested with a test-only
+      second island; the Rose Bed keeps the ending card until the Orchard ships.
 - [ ] Arriving home with an unseen flight plays it (assumption 7), and the finished case disables
       Continue and focuses Settings.
+- [ ] The "waiting" case in `HomeStart` and `homeWords` (assumption 7), with unit tests. Moved from
+      slice 1: it needs the board's home button, which comes with the map's removal.
 - [ ] The board's map button and the complete card's "Garden map" button go to the island home
       (the peek and quit rules unchanged). `continue.choice` keeps the value `map`.
 - [ ] The moon-tap filter, `blocked()`, the one inert rule (assumption 8) and focus targets, with
@@ -210,7 +239,7 @@ the matching board, at 360 px and one wide size, with a reduced-motion pass.
 The building economy plan says its amounts are set by the simulated players before anything ships.
 So the new pay and the simulator's targets land before any price is shown.
 
-- [ ] `state/island/catalog.ts` from `scripts/economy-catalog.ts`; the model imports it from there.
+- [x] `state/island/catalog.ts` from `scripts/economy-catalog.ts` (moved early, in slice 1: the island grows by chapter); the model imports it from there.
 - [ ] The new amounts in `PLAYER_CONFIG.economy`: pay by tier, leaf, clean chapter, daily garden,
       welcome gift, replay, and the doubler's rate. They replace the flat 10 per garden.
 - [ ] Extend the player simulator with building and add the targets to `tests/economy.test.ts`:

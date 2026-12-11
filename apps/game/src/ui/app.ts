@@ -33,7 +33,10 @@ import { unlockToShow } from '../state/mapProgress.ts';
 import { MapScreen, MOVE_MS } from './map.ts';
 import { ChapterCard } from './chapter.ts';
 import { Journal } from './journal.ts';
-import { HomeScreen } from './home.ts';
+import { IslandHome } from './island.ts';
+import type { IslandView } from './island.ts';
+import { grownSpots, ROSE_BED } from '../state/island/catalog.ts';
+import { ROSE_BED_ISLAND } from '../state/island/rose-bed.ts';
 import { homeWords } from '../state/home.ts';
 import type { HomeStart } from '../state/home.ts';
 import { difficultyOf } from '../state/difficulty.ts';
@@ -114,7 +117,7 @@ export class GameApp {
   private readonly hintSheet = new HintSheet();
   private readonly settingsSheet: SettingsSheet;
   private readonly mapScreen: MapScreen;
-  private readonly homeScreen: HomeScreen;
+  private readonly homeScreen: IslandHome;
   /** The saved board as the game opened, resumed when the home screen's button is pressed. */
   private launchSave: CurrentPlay | null = null;
   /** Boards of levels left unsolved, kept so their retry resumes them (newest last). */
@@ -201,11 +204,11 @@ export class GameApp {
       settings: () => this.openSettings(),
       journal: () => this.openJournal(),
     }, palette);
-    this.homeScreen = new HomeScreen({
+    this.homeScreen = new IslandHome({
       go: () => this.leaveHome(),
       settings: () => this.openSettings(),
       journal: () => this.openJournal(),
-    }, palette);
+    });
     this.journal.onClose = () => {
       this.mapScreen.root.inert = false;
       this.homeScreen.root.inert = false;
@@ -835,7 +838,32 @@ export class GameApp {
 
   private showHome(): void {
     for (const el of this.homeBackground()) el.inert = true;
-    this.homeScreen.show({ words: homeWords(this.homeStart()), coins: this.wallet.coins, motion: !this.reducedMotion() });
+    this.homeScreen.show(this.islandView());
+  }
+
+  /** The island home's picture of progress: the Rose Bed's chapters as stones, what has grown. */
+  private islandView(): IslandView {
+    const solved = (id: string) => this.session.isSolved(id);
+    const chapters = this.catalog.chapters.filter((c) => c.area === ROSE_BED_ISLAND.area);
+    const nextMain = this.catalog.mainPath.find((id) => !solved(id));
+    const nextPlace = nextMain ? this.catalog.place(nextMain) : undefined;
+    const views = chapters.map((ch, i) => {
+      const done = ch.levels.filter(solved).length;
+      const state = done === ch.levels.length ? 'lit' as const : nextPlace?.chapter.id === ch.id ? 'current' as const : 'dark' as const;
+      return { title: `Chapter ${i + 1}`, solved: done, total: ch.levels.length, state, waiting: this.parked.some((p) => ch.levels.includes(p.levelId)) };
+    });
+    const levels = chapters.flatMap((c) => c.levels);
+    return {
+      words: homeWords(this.homeStart()),
+      coins: this.wallet.coins,
+      motion: !this.reducedMotion(),
+      name: `The ${ROSE_BED_ISLAND.area}`,
+      glowing: levels.filter(solved).length,
+      total: levels.length,
+      chapters: views,
+      // Until planting ships, every finished chapter grows its own spots (island home plan, assumption 11).
+      planted: grownSpots(ROSE_BED, ROSE_BED_ISLAND, new Set(views.flatMap((v, i) => (v.state === 'lit' ? [i + 1] : [])))),
+    };
   }
 
   private closeHome(): void {

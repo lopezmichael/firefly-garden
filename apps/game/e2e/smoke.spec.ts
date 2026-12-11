@@ -857,7 +857,7 @@ test('the home garden holds still under reduced motion', async ({ browser }) => 
   await ctx.close();
 });
 
-for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1280, height: 720 }, { width: 844, height: 390 }]) {
+for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1280, height: 720 }, { width: 844, height: 390 }, { width: 640, height: 360 }, { width: 800, height: 450 }]) {
   test(`the home screen fits at ${size.width} × ${size.height}: caption and buttons whole, on screen, apart`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto('/');
@@ -894,5 +894,20 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
     expect(apart(title, actions)).toBe(true);
     expect(apart(title, coins)).toBe(true);
     expect(say.t).toBeGreaterThanOrEqual(title.b - 6);
+    // Every chapter stone is on screen, clear of the card and the buttons, and is what a tap there hits.
+    const card = await box('.ff-home-card');
+    const stones = await page.locator('.ff-island-stone').evaluateAll((els) => els.map((el) => {
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { l: r.left, t: r.top, r: r.right, b: r.bottom, hit: top === el };
+    }));
+    expect(stones.length).toBeGreaterThan(0);
+    for (const st of stones) {
+      expect(st.hit).toBe(true);
+      expect(st.l).toBeGreaterThanOrEqual(0);
+      expect(st.r).toBeLessThanOrEqual(size.width);
+      expect(apart(st, card)).toBe(true);
+      expect(apart(st, actions)).toBe(true);
+    }
   });
 }

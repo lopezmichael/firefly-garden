@@ -4,7 +4,7 @@ import type { Face, Island, Look, Prop, SpotDef, Stair, Tile } from './types.ts'
  * The Rose Bed island (docs/design/garden-worlds.md section 3; the canvas's round 5 and 6 boards).
  * A 9 x 9 grid with two corners cut, three heights (ground 0, a middle terrace at 14, the top
  * terrace at 28 under Pip's mushroom cottage). The spots are the catalog's
- * (`scripts/economy-catalog.ts`, to move into the game with planting), each on the tiles the boards
+ * (`catalog.ts`), each on the tiles the boards
  * put it on. Looks the kit can't draw yet join their spots with planting (the island home plan,
  * slice 4).
  */
@@ -103,6 +103,6 @@ export const ROSE_BED_ISLAND: Island = {
       id: 'waterfall', at: { i: 3, j: 8 }, size: 1,
       looks: [{ id: 'falls', name: 'Waterfall', tiles: POOL('L'), waterfall: { i0: 4.12, i1: 5.88, j: 8, e: 0, drop: 150 } }],
     },
-    { id: 'lantern-string', at: { i: 2, j: 2 }, size: 1, looks: [{ id: 'paper', name: 'Paper lanterns', lanterns: { from: { i: 3, j: 0 }, to: { i: 0, j: 3 }, lift: 40 } }] },
+    { id: 'lantern-string', at: { i: 2, j: 2 }, size: 1, looks: [{ id: 'paper', name: 'Paper lanterns', lanterns: { from: { i: 3, j: 0 }, to: { i: 0, j: 3 }, lift: 40, order: 8.5 } }] },
   ],
 };

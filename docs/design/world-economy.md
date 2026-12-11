@@ -5,9 +5,10 @@ How to price a garden world's pieces, written up after pricing the first one (th
 area added later. It sits next to `docs/design/garden-worlds.md`, which covers how a world looks
 and where pieces may go. This file covers what those pieces cost and when they open.
 
-- **Status:** the Rose Bed is priced (`scripts/economy-catalog.ts`) and checked in the planning
+- **Status:** the Rose Bed is priced (`apps/game/src/state/island/catalog.ts`) and checked in the planning
   model (`scripts/economy-model.ts`, output in `reports/build-economy.json`). The other islands
-  still use the model's generic catalog shape. Nothing is in the game yet.
+  still use the model's generic catalog shape. In the game the catalog only decides what grows
+  on the island as chapters finish (`grownSpots`); prices and planting are not live yet.
 - **Decisions and their reasons:** `docs/plans/2026-12-11-building-economy.md`. This file
   turns them into a method and adds what the numbers taught us.
 - **Design source:** the "Garden home" page of the design canvas
@@ -46,8 +47,9 @@ These come from Michael's decisions, and every world follows them.
 6. **Put prices in ladders.** Within a kind of piece, each new one costs a little more than the
    last (section 4).
 7. **Check it in the model** against the gates in section 6. Change unlocks before prices.
-8. **Record it** in `scripts/economy-catalog.ts`, which later moves into core config with the
-   rest of the economy. Add the round's boards to the canvas.
+8. **Record it** in `apps/game/src/state/island/catalog.ts`, and lay its spots out on the island's
+   tiles beside it (`rose-bed.ts` for the Rose Bed; a test keeps the two in step). Add the round's
+   boards to the canvas.
 
 ## 3. Every world has its own total
 
@@ -190,7 +192,7 @@ These come from the round 6 mock, and pricing assumes them.
 - [ ] The first spot costs less than a new player has on reaching the island.
 - [ ] Unlocks keep earned ÷ open falling and ending between 1.0 and 1.1.
 - [ ] The gates in section 6 pass.
-- [ ] The catalog is recorded in `scripts/economy-catalog.ts`, and its boards are on the canvas.
+- [ ] The catalog is recorded in `apps/game/src/state/island/catalog.ts`, and its boards are on the canvas.
 - [ ] Every look in the catalog has its art in the tile kit (`garden-worlds.md`, section 5), or is added to it.
 
 ## 10. Open questions
