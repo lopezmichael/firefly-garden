@@ -1,11 +1,28 @@
 # Coins that build the islands: the economy proposal
 
-**Status:** proposal for discussion (2026-12-11). Nothing here is decided or built. The numbers are
-first estimates, to be set by the simulated players before anything ships.
+**Status:** decided in principle (2026-12-11, see below). Nothing is built. The numbers are first
+estimates, to be set by the simulated players before anything ships.
 
 **What Michael asked for (2026-12-11):** work out how finishing gardens earns coins, and how coins
 build the garden islands (`docs/design/garden-worlds.md`). It should be **hard**, so people keep
 playing to earn more, but **balanced**.
+
+## Decisions (Michael, 2026-12-11)
+
+1. **Gardens pay by difficulty:** Easy 8, Medium 10, Hard 14, Expert 20, in place of a flat 10.
+2. **Coins never gate the next island.** Every garden has exactly one solution, so solving is what
+   moves a player on. The next island opens when its gardens are reached, whatever has been built.
+   Building is the reward layer (option A below).
+3. **Coins are never sold.** Ads pay for the game, so coins are earned only by playing and through
+   optional rewarded ads.
+4. **Extra coin sources are in:** the no-hint leaf, the daily garden, replays and the welcome-back
+   gift.
+5. **An optional video can double a garden's coins**, offered now and then on the complete card,
+   beside the chapter bonus doubler that exists today.
+6. **Fixed spots, with a choice on each.** Each island has fixed spots, and each spot offers a few
+   pieces that fit it. The player builds the island by choosing what goes where.
+7. **A little hard, not too hard.** The main path alone builds most of an island. Finishing it needs
+   some of the extra coins (dailies, leaves, replays, doublers).
 
 This replaces section 3 of `2026-11-28-hints-coins-journal.md` ("Coins plant the garden map"),
 which planned planting spots on the old map. The idea is the same: coins grow the world you see.
@@ -55,12 +72,16 @@ What changes is that the world is now the island home.
 
 | Source | Proposal | Why |
 | --- | --- | --- |
-| **Solve a garden** | Paid by difficulty: Easy 8, Medium 10, Hard 14, Expert 20 (today a flat 10) | Hard gardens feel worth it, and later areas pay more without new rules because they have more hard gardens |
+| **Solve a garden** | **Decided:** paid by difficulty: Easy 8, Medium 10, Hard 14, Expert 20 (today a flat 10) | Hard gardens feel worth it, and later areas pay more without new rules because they have more hard gardens |
 | **Chapter bonus** | 30, doubled by an optional ad (as today) | Kept |
-| **No-hint leaf** | +5 the first time a garden is solved without a hint (the "mastery mark" in the rewards plan) | Rewards skill without punishing hints |
-| **Daily garden** | 25 a day, plus a little more on a streak (the gentle streak in the rewards plan) | The return loop: a reason to open the game tomorrow when the island is nearly done |
-| **Replay a finished garden** | 3 coins, at most 10 replays a day | A slow, honest way to save up. Capped so it never feels like the best use of time |
-| **Welcome-back gift** | A few coins on the first visit of a day, capped | Lifts return, costs little |
+| **Garden doubler** | **Decided:** an optional video on the complete card doubles that garden's coins. Offered now and then (about one garden in five, never twice in a row), never in the same break as a midgame ad (the project plan's ad rule), with "No thanks" the same size | Ads pay for the game, so a fair, optional boost is the right way to earn faster |
+| **No-hint leaf** | **Decided:** +5 the first time a garden is solved without a hint (the "mastery mark" in the rewards plan) | Rewards skill without punishing hints |
+| **Daily garden** | **Decided:** 25 a day, plus a little more on a streak (the gentle streak in the rewards plan) | The return loop: a reason to open the game tomorrow when the island is nearly done |
+| **Replay a finished garden** | **Decided:** 3 coins, at most 10 replays a day | A slow, honest way to save up. Capped so it never feels like the best use of time |
+| **Welcome-back gift** | **Decided:** a few coins on the first visit of a day, capped | Lifts return, costs little |
+
+"Decided" means the source is in. Its amount and caps are first estimates until the simulation sets
+them (only the solve pay by difficulty is fixed).
 
 What the Rose Bed pays on its 50 main-path gardens, from the stored tiers in `levels/launch.json`:
 
@@ -79,8 +100,19 @@ coins). Doublers, leaves, dailies and replays come on top.
 ## Spending: what coins build
 
 Each island has its own catalog of pieces, placed on **fixed spots** that glow when you can plant
-there (tap a spot, pick a piece). Fixed spots keep every island looking designed and keep the
-placement rules true (`garden-worlds.md`, section 8). Free arrangement could come later.
+there (decided). Tapping a spot opens a sheet of **the pieces that fit it**, and the player chooses:
+- A bed spot might offer a rose bed, a bloom bed or a seedling bed.
+- A corner spot might offer a fruit tree, a topiary or a lamp.
+- A wall might offer a window or a lit arch.
+
+Fixed spots keep every island looking designed and keep the placement rules true
+(`garden-worlds.md`, section 8), since every option is checked on its spot. The choice makes each
+player's island their own.
+
+Proposed details, to confirm with the mock:
+- Options on one spot cost about the same, so the choice is about taste, not price.
+- Changing a planted spot later is allowed. A piece you've owned before can go back for free, and
+  a new one costs its price.
 
 | Band | What | Price range (Rose Bed) | Share of the island's total |
 | --- | --- | --- | --- |
@@ -103,7 +135,7 @@ always something new after each chapter.
 **What coins never buy:** hints, puzzle progress, friends (they're earned), or anything that
 changes a puzzle.
 
-## The big question: do coins ever gate the puzzles?
+## Do coins ever gate the puzzles? (decided: no, option A)
 
 | Option | How it plays | For | Against |
 | --- | --- | --- | --- |
@@ -111,8 +143,9 @@ changes a puzzle.
 | **B. A soft gate** | The bridge to the next island needs its planks, a restore piece priced so the main path always covers it twice over | Every player sees how buying works, and the bridge becomes a small moment | Adds one tap before the next island. Must never block, so it's barely a gate |
 | **C. A real gate** | The next island opens only when a share of this one is built | Strong pull to earn | Blocks puzzle players behind coins. Feels like a mobile grind. Pushes toward paying |
 
-The recommendation is A, with B as a small optional moment if playtests show players skip
-building. C conflicts with "cozy, not compulsive".
+**Decided: A.** Every garden has one solution, so solving alone moves a player on. B stays only as
+an idea for a small moment if playtests show players skipping the building; it would never block
+the next island. C is ruled out.
 
 ## Targets the simulation should check
 
@@ -123,10 +156,12 @@ fair":
    third garden (the 60 starting coins plus two solves).
 2. **The basics are never out of reach:** at least 90% of players who finish an area have bought
    all its restore pieces by then.
-3. **Finishing an island is hard:**
-   - at most 25% of players complete an island's full catalog by the end of its own gardens on
-     main-path coins alone;
-   - at least 60% complete it by the end of the next area.
+3. **Finishing an island is a little hard, not too hard (decided):**
+   - main-path coins alone (with no extras) never finish an island's full set by the end of its
+     own gardens;
+   - at least half of the players who use the extras at the assumed rate (some dailies, some
+     replays, the doublers they choose) finish it by the end of its gardens;
+   - at least 80% of all players finish it by the end of the next area.
 4. **Coins don't pile up:** a typical player never ends an area holding more than a quarter of
    what that area paid while pieces are still unbought.
 5. **Building never costs a puzzle:** the hint ratchets hold unchanged.
@@ -146,21 +181,17 @@ fair":
 
 ## Questions for Michael
 
-1. **Gate:** A (no gate), B (the bridge needs its planks) or C (a share must be built)?
-2. **Pay by difficulty:** 8 / 10 / 14 / 20 instead of a flat 10?
-3. **How hard:** is "about 1.4 times what the main path pays", with at most a quarter of players
-   finishing an island on its own gardens, the right difficulty? Or harder?
-4. **Extra coin sources at launch:** the daily garden, replays and the no-hint leaf. All of them,
-   or later?
-5. **Real money:** the project plan mentions a later cosmetic pack on iOS. Should coin packs ever
-   be sold, or should coins stay earn-only? Earn-only is simpler and kinder for portals.
-6. **Fixed spots or free placement** at launch? Fixed spots are recommended.
+All answered (2026-12-11): pay by difficulty, no gates, no real money, the extra coin sources, the
+garden doubler, fixed spots with a choice on each, and "a little hard, not too hard". The exact
+prices and rates come from the simulation and the Rose Bed mock.
 
 ## Order
 
-- [ ] Michael answers the questions above.
-- [ ] Mock the planting flow on the island: a glowing spot, the piece sheet with prices, and the
-      piece landing. Round 2's *A · planting* board is the start.
+- [x] Michael's first answers (2026-12-11): pay by difficulty, no gates, no paid coins.
+- [x] The rest (2026-12-11): the extra coin sources, the garden doubler, fixed spots with choices, a little hard.
+- [ ] Mock the planting flow on the island: a glowing spot, the sheet of pieces that fit it with
+      prices, choosing one, and the piece landing. Also the garden doubler on the complete card.
+      Round 2's *A · planting* board is the start.
 - [ ] Price the Rose Bed's catalog piece by piece.
 - [ ] Extend the simulation and report. Tune until the targets hold. Add the targets to
       `tests/economy.test.ts`.
