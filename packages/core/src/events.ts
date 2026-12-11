@@ -25,6 +25,15 @@ interface Base {
 /** `free`: the garden's free allowance. `coins` is from builds before 2026-11-28 (hints cost coins then). */
 export type HintSource = 'free' | 'ad' | 'bank' | 'coins';
 export type AdKind = 'midgame' | 'rewarded';
+/** An optional rewarded ad the player is offered (the `offer` event). */
+export const OFFER_KINDS = ['garden-doubler', 'chapter-doubler', 'hint-video'] as const;
+export type OfferKind = (typeof OFFER_KINDS)[number];
+/**
+ * Why the coin balance changed. `doubler` is the chapter card's doubled bonus, `garden-doubler` a
+ * garden's doubled coins, `build` a planted piece (a negative delta).
+ */
+export const COIN_WHYS = ['solve', 'hint', 'doubler', 'start', 'chapter', 'leaf', 'clean', 'daily', 'welcome', 'garden-doubler', 'build'] as const;
+export type CoinWhy = (typeof COIN_WHYS)[number];
 
 export type AnalyticsEvent =
   | (Base & { readonly type: 'session_start'; readonly platform: string; readonly coins: number })
@@ -45,7 +54,13 @@ export type AnalyticsEvent =
     })
   | (Base & { readonly type: 'hint'; readonly level: string; readonly source: HintSource; readonly step: number })
   | (Base & { readonly type: 'ad'; readonly kind: AdKind; readonly completed: boolean; readonly seconds: number })
-  | (Base & { readonly type: 'coins'; readonly delta: number; readonly balance: number; readonly why: 'solve' | 'hint' | 'doubler' | 'start' | 'chapter' })
+  | (Base & { readonly type: 'coins'; readonly delta: number; readonly balance: number; readonly why: CoinWhy })
+  /** An optional ad was offered and the player chose: `watch` (the `ad` event says if it finished) or `decline`. */
+  | (Base & { readonly type: 'offer'; readonly kind: OfferKind; readonly choice: 'watch' | 'decline' })
+  /** The day's garden was solved, or left unsolved for the island (it can come back the same day). */
+  | (Base & { readonly type: 'daily'; readonly level: string; readonly outcome: 'solved' | 'quit' })
+  /** A piece was planted on an island spot (price paid), or a planted spot swapped to another look (price 0). */
+  | (Base & { readonly type: 'build'; readonly island: string; readonly spot: string; readonly piece: string; readonly price: number; readonly balance: number })
   | (Base & {
       /** The player moves on from a solved garden: whether they lingered or rushed. */
       readonly type: 'continue';
@@ -59,7 +74,7 @@ export type EventType = AnalyticsEvent['type'];
 
 // Typed against NextReason so the two lists cannot drift apart.
 const REASON_FLAGS = {
-  main: true, retry: true, 'warm-up': true, 'breather-after-quit': true, 'breather-after-long': true, 'breather-after-hints': true, replay: true,
+  main: true, retry: true, 'warm-up': true, 'breather-after-quit': true, 'breather-after-long': true, 'breather-after-hints': true, daily: true, replay: true,
 } as const satisfies Record<NextReason, true>;
 const REASONS = new Set<string>(Object.keys(REASON_FLAGS));
 const isCount = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 1e9;
@@ -80,6 +95,9 @@ const FIELDS: Readonly<Record<string, readonly string[]>> = {
   ad: ['kind', 'completed', 'seconds'],
   coins: ['delta', 'balance', 'why'],
   continue: ['level', 'choice', 'seconds'],
+  offer: ['kind', 'choice'],
+  daily: ['level', 'outcome'],
+  build: ['island', 'spot', 'piece', 'price', 'balance'],
 };
 const BASE_FIELDS = ['v', 'install', 'at', 'session', 'type'];
 const isText = (v: unknown, max = 64) => typeof v === 'string' && v.length > 0 && v.length <= max;
@@ -146,7 +164,20 @@ export function validateEvent(e: unknown, options: { readonly levels?: ReadonlyS
     case 'coins':
       need('delta', (v) => typeof v === 'number' && Number.isInteger(v) && Math.abs(v) < 1e6, 'an integer');
       need('balance', isCount, 'a count');
-      need('why', (v) => v === 'solve' || v === 'hint' || v === 'doubler' || v === 'start' || v === 'chapter', 'a known reason');
+      need('why', (v) => typeof v === 'string' && (COIN_WHYS as readonly string[]).includes(v), 'a known reason');
+      break;
+    case 'offer':
+      need('kind', (v) => typeof v === 'string' && (OFFER_KINDS as readonly string[]).includes(v), 'a known offer');
+      need('choice', (v) => v === 'watch' || v === 'decline', '"watch" or "decline"');
+      break;
+    case 'daily':
+      need('level', isText, 'a level id');
+      need('outcome', (v) => v === 'solved' || v === 'quit', '"solved" or "quit"');
+      break;
+    case 'build':
+      for (const k of ['island', 'spot', 'piece']) need(k, (v) => isText(v, 40) && /^[a-z0-9-]+$/.test(v as string), 'a short id');
+      need('price', isCount, 'a count');
+      need('balance', isCount, 'a count');
       break;
     case 'continue':
       need('level', isText, 'a level id');

@@ -152,10 +152,11 @@ export function litPercent(ev: Evaluation, needsLight: number): number {
   return Math.round(((needsLight - ev.unlit) / needsLight) * 100);
 }
 
-/** Where a solved garden sits: its place in a chapter, or a bonus (reserve) garden in an area. */
+/** Where a solved garden sits: its place in a chapter, a bonus (reserve) garden in an area, or the day's garden. */
 export type GardenPlace =
   | { readonly kind: 'main'; readonly chapter: number; readonly index: number; readonly total: number; readonly area: string }
-  | { readonly kind: 'bonus'; readonly area: string };
+  | { readonly kind: 'bonus'; readonly area: string }
+  | { readonly kind: 'daily' };
 
 /** The complete card's title: the garden's running number on the main path, when it has one. */
 export function completeTitle(number: number | null): string {
@@ -192,6 +193,7 @@ export function clockText(seconds: number): string {
 export function completeLine(place: GardenPlace, seconds: number, hints: number): string {
   const where = place.kind === 'main'
     ? `Chapter ${place.chapter}, garden ${place.index + 1} of ${place.total}.`
+    : place.kind === 'daily' ? "Today's garden is glowing."
     : `A bonus garden in the ${place.area}.`;
   const help = hints === 0 ? '' : ` with ${hints} ${hints === 1 ? 'hint' : 'hints'}`;
   return `${where} Solved in ${clockText(seconds)}${help}.`;

@@ -52,7 +52,12 @@ const LINES: Readonly<Record<string, string>> = {
   c2: 'You learned to read two bushes together, where their numbers share a spot.',
   c3: 'You learned to look one move ahead. Now you know every trick the roses teach.',
   c4: 'Bigger beds, and you read them all: sharing bushes and moves ahead together.',
-  c5: 'The whole Rose Bed is glowing. Every trick you learned here, you used.',
+  c5: 'The whole Rose Bed is glowing, and the bridge to the Orchard is waiting.',
+  c6: 'Gardens with corners now: the light stops where a garden ends, just as at an edge.',
+  c7: 'Corners and moves ahead together: you followed the light around every bend.',
+  c8: 'Two bushes at once, round a corner: nothing in the orchard hides from you now.',
+  c9: 'Bigger orchard beds, every trick in play, and not one tile left dark.',
+  c10: 'The whole Orchard is glowing. Every trick you learned here, you used.',
 };
 
 export function chapterLine(chapterId: string): string {

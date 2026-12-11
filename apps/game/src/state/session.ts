@@ -17,6 +17,8 @@ export interface Progress {
   readonly history: readonly PlayRecord[];
   readonly playedReserve: ReadonlySet<string>;
   readonly quitMain: ReadonlySet<string>;
+  /** Gardens solved at least once without a hint: each earned its no-hint leaf (optional in older saves). */
+  readonly leaves?: ReadonlySet<string>;
 }
 
 export interface PlayOutcome {
@@ -34,6 +36,7 @@ export class Session {
   private historyList: PlayRecord[];
   private playedReserveSet: Set<string>;
   private quitMainSet: Set<string>;
+  private leafSet: Set<string>;
 
   constructor(catalog: Catalog, progress: Progress | null = null) {
     this.catalog = catalog;
@@ -41,10 +44,11 @@ export class Session {
     this.historyList = [...(progress?.history ?? [])].slice(-HISTORY_CAP);
     this.playedReserveSet = new Set(progress?.playedReserve ?? []);
     this.quitMainSet = new Set(progress?.quitMain ?? []);
+    this.leafSet = new Set(progress?.leaves ?? []);
   }
 
   get progress(): Progress {
-    return { solved: this.solvedSet, history: this.historyList, playedReserve: this.playedReserveSet, quitMain: this.quitMainSet };
+    return { solved: this.solvedSet, history: this.historyList, playedReserve: this.playedReserveSet, quitMain: this.quitMainSet, leaves: this.leafSet };
   }
 
   /** What to play next, or null when the main path is finished. */
@@ -59,6 +63,21 @@ export class Session {
       quitMain: this.quitMainSet,
       now,
     });
+  }
+
+  /**
+   * Awards this garden's leaf if this solve earns it: its first solve with no hint taken on the
+   * board at all, counting earlier parked attempts (`Play.boardHints`). Returns whether it did.
+   */
+  earnLeaf(levelId: string, boardHints: number): boolean {
+    if (boardHints !== 0 || this.leafSet.has(levelId)) return false;
+    this.leafSet.add(levelId);
+    return true;
+  }
+
+  /** Whether this garden has its leaf. */
+  hasLeaf(levelId: string): boolean {
+    return this.leafSet.has(levelId);
   }
 
   record(outcome: PlayOutcome): void {

@@ -7,7 +7,7 @@ import { difficultyOf, MAX_LEAVES } from '../state/difficulty.ts';
 
 /**
  * The garden journal (design canvas "Garden journal: a page per chapter"): a paper book over the
- * map, a page per chapter. Ribbon tabs and arrows turn pages; a dark chapter's tab can't be opened.
+ * island home, a page per chapter. Ribbon tabs and arrows turn pages; a dark chapter's tab can't be opened.
  * A modal dialog: Escape and the close button shut it, Tab stays inside, focus returns to the book
  * button. Text is set with textContent; the only markup is constant SVG (the seal, icons); garden
  * sketches are built element by element from the level's own geometry.
@@ -126,7 +126,7 @@ export class Journal {
     this.root.hidden = true;
     document.removeEventListener('keydown', this.onKey);
     this.page.replaceChildren();
-    // The map comes back to life first, or focus can't return to its book button.
+    // The island comes back to life first, or focus can't return to its book button.
     this.onClose?.();
     this.returnFocus?.focus({ preventScroll: true });
   }

@@ -7,6 +7,10 @@
     {
       "file": "reserve.json",
       "count": 250
+    },
+    {
+      "file": "daily.json",
+      "count": 366
     }
   ],
   "chapters": [

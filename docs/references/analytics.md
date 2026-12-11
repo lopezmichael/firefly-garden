@@ -32,12 +32,30 @@ far, so the last one per session counts. A level resumed after a reload logs no 
 | --- | --- | --- |
 | `session_start` | App opened or returned to after a break | platform, coins |
 | `session_end` | App hidden or closed | seconds |
-| `level_start` | A level is shown | level, reason (`main`, `retry`, `warm-up`, `breather-*`), attempt |
+| `level_start` | A level is shown | level, reason (`main`, `retry`, `warm-up`, `breather-*`, `daily`), attempt |
 | `level_end` | Solved or abandoned | outcome, active seconds, placements, undos, restarts, hints |
 | `hint` | A hint is used | source (`free` from the garden's allowance, `ad`, `bank`; `coins` in logs from before 2026-11-28), step (which grader step it revealed) |
 | `ad` | An ad finishes or fails | kind (`midgame`, `rewarded`), completed, seconds |
-| `coins` | Balance changes | delta, balance, why (`solve`, `hint`, `doubler`, `start`, `chapter`) |
-| `continue` | The player moves on from a solved garden | level, choice (`next`, `map`), seconds from the solve to the tap |
+| `coins` | Balance changes | delta, balance, why (`solve`, `hint`, `doubler`, `start`, `chapter`, `leaf`, `clean`, `welcome`, `daily`, `garden-doubler`, `build`: a planted piece, a negative delta) |
+| `daily` | The day's garden is solved, or left unsolved for the island (it can come back the same day) | level, outcome (`solved`, `quit`) |
+| `build` | A piece is planted on an island spot (price paid), or a planted spot changes look (price 0) | island, spot, piece (the look's id), price, balance after |
+| `continue` | The player moves on from a solved garden | level, choice (`next`, `map`: to the garden home, its name kept from the old map), seconds from the solve to the tap |
+
+## Planned for the building economy (not built yet)
+
+These are added with the coin sources and island building (`docs/plans/2026-12-11-building-economy.md`),
+so the economy model's guessed habits can be refit. Each goes through `validateEvent` like the rest.
+
+| Change | When | Key fields | Refits |
+| --- | --- | --- | --- |
+| `coins.why` gains `leaf`, `clean` (the clean-chapter bonus), `daily`, `welcome`, `garden-doubler` and `build` (a negative delta) | Balance changes from the new sources, and spending | as today | Where coins come from, and how fast they're spent |
+| `offer` (live) | An optional ad is offered: `garden-doubler` (declined when the player moves on), `chapter-doubler` (declined on Start), `hint-video` (declined on Not now or closing the sheet) | kind, choice (`watch`, `decline`) | Ad take for each offer (the `ad` event says whether it finished) |
+| `build` (live) | A piece is planted, or a spot changed | island, spot, piece, price, balance | What players buy and in what order, and how long they save for wonders |
+| `session_start.online` (new field) | App opened | whether the device was online | How much play happens offline (see the plan's offline note) |
+
+Days played per week already comes from `session_start`. (Replays were dropped on 2026-12-11, so
+older logs' `replay` reason and coins no longer validate.) The `daily`
+event is live without a streak: the streak comes with the gentle streak itself (rewards plan, Phase 3).
 
 ## What each Phase 1 model is refit from
 
@@ -49,5 +67,6 @@ far, so the last one per session counts. A level resumed after a reload logs no 
 | Patience and churn | Per player kind | Quits and the last `level_end` before an install goes quiet |
 | Breather effect (policy) | Assumed 30% fewer leave after a quit | Return rate after `breather-after-quit` versus quits with no breather served |
 | Ad pacing | CrazyGames 3-minute cap, 15 s ads | `ad` events per session |
-| Economy | 3 free hints per garden, then 3 per rewarded ad; coins (60 to start, 10 per solve) only plant the map | `coins` and `hint.source` |
+| Economy | 3 free hints per garden, then 3 per rewarded ad; coins (60 to start, then 8 to 20 a garden by difficulty, a 5-coin no-hint leaf and a 100-coin clean chapter) plant the island home | `coins` and `hint.source` |
+| Building economy habits (`PLAYER_CONFIG.building.habits`) | Minutes a day, days a week, daily-garden habit and ad take per player kind | `session_start` and `session_end`, `daily`, `level_start.reason`, `offer` and `ad`, `coins.why` and `build` |
 | Plan targets | Breathers under 5%, peaks 10 to 25% hint use | `level_end.hints` by level role |

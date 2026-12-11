@@ -1,4 +1,4 @@
-import type { Transform } from '@firefly/core';
+import type { Board, Transform } from '@firefly/core';
 
 /**
  * Layout math, kept pure (no DOM) so it is unit-tested. The layout follows the
@@ -238,133 +238,27 @@ export function hillsFor(band: Band, width: number, height: number, card: Rect):
 }
 
 /**
- * The garden map's field: room above the first stop and below the last, and the least room
- * between two stops. A label sits beside its stop, on the side where the next stop sits, so
- * stops closer than a stop's glow (40) plus half a label (26) and some air let the label cover
- * its neighbour; the map grows (and scrolls) instead.
+ * The garden's outline for the solve halo, in the halo canvas (origin `at`): one rectangle per run
+ * of garden cells along a display row, each reaching half a gap past its cells so neighbours meet.
+ * A full board is a single rectangle exactly the size of the tiles.
  */
-export const MAP_FIELD = { top: 44, bottom: 36, minStep: 92 } as const;
-
-/** The least field height that keeps `stops` stops at least `MAP_FIELD.minStep` apart. */
-export function mapFieldHeight(stops: number): number {
-  return MAP_FIELD.top + MAP_FIELD.bottom + Math.max(0, stops - 1) * MAP_FIELD.minStep;
-}
-
-/** The garden map's stop x positions as fractions of the width, cycling (from the canvas board). */
-export const MAP_XS = [0.25, 0.74, 0.38, 0.77] as const;
-
-export interface MapSegment {
-  readonly from: Point;
-  readonly c1: Point;
-  readonly c2: Point;
-  readonly to: Point;
-}
-
-/**
- * The garden map's stops and the dotted path through them, top to bottom: one
- * stop per chapter plus the teaser, zig-zagging across `width` between `top` and
- * `bottom` (design: the "Garden map" board). Each label sits on the open side of
- * its stop.
- */
-export function mapLayout(stops: number, width: number, top: number, bottom: number): {
-  readonly stops: readonly Point[];
-  readonly segments: readonly MapSegment[];
-  readonly labelRight: readonly boolean[];
-} {
-  const pts: Point[] = [];
-  const step = stops > 1 ? (bottom - top) / (stops - 1) : 0;
-  for (let i = 0; i < stops; i++) pts.push({ x: Math.round(width * MAP_XS[i % MAP_XS.length]!), y: Math.round(top + i * step) });
-  const segments: MapSegment[] = [];
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const a = pts[i]!, b = pts[i + 1]!, dy = b.y - a.y;
-    segments.push({ from: a, c1: { x: a.x * 0.55 + b.x * 0.45, y: a.y + dy * 0.15 }, c2: { x: b.x, y: b.y - dy * 0.45 }, to: b });
-  }
-  return { stops: pts, segments, labelRight: pts.map((p) => p.x < width / 2) };
-}
-
-/** `n + 1` points along a map segment (a cubic), from its start to its end: the unlock flight's path. */
-export function segmentPoints(s: MapSegment, n = 24): Point[] {
-  const out: Point[] = [];
-  for (let i = 0; i <= n; i++) {
-    const t = i / n, u = 1 - t;
-    const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
-    out.push({ x: a * s.from.x + b * s.c1.x + c * s.c2.x + d * s.to.x, y: a * s.from.y + b * s.c1.y + c * s.c2.y + d * s.to.y });
+export function gardenRuns(b: Board, t: Transform, cols: number, rows: number, cell: number, gap: number, at: number): [number, number, number, number][] {
+  const step = cell + gap;
+  const full = b.kind.every((k) => k !== 'void');
+  if (full) return [[at, at, cols * step - gap, rows * step - gap]];
+  const out: [number, number, number, number][] = [];
+  for (let dr = 0; dr < rows; dr++) {
+    let start = -1;
+    for (let dc = 0; dc <= cols; dc++) {
+      const inside = dc < cols && b.kind[canonicalCell(t, b.w, b.h, dr, dc)] !== 'void';
+      if (inside && start < 0) start = dc;
+      if (!inside && start >= 0) {
+        const x0 = start === 0 ? 0 : start * step - gap / 2, x1 = dc === cols ? cols * step - gap : dc * step - gap / 2;
+        const y0 = dr === 0 ? 0 : dr * step - gap / 2, y1 = dr === rows - 1 ? rows * step - gap : (dr + 1) * step - gap / 2;
+        out.push([at + x0, at + y0, x1 - x0, y1 - y0]);
+        start = -1;
+      }
+    }
   }
   return out;
-}
-
-/** The home screen's painted scene, in its own 390-wide phone space (docs/plans/2026-11-28-home-screen.md). */
-export const HOME_SCENE = { w: 390, h: 844 } as const;
-export const HOME_FIT = {
-  /** Cover a phone edge to edge while at least this much of the scene's height shows; else a column. */
-  minShown: 0.72,
-  /** Of what a phone crops, this share comes off the sky; the rest off the foreground (under the buttons). */
-  topShare: 0.1,
-  /** Text laid over the scene scales with it, within these bounds (it never gets tiny on a desktop). */
-  textScale: [0.88, 1.15],
-  /** The chrome over a column is at least this wide (wider than a short screen's column), if the screen allows. */
-  chromeMin: 380,
-  /** A column narrower than this splits instead: the scene beside a panel holding the chrome. */
-  splitBelow: 330,
-  /** In a split, the band of the scene that shows (the arch, Pip and the friends), its gap and the panel's width. */
-  splitWindow: [130, 760],
-  splitGap: 24,
-  panel: 340,
-} as const;
-
-export interface HomeFit {
-  /** The scene's box on screen, in CSS pixels (it may hang past the edges: cropped). */
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-  /** CSS pixels per scene pixel. */
-  readonly k: number;
-  /** A centred column with the night beside it (wide screens), rather than edge to edge. */
-  readonly column: boolean;
-  /** Short and wide (a phone on its side): the scene beside the chrome's panel, not under it. */
-  readonly split: boolean;
-  /** Where the title, caption and buttons go: over the shown scene, or the panel beside it. */
-  readonly chrome: { readonly x: number; readonly w: number };
-  /** Scale for the title and Pip's caption. */
-  readonly text: number;
-}
-
-/**
- * Where the home scene sits on a `vw × vh` screen. A phone is covered edge to edge: a wider phone
- * crops the scene's height (mostly the foreground, which the buttons cover), a narrower one its
- * sides. Once covering would hide too much of it (tablets, desktops), the whole scene shows as a
- * centred column.
- */
-export function homeFit(vw: number, vh: number): HomeFit {
-  const { w: SW, h: SH } = HOME_SCENE;
-  const text = (k: number) => Math.min(HOME_FIT.textScale[1], Math.max(HOME_FIT.textScale[0], k));
-  const byWidth = vw / SW;
-  const over = (x: number, w: number) => ({ x: Math.max(0, x), w: Math.min(vw, x + w) - Math.max(0, x) });
-  if (SH * byWidth >= vh) {
-    // Tall enough: cover the width, crop the height.
-    if (vh / (SH * byWidth) >= HOME_FIT.minShown) {
-      const h = SH * byWidth;
-      return { x: 0, y: -(h - vh) * HOME_FIT.topShare, w: vw, h, k: byWidth, column: false, split: false, chrome: over(0, vw), text: text(byWidth) };
-    }
-  } else {
-    // Narrower than the scene: cover the height, crop the sides evenly.
-    const k = vh / SH, w = SW * k, x = (vw - w) / 2;
-    return { x, y: 0, w, h: vh, k, column: false, split: false, chrome: over(x, w), text: text(k) };
-  }
-  const k = vh / SH, w = SW * k;
-  if (w >= HOME_FIT.splitBelow) {
-    // A column, the chrome over it a little wider than it when it is narrow.
-    const x = (vw - w) / 2, cw = Math.max(w, Math.min(vw - 32, HOME_FIT.chromeMin));
-    return { x, y: 0, w, h: vh, k, column: true, split: false, chrome: { x: (vw - cw) / 2, w: cw }, text: text(k) };
-  }
-  // Short and wide: the scene's middle band fills the height, the panel stands beside it.
-  const [top, bottom] = HOME_FIT.splitWindow;
-  const sk = vh / (bottom - top), sw = SW * sk;
-  const panel = Math.min(HOME_FIT.panel, Math.max(0, vw - sw - HOME_FIT.splitGap - 16));
-  const x = (vw - (sw + HOME_FIT.splitGap + panel)) / 2;
-  return {
-    x, y: -top * sk, w: sw, h: SH * sk, k: sk, column: true, split: true,
-    chrome: { x: x + sw + HOME_FIT.splitGap, w: panel }, text: HOME_FIT.textScale[0],
-  };
 }

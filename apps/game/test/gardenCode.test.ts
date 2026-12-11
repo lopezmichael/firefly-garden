@@ -8,17 +8,17 @@ import { createCatalog } from '../src/state/catalog.ts';
 import { checksum, fromBase64Url, MAX_CODE_CHARS, readGardenCode, toBase64Url, writeGardenCode } from '../src/state/gardenCode.ts';
 import { browserCodec } from '../src/ui/deflate.ts';
 import type { DeviceFields } from '../src/state/gardenCode.ts';
-import { MAX_COINS, MAX_SAVE_CHARS } from '../src/state/save.ts';
+import { MAX_COINS, MAX_SAVE_CHARS, serializeSave } from '../src/state/save.ts';
 import type { SaveData } from '../src/state/save.ts';
 
 const LEVELS = join(import.meta.dirname, '../../../levels');
 const read = (f: string): unknown => JSON.parse(readFileSync(join(LEVELS, f), 'utf8'));
-const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), manifest: read('manifest.json') }, PLAYED_CHAPTERS);
+const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') }, PLAYED_CHAPTERS);
 const NOW = Date.UTC(2026, 10, 27, 18);
 const id = catalog.mainPath[4]!;
 const solution = [...catalog.solution(id)];
 const wrong = catalog.board(id).paths.find((c) => !catalog.solution(id).has(c))!;
-const device: DeviceFields = { install: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', session: 9, settings: { sound: true, motion: 'device', vibration: false } };
+const device: DeviceFields = { install: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', session: 9, settings: { sound: true, motion: 'device', vibration: false }, giftDay: '2026-12-11', dailyDone: '2026-12-11' };
 
 function garden(): SaveData {
   return {
@@ -27,7 +27,8 @@ function garden(): SaveData {
     history: catalog.mainPath.slice(0, 4).map((l, i) => ({ levelId: l, reason: 'main' as const, solved: true, seconds: 30 + i, hints: 0, endedAt: NOW - 1000 * (4 - i) })),
     playedReserve: new Set(), quitMain: new Set(),
     current: { levelId: id, key: catalog.levelKey(id), reason: 'main', placed: [solution[1]!], locked: [solution[0]!], crossed: [], marks: [], seconds: 12, placements: 3, undos: 1, restarts: 0, hints: 1, priorHints: 0 },
-    parked: [], settings: { sound: false, motion: 'off', vibration: false }, tips: new Set(['cross']), mapSeen: new Set(),
+    parked: [], settings: { sound: false, motion: 'off', vibration: false }, tips: new Set(['cross']), mapSeen: new Set(), worldsSeen: new Set(), leaves: new Set(catalog.mainPath.slice(0, 2)), giftDay: '2026-12-10', dailyDone: null, daily: null, dailyDay: null,
+    planted: new Map([['bed-1', 'bloom']]),
   };
 }
 
@@ -46,12 +47,17 @@ describe('garden code', () => {
     expect(r.problems).toEqual([]);
     const g = garden();
     expect([...r.save.solved]).toEqual([...g.solved]);
+    expect([...r.save.leaves]).toEqual([...g.leaves]);
+    // The gift's day is this device's, never the code's: an old code can't bring the gift back.
+    expect(r.save.giftDay).toBe('2026-12-11');
     expect(r.save.coins).toBe(70);
     expect(r.save.bank).toBe(2);
     expect(r.save.current).toEqual(g.current);
     expect(r.save.install).toBe(device.install);
     expect(r.save.session).toBe(9);
     expect(r.save.settings).toEqual(device.settings);
+    // What was planted travels with the garden, read through the same checks as a save.
+    expect(r.save.planted).toEqual(g.planted);
   });
 
   it('never carries the install id (two devices must not share one)', async () => {
@@ -60,6 +66,37 @@ describe('garden code', () => {
     const text = (await import('node:zlib')).inflateRawSync(json).toString();
     expect(text).not.toContain('0123456789abcdef');
     expect(text).not.toContain('"settings"');
+    expect(text).not.toContain('"giftDay"');
+  });
+
+  it('never carries the day\'s daily: the device keeps its own, and a daily left mid-play stays behind', async () => {
+    const d = catalog.dailyFor('2026-12-10');
+    const g = { ...garden(), dailyDone: '2026-12-09', daily: { ...garden().current!, levelId: d, key: catalog.levelKey(d), reason: 'daily' as const, placed: [], locked: [] }, dailyDay: '2026-12-10' };
+    const code = await writeGardenCode(g, catalog, browserCodec);
+    const text = (await import('node:zlib')).inflateRawSync(Buffer.from(code.split('.')[1]!, 'base64url')).toString();
+    expect(text).not.toContain('"dailyDone"');
+    expect(text).not.toContain('"daily"');
+    expect(text).not.toContain('"dailyDay"');
+    // Made by hand, a code still can't bring an old day back (it would pay today's daily twice).
+    const json = JSON.parse(serializeSave(g, catalog)) as Record<string, unknown>;
+    const fresh = await readGardenCode(codeOf(JSON.stringify(json)), catalog, NOW, { ...device, dailyDone: null }, browserCodec);
+    if (!fresh.ok) throw new Error(fresh.why);
+    expect(fresh.save.dailyDone).toBeNull();
+    expect(fresh.save.daily).toBeNull();
+    const kept = await readGardenCode(codeOf(JSON.stringify(json)), catalog, NOW, device, browserCodec);
+    if (!kept.ok) throw new Error(kept.why);
+    expect(kept.save.dailyDone).toBe('2026-12-11');
+  });
+
+  it('never takes the welcome gift\'s day from a code, even one made by hand', async () => {
+    const json = JSON.parse(serializeSave({ ...garden(), giftDay: '2000-01-01' }, catalog)) as Record<string, unknown>;
+    const fresh = { ...device, giftDay: null };
+    const r = await readGardenCode(codeOf(JSON.stringify(json)), catalog, NOW, fresh, browserCodec);
+    if (!r.ok) throw new Error(r.why);
+    expect(r.save.giftDay).toBeNull();
+    const kept = await readGardenCode(codeOf(JSON.stringify(json)), catalog, NOW, device, browserCodec);
+    if (!kept.ok) throw new Error(kept.why);
+    expect(kept.save.giftDay).toBe('2026-12-11');
   });
 
   it('is short enough to paste: a long-played garden stays a few KB', async () => {

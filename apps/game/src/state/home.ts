@@ -1,5 +1,6 @@
 /**
- * What the home screen says (docs/plans/2026-11-28-home-screen.md): Pip's caption and the big
+ * What the home screen says (docs/plans/2026-11-28-home-screen.md; the island home's cases in
+ * docs/plans/2026-12-11-island-home.md, assumption 7): Pip's caption and the big
  * button, from where the player is. Pure, so every case is unit-tested, and short, so the caption
  * and the button never change size (the e2e test measures them at 320 px).
  */
@@ -10,7 +11,9 @@ export type HomeStart =
   /** A garden left unfinished, waiting as it was left (`at` is null for one off the chapters' path, a detour). */
   /** `garden` is the running number on the main path ("Back to garden 23"). */
   | { readonly kind: 'resume'; readonly at: { readonly chapter: number; readonly garden: number } | null; readonly word: string }
-  /** A chapter finished since the map last showed it: its unlock flight waits on the map. */
+  /** A board left untouched mid-session (the board's home button): it waits behind, clock paused. */
+  | { readonly kind: 'waiting'; readonly at: { readonly chapter: number; readonly garden: number } | null; readonly word: string }
+  /** A chapter finished whose flight to the next stone hasn't been seen: it plays as the island opens. */
   | { readonly kind: 'unlock'; readonly chapter: number }
   /** The next garden on the path. */
   | { readonly kind: 'next'; readonly chapter: number; readonly garden: number; readonly word: string; readonly glowing: number }
@@ -34,12 +37,15 @@ export function homeWords(s: HomeStart): HomeWords {
     case 'first':
       return { title: "Hello, I'm Pip!", line: "The garden's gone dark. Shall we light it?", go: 'Light the first garden', sub: 'Easy · Chapter 1' };
     case 'resume':
+    case 'waiting':
       return {
         title: 'Welcome back!', line: 'Your garden is just as you left it.',
         go: s.at ? `Back to garden ${s.at.garden}` : 'Back to your garden', sub: s.at ? `${s.word} · Chapter ${s.at.chapter}` : s.word,
       };
     case 'unlock':
-      return { title: 'You did it!', line: `Chapter ${s.chapter} is glowing. Come and see!`, go: 'See the garden map', sub: `Chapter ${s.chapter + 1} is opening` };
+      // Continue serves the next garden on the path, which is the new chapter's first unless a parked
+      // retry comes first (rare: chapters finish in order).
+      return { title: 'You did it!', line: `Chapter ${s.chapter} is glowing. Come and see!`, go: `Start chapter ${s.chapter + 1}`, sub: `Chapter ${s.chapter + 1} is opening` };
     case 'next':
       return {
         title: 'Welcome back!',
@@ -49,6 +55,7 @@ export function homeWords(s: HomeStart): HomeWords {
         sub: `${s.word} · Chapter ${s.chapter}`,
       };
     case 'finished':
-      return { title: 'Welcome back!', line: 'Every garden glows. More are on the way!', go: 'See the garden map', sub: 'Every garden is glowing' };
+      // Continue is disabled in this case: there is nowhere further to go yet.
+      return { title: 'Welcome back!', line: 'Every garden glows. More are on the way!', go: 'Every garden glows', sub: 'More gardens on the way' };
   }
 }

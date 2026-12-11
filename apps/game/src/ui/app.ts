@@ -1,4 +1,4 @@
-import { hintCell, hintStep, PLAYER_CONFIG } from '@firefly/core';
+import { hintCell, hintStep } from '@firefly/core';
 import type { Evaluation, NextLevel, Transform } from '@firefly/core';
 import { AudioEngine } from '../audio/engine.ts';
 import type { AudioState, Voice } from '../audio/engine.ts';
@@ -8,9 +8,11 @@ import { EVENT_LOG_KEY, EventLog, parseEventLog } from '../state/events.ts';
 import type { EventBody } from '../state/events.ts';
 import { Play } from '../state/play.ts';
 import type { ShownHint } from '../state/play.ts';
-import { DEFAULT_SETTINGS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, SAVE_KEY, serializeSave } from '../state/save.ts';
+import { DEFAULT_SETTINGS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, plantOpen, SAVE_KEY, serializeSave, worldFinished } from '../state/save.ts';
 import type { CurrentPlay, MotionSetting, SaveData, Settings } from '../state/save.ts';
 import { Session } from '../state/session.ts';
+import { addDays, isDay, isLater, localDay, MAX_DAYS_AHEAD, welcomeGift } from '../state/days.ts';
+import type { Day } from '../state/days.ts';
 import { cuesFor } from '../state/cues.ts';
 import type { Cue, Move } from '../state/cues.ts';
 import { describeCell } from '../state/describe.ts';
@@ -29,17 +31,21 @@ import type { Palette } from '../view/theme.ts';
 import { cancelFlights, fly, FLIGHT_MS, release, RELEASE_MS } from './flight.ts';
 import { PlayScreen } from './screen.ts';
 import { HintSheet, SettingsSheet } from './sheets.ts';
-import { unlockToShow } from '../state/mapProgress.ts';
-import { MapScreen, MOVE_MS } from './map.ts';
+import { areaInPlay, unlockToShow } from '../state/mapProgress.ts';
 import { ChapterCard } from './chapter.ts';
 import { Journal } from './journal.ts';
-import { HomeScreen } from './home.ts';
+import { IslandHome, MOVE_MS } from './island.ts';
+import type { DailyOffer, IslandView, SpotView } from './island.ts';
+import { PlantSheet } from './plantSheet.ts';
+import { grownSpots, ROSE_BED } from '../state/island/catalog.ts';
+import { draws, openSpots } from '../state/island/planted.ts';
+import { ROSE_BED_ISLAND } from '../state/island/rose-bed.ts';
+import { CHAIN } from '../state/island/chain.ts';
 import { homeWords } from '../state/home.ts';
 import type { HomeStart } from '../state/home.ts';
 import { difficultyOf } from '../state/difficulty.ts';
 import { gardenSketch, journalPages, openingPage } from '../state/journal.ts';
 import { chapterFinishedBy, chapterLine, chapterTotals, formatDuration } from '../state/chapters.ts';
-import type { BedView } from './map.ts';
 
 /**
  * The game controller: loads and validates saved progress, picks the next
@@ -64,6 +70,11 @@ function boardOf(p: Play): Omit<CurrentPlay, 'levelId' | 'key' | 'reason'> {
     crossed: p.crossGroups.map((g) => ({ cells: [...g.cells], technique: g.technique, because: [...g.because] })),
     placements: p.placements, undos: p.undos, restarts: p.restarts, hints: p.hints, priorHints: p.priorHints,
   };
+}
+
+/** Whether a saved board holds anything worth coming back to (fireflies, X marks, hints already used). */
+function holds(b: Omit<CurrentPlay, 'levelId' | 'key' | 'reason'>): boolean {
+  return b.placed.length + b.locked.length + b.marks.length + b.crossed.length + b.priorHints + b.hints > 0;
 }
 
 /** What the end-to-end tests read and drive (built only with `--mode e2e`). */
@@ -100,6 +111,17 @@ export interface E2EHooks {
   isSolved(id: string): boolean;
   /** Frames the home screen's garden has drawn (it draws none while still). */
   homeFrames(): number;
+  /**
+   * The home camera: its zoom (1 = fitted), the island nearest the middle, whether a zoom is
+   * mid-gesture, and how many blurred (planned) islands the scene has baked.
+   */
+  homeCamera(): { z: number; near: number; live: boolean; blurBakes: number };
+  /** Chain island `n`'s middle on the home screen (CSS pixels from the home's corner), or null. */
+  homeIslandPoint(n: number): { x: number; y: number } | null;
+  /** Play the world flight from chain island `from` alone (the game's own plays it when an island is finished). */
+  worldFlight(from: number): Promise<void>;
+  /** The open garden's cells that are not garden (a shaped garden's open sky). */
+  voids(): number[];
   platform: TestPlatform;
 }
 
@@ -112,13 +134,33 @@ interface Stored {
 export class GameApp {
   private readonly screen: PlayScreen;
   private readonly hintSheet = new HintSheet();
+  private readonly plantSheet = new PlantSheet();
+  /** The Rose Bed's planted pieces (spot → look), saved; seeded for a save from before planting. */
+  private planted = new Map<string, string>();
   private readonly settingsSheet: SettingsSheet;
-  private readonly mapScreen: MapScreen;
-  private readonly homeScreen: HomeScreen;
+  private readonly homeScreen: IslandHome;
   /** The saved board as the game opened, resumed when the home screen's button is pressed. */
   private launchSave: CurrentPlay | null = null;
   /** Boards of levels left unsolved, kept so their retry resumes them (newest last). */
   private parked: CurrentPlay[] = [];
+  /** The day of the last welcome-back gift (return-coins plan, 1). */
+  private giftDay: Day | null = null;
+  /** The last day whose daily garden was solved (return-coins plan, 3). */
+  private dailyDone: Day | null = null;
+  /** A daily garden left mid-play, in its own save slot; only resumed on the day it was opened. */
+  private dailyBoard: CurrentPlay | null = null;
+  /** The day the daily on the board (or the one set aside) was opened for: its first solve pays for that day. */
+  private dailyDay: Day | null = null;
+  /**
+   * Whether the garden just solved offered its doubler. Not read yet: the Phase 3 midgame adapter, at
+   * `logContinue`, must skip its break when this is true.
+   */
+  private gardenOffered = false;
+  /** Counts solves, so a doubler's ad that ends after the card moved on pays nothing. */
+  private solveRun = 0;
+  /** The solve / chapter card whose doubler was taken (one `offer` event per offer, retries included). */
+  private gardenWatchedRun = -1;
+  private chapterWatchedRun = -1;
   private board!: BoardView;
   private session!: Session;
   private wallet!: Wallet;
@@ -138,7 +180,7 @@ export class GameApp {
   private readonly chapterCard = new ChapterCard(() => void this.startNextChapter(), () => void this.doubleChapterBonus());
   /** The solve just finished this chapter (index): Next becomes Finish the chapter. */
   private chapterMoment: number | null = null;
-  /** Bumped by anything that cuts the chapter sequence short (a new level, the map closing). */
+  /** Bumped by anything that cuts the chapter sequence short (a new level, the island closing). */
   private chapterRun = 0;
   /** The board shrinking into its stop (tap 1); cancelled if the sequence is cut short. */
   private boardMove: Animation | null = null;
@@ -164,8 +206,16 @@ export class GameApp {
   private focusRing = false;
   /** A landing sound waiting for its firefly to arrive; cancelled by the next move or level. */
   private cueTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Chapters the map has already shown finished (its one-time unlock flight played). */
+  /** Chapters the island has already shown finished (their one-time stone flight played; the save key keeps the map's name). */
   private mapSeen: ReadonlySet<string> = new Set();
+  /** The chain island the home shows (its index): set as the home opens, kept while it stays open. */
+  private homeIsland = 0;
+  /** Islands whose world flight on to the next has played (chain island ids). */
+  private worldsSeen: ReadonlySet<string> = new Set();
+  /** Bumped by each world flight, so one cut short never re-opens the home after another. */
+  private worldRun = 0;
+  /** What the garden just solved paid (its tier's pay and any leaf), for the status line. */
+  private solvedCoins = 0;
   private readonly clock = { now: () => performance.now() };
   private readonly wallClock = { now: () => Date.now() };
   private readonly reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -186,6 +236,7 @@ export class GameApp {
       }),
       hint: () => void this.hint(),
       next: () => {
+        if (this.blocked()) return;
         if (this.chapterMoment !== null) {
           void this.finishChapter(this.chapterMoment);
           return;
@@ -194,24 +245,19 @@ export class GameApp {
         this.advance();
       },
       settings: () => this.openSettings(),
-      map: () => this.openMap(),
+      map: () => this.openHome(),
+      double: () => void this.doubleGardenCoins(),
     }, palette);
-    this.mapScreen = new MapScreen({
-      continue: () => this.leaveMap(),
-      settings: () => this.openSettings(),
-      journal: () => this.openJournal(),
-      home: () => this.goHome(),
-      chapter: (i) => this.openJournal(i),
-    }, palette);
-    this.homeScreen = new HomeScreen({
+    this.homeScreen = new IslandHome({
       go: () => this.leaveHome(),
       settings: () => this.openSettings(),
       journal: () => this.openJournal(),
-    }, palette);
+      daily: () => this.startDaily(),
+      plant: (spot) => void this.plantSpot(spot),
+    });
     this.journal.onPlay = (id) => this.replay(id);
     this.journal.onClose = () => {
       if (this.homeScreen.isOpen) this.releaseGuard();
-      this.mapScreen.root.inert = false;
       this.homeScreen.root.inert = false;
     };
     this.settingsSheet = new SettingsSheet({
@@ -234,11 +280,12 @@ export class GameApp {
     const stored = await this.loadStored();
     this.restoreState(stored);
     this.host.replaceChildren(this.screen.root);
-    this.screen.root.append(this.mapScreen.root, this.homeScreen.root, this.chapterCard.root, this.journal.root, this.hintSheet.backdrop, this.settingsSheet.backdrop);
+    this.screen.root.append(this.homeScreen.root, this.chapterCard.root, this.journal.root, this.hintSheet.backdrop, this.settingsSheet.backdrop, this.plantSheet.backdrop);
     const behind = () => [...this.screen.root.children].filter(
-      (c): c is HTMLElement => c instanceof HTMLElement && c !== this.hintSheet.backdrop && c !== this.settingsSheet.backdrop);
+      (c): c is HTMLElement => c instanceof HTMLElement && c !== this.hintSheet.backdrop && c !== this.settingsSheet.backdrop && c !== this.plantSheet.backdrop);
     this.hintSheet.background = behind;
     this.settingsSheet.background = behind;
+    this.plantSheet.background = behind;
     this.updateBand();
     this.board = await BoardView.create(this.screen.boardHost, {
       palette: this.palette,
@@ -304,20 +351,43 @@ export class GameApp {
     this.settings = save?.settings ?? DEFAULT_SETTINGS;
     this.tips = new Set(save?.tips ?? []);
     this.mapSeen = save?.mapSeen ?? new Set();
+    this.worldsSeen = save?.worldsSeen ?? new Set();
+    this.giftDay = save?.giftDay ?? null;
+    this.dailyDone = save?.dailyDone ?? null;
+    this.dailyBoard = save?.daily ?? null;
+    this.dailyDay = save?.dailyDay ?? null;
     this.parked = [...(save?.parked ?? [])];
     this.log = new EventLog(this.install, (save?.session ?? 0) + 1, new Set(this.catalog.levels.keys()), this.wallClock, events.events);
     this.log.dropped = events.dropped;
     this.session = new Session(this.catalog, save && {
-      solved: save.solved, history: save.history, playedReserve: save.playedReserve, quitMain: save.quitMain,
+      solved: save.solved, history: save.history, playedReserve: save.playedReserve, quitMain: save.quitMain, leaves: save.leaves,
     });
     this.wallet = new Wallet(save && { coins: save.coins, bank: save.bank }, {
       coins: (delta, balance, why) => this.emit({ type: 'coins', delta, balance, why }),
     });
+    // A save from before planting keeps what had grown by chapter, so nothing disappears (island home plan, assumption 11).
+    // (Only looks the island draws: the bridge's comes with the chain.)
+    const drawn = (id: string, look: string) => ROSE_BED_ISLAND.spots.some((s) => s.id === id && s.looks.some((l) => l.id === look && draws(l)));
+    this.planted = new Map(save?.planted ?? [...grownSpots(ROSE_BED, ROSE_BED_ISLAND, this.chaptersDone())].filter(([id, look]) => drawn(id, look)));
+  }
+
+  /** The Rose Bed chapters finished (1 is the first), as `grownSpots` counts them. */
+  private chaptersDone(): Set<number> {
+    const chapters = this.catalog.chapters.filter((c) => c.area === ROSE_BED_ISLAND.area);
+    return new Set(chapters.flatMap((c, i) => (c.levels.every((id) => this.session.isSolved(id)) ? [i + 1] : [])));
   }
 
   private snapshot(): SaveData {
     const p = this.play;
-    const current: CurrentPlay | null = p && this.current && !p.solved
+    // A daily has its own slot, so the path's board stays saved under it; a replay is never resumed
+    // (its garden is grown), so it too leaves the saved board in place.
+    const onPath = this.current?.reason !== 'daily' && this.current?.reason !== 'replay';
+    // An untouched daily needn't wait: the button serves it fresh again (as `openHome` does).
+    const onBoard = p && this.current?.reason === 'daily' && !p.solved ? boardOf(p) : null;
+    const daily: CurrentPlay | null = onBoard
+      ? (holds(onBoard) ? { levelId: this.current!.id, key: this.catalog.levelKey(this.current!.id), reason: 'daily', ...onBoard } : null)
+      : this.dailyBoard;
+    const current: CurrentPlay | null = p && this.current && !p.solved && onPath
       ? {
         levelId: this.current.id, key: this.catalog.levelKey(this.current.id), reason: this.current.reason,
         ...boardOf(p),
@@ -328,7 +398,9 @@ export class GameApp {
     return {
       install: this.install, session: this.log.session, coins: this.wallet.coins, bank: this.wallet.bank,
       solved: pr.solved, history: pr.history, playedReserve: pr.playedReserve, quitMain: pr.quitMain,
-      current, parked: this.parked, settings: this.settings, tips: this.tips, mapSeen: this.mapSeen,
+      current, parked: this.parked, settings: this.settings, tips: this.tips, mapSeen: this.mapSeen, worldsSeen: this.worldsSeen, leaves: pr.leaves ?? new Set(),
+      giftDay: this.giftDay, dailyDone: this.dailyDone, daily, dailyDay: daily ? this.dailyDay : null,
+      planted: this.planted,
     };
   }
 
@@ -378,6 +450,13 @@ export class GameApp {
       this.log.session++;
       this.startSessionClock();
       this.emit({ type: 'session_start', platform: this.platform.name, coins: this.wallet.coins });
+      // A tab left open overnight on the island: the new day's gift shows now. On a board it waits for
+      // the island to open (welcomeBack runs in showHome), where it can be seen.
+      if (this.homeScreen.isOpen) {
+        this.welcomeBack();
+        // A new day may bring a new daily garden (or end a finished one's "done for today").
+        this.homeScreen.setDaily(this.dailyState());
+      }
       this.scheduleSave();
     } else {
       this.visibleSince = Date.now();
@@ -395,7 +474,7 @@ export class GameApp {
 
   /** A sheet or an ad is in front of the board: no taps, moves, hints or clock. */
   private blocked(): boolean {
-    return this.adShowing || this.hintSheet.isOpen || this.settingsSheet.isOpen || this.mapScreen.isOpen || this.homeScreen.isOpen;
+    return this.adShowing || this.hintSheet.isOpen || this.settingsSheet.isOpen || this.plantSheet.isOpen || this.homeScreen.isOpen;
   }
 
   private reducedMotion(): boolean {
@@ -406,7 +485,6 @@ export class GameApp {
     const reduced = this.reducedMotion();
     this.board.setReducedMotion(reduced);
     this.screen.setReducedMotion(reduced);
-    this.mapScreen.setMotion(!reduced);
     this.homeScreen.setMotion(!reduced);
     this.journal.setMotion(!reduced);
   }
@@ -436,22 +514,118 @@ export class GameApp {
     this.scheduleSave();
   }
 
-  /** The garden journal, over the map or the home screen (only they have its button). */
+  /** The garden journal, over the island home (only it has the journal's button). */
   private openJournal(chapter?: number): void {
-    const over = this.mapScreen.isOpen ? this.mapScreen : this.homeScreen.isOpen ? this.homeScreen : null;
-    if (!over || this.journal.isOpen || this.chapterCard.isOpen || this.adShowing || this.settingsSheet.isOpen) return;
+    const over = this.homeScreen.isOpen ? this.homeScreen : null;
+    if (!over || this.journal.isOpen || this.chapterCard.isOpen || this.adShowing || this.settingsSheet.isOpen || this.plantSheet.isOpen) return;
     const pages = journalPages(this.catalog.chapters, (id) => this.session.isSolved(id), this.session.progress.history,
       (id) => this.catalog.levels.get(id)?.tier ?? 1);
-    // Open first, so the journal records the book button as where focus returns; then the map goes inert.
+    // Open first, so the journal records the book button as where focus returns; then the island goes inert.
     const start = chapter !== undefined && pages[chapter] && pages[chapter].state !== 'dark' ? chapter : openingPage(pages);
     this.journal.open(pages, start, (id) => (this.session.isSolved(id) ? gardenSketch(this.catalog.board(id), this.catalog.solution(id)) : null));
-    // Back closes the journal, even over the home screen (which otherwise holds no guard).
+    // Back closes the journal, even over the island home (which otherwise holds no guard).
     this.guardBack();
     over.root.inert = true;
   }
 
+  /**
+   * Before the daily (a garden off the path) takes the board: whatever was waiting is set
+   * aside, so the path brings it back as it was.
+   */
+  private setAsideWaiting(): void {
+    // A board left waiting behind the island (untouched this sitting, but maybe a retry with its
+    // fireflies and used hints) is parked, not recorded as a quit: the player didn't give up on it.
+    const play = this.play, cur = this.current;
+    if (play && cur && !play.solved && cur.reason !== 'daily' && cur.reason !== 'replay') {
+      play.pause();
+      this.platform.gameplayStop();
+      this.emit({
+        type: 'level_end', level: cur.id, reason: cur.reason, attempt: this.attempt, outcome: 'quit', seconds: play.seconds,
+        placements: play.placements, undos: play.undos, restarts: play.restarts, hints: play.hints,
+      });
+      // An empty board needn't wait: the path serves it fresh again. One holding anything comes back as it was.
+      const b = boardOf(play);
+      if (holds(b) && this.catalog.mainIds.has(cur.id)) this.park({ levelId: cur.id, key: this.catalog.levelKey(cur.id), reason: cur.reason, ...b });
+      this.play = null;
+      this.current = null;
+    }
+    // Likewise a saved board the island hasn't resumed yet. One off the path (a breather) stays the
+    // saved board: snapshot keeps it, and the island's button resumes it after the daily.
+    const saved = this.launchSave;
+    if (saved && this.catalog.mainIds.has(saved.levelId) && !this.session.isSolved(saved.levelId)) {
+      this.park(saved);
+      this.launchSave = null;
+    }
+  }
+
+  // ---------------------------------------------------------------- the daily garden
+
+  /**
+   * The last daily solved, as far as today is concerned: a day saved over `MAX_DAYS_AHEAD` ahead is
+   * a broken clock (as for the gift), so it counts as none.
+   */
+  private dailyDoneBy(today: Day): Day | null {
+    const d = this.dailyDone;
+    return d !== null && d <= addDays(today, MAX_DAYS_AHEAD) ? d : null;
+  }
+
+  /**
+   * What the island offers for the day's garden (return-coins plan, 3): nothing before chapter 1 is
+   * finished, on a broken clock, or once today's is solved; else a new garden or the one left mid-play.
+   */
+  private dailyState(): DailyOffer {
+    const today = localDay(this.wallClock.now());
+    const first = this.catalog.chapters[0];
+    if (!isDay(today) || !first || !first.levels.every((id) => this.session.isSolved(id))) return null;
+    if (!isLater(today, this.dailyDoneBy(today))) return null;
+    return this.dailyWaiting(today) ? 'resume' : 'new';
+  }
+
+  /** A daily board set aside today, for today's garden (an older one is that day's, and is dropped). */
+  private dailyWaiting(today: Day): boolean {
+    return this.dailyBoard !== null && this.dailyDay === today && this.dailyBoard.levelId === this.catalog.dailyFor(today);
+  }
+
+  /** Today's garden, from the island's button: the board left mid-play today, or a fresh one. */
+  private startDaily(): void {
+    if (!this.homeScreen.isOpen || this.journal.isOpen || this.settingsSheet.isOpen || this.plantSheet.isOpen || this.adShowing || this.chapterCard.isOpen) return;
+    if (this.dailyState() === null) return;
+    const today = localDay(this.wallClock.now());
+    const id = this.catalog.dailyFor(today);
+    this.setAsideWaiting();
+    // A board from an earlier day is that day's garden: today's is served instead.
+    const saved = this.dailyWaiting(today) ? this.dailyBoard : null;
+    this.dailyBoard = null;
+    this.dailyDay = today;
+    if (!(saved && this.resume(saved))) {
+      this.attempt = this.session.attempt(id);
+      this.show({ id, reason: 'daily' }, new Play(this.catalog.board(id), this.catalog.solution(id), this.clock, {}, this.rules(id)));
+    }
+    this.emit({ type: 'level_start', level: id, reason: 'daily', attempt: this.attempt });
+    this.screen.focusMap();
+    this.scheduleSave();
+  }
+
+  /** The daily just solved: `economy.daily`, once for the day it was opened for. Returns the pay. */
+  private payDaily(): number {
+    const day = this.dailyDay;
+    if (day === null || !isDay(day) || !isLater(day, this.dailyDoneBy(day))) return 0;
+    this.dailyDone = day;
+    return this.wallet.creditDaily();
+  }
+
+  /** The daily slot of a save, with its day. */
+  private dailyOf(d: SaveData): Pick<SaveData, 'daily' | 'dailyDay'> {
+    return { daily: d.daily, dailyDay: d.dailyDay };
+  }
+
+  /** Keep a board to come back to (newest wins, at most `MAX_PARKED`). */
+  private park(board: CurrentPlay): void {
+    this.parked = [...this.parked.filter((p) => p.levelId !== board.levelId), board].slice(-MAX_PARKED);
+  }
+
   private openSettings(): void {
-    if (this.adShowing || this.hintSheet.isOpen || this.settingsSheet.isOpen) return;
+    if (this.adShowing || this.hintSheet.isOpen || this.settingsSheet.isOpen || this.plantSheet.isOpen) return;
     this.play?.pause();
     const s = this.log.summary();
     this.settingsSheet.open({ sound: this.settings.sound, motion: this.settings.motion,
@@ -495,7 +669,9 @@ export class GameApp {
 
   private async checkCode(text: string): Promise<CodeCheck> {
     this.pendingCode = null;
-    const device = { install: this.install, session: this.log.session, settings: this.settings };
+    const device = {
+      install: this.install, session: this.log.session, settings: this.settings, giftDay: this.giftDay, dailyDone: this.dailyDone,
+    };
     const r = await readGardenCode(text, this.catalog, Date.now(), device, browserCodec);
     if (!r.ok) return { ok: false, message: CODE_MESSAGES[r.why] };
     // Problems mean parts of the code were dropped (a level this build doesn't have); the rest is safe to use.
@@ -519,7 +695,9 @@ export class GameApp {
     if (this.saveTimer !== null) clearTimeout(this.saveTimer);
     this.saveTimer = null;
     const load = (key: string) => this.platform.load(key).catch(() => null);
-    const raw = serializeSave(save, this.catalog);
+    // The gift's day is this device's now, not the one captured when the code was checked (maybe yesterday).
+    // Likewise the daily solved and a daily left mid-play: all this device's.
+    const raw = serializeSave({ ...save, giftDay: this.giftDay, dailyDone: this.dailyDone, ...this.dailyOf(this.snapshot()) }, this.catalog);
     // A player's garden is never silently lost: this one goes to the backup slot first (the same
     // slot a save from another version is kept in), so a wrong code can still be recovered.
     await this.platform.save(`${SAVE_KEY}-backup`, serializeSave(this.snapshot(), this.catalog)).catch(() => undefined);
@@ -560,11 +738,14 @@ export class GameApp {
   // ---------------------------------------------------------------- levels
 
   /**
-   * The player moves on from a solved garden (Next, or the map): log how long they stayed. The
-   * tap is also the one hand-off point for a portal's midgame break (Phase 3 adapter).
+   * The player moves on from a solved garden (Next, or the garden home): log how long they stayed. The
+   * tap is also the one hand-off point for a portal's midgame break (Phase 3 adapter). That break
+   * must be skipped when this garden offered its doubler (`gardenOffered`): an optional ad and a
+   * forced one never share a break (world-economy.md, *The garden doubler*).
    */
   private logContinue(choice: 'next' | 'map'): void {
     if (this.solvedAt === null || !this.current) return;
+    if (this.screen.doublerOffered && this.gardenWatchedRun !== this.solveRun) this.emit({ type: 'offer', kind: 'garden-doubler', choice: 'decline' });
     // Clamped to the schema's range: a clock moved back, or a card left up for days, still logs.
     const seconds = Math.min(6 * 86_400, Math.max(0, Math.round((Date.now() - this.solvedAt) / 100) / 10));
     this.solvedAt = null;
@@ -631,23 +812,45 @@ export class GameApp {
     }
   }
 
-  // ---------------------------------------------------------------- map
+  // ---------------------------------------------------------------- leaving the board
 
-  /** Leave the board for the map. An unsolved level counts as a quit; its board is parked. */
-  private openMap(): void {
+  /**
+   * Leave the board for the island home (the board's Garden button, or the complete card's). An
+   * unsolved level counts as a quit and its board is parked; an untouched one waits behind.
+   */
+  private openHome(): void {
     if (this.blocked()) return;
+    // The analytics value keeps its name: `map` now means "to the garden home".
     if (this.play?.solved) this.logContinue('map');
-    // Leaving for the map from a chapter's last garden skips its card; the map's own unlock flight plays.
+    // Leaving from a chapter's last garden skips its card; the island's own stone flight plays.
     this.chapterMoment = null;
     cancelFlights();
     this.cancelCues();
     const play = this.play, cur = this.current;
-    // Peeking at the map from an untouched board is not a quit: the board waits, unchanged.
+    // A daily left unsolved goes to its own slot (the island's daily button brings it back today);
+    // it never waits behind the island, where the path's button would resume it.
+    if (play && cur && !play.solved && cur.reason === 'daily') {
+      play.pause();
+      this.platform.gameplayStop();
+      this.emit({
+        type: 'level_end', level: cur.id, reason: cur.reason, attempt: this.attempt, outcome: 'quit', seconds: play.seconds,
+        placements: play.placements, undos: play.undos, restarts: play.restarts, hints: play.hints,
+      });
+      this.emit({ type: 'daily', level: cur.id, outcome: 'quit' });
+      const b = boardOf(play);
+      this.dailyBoard = holds(b) ? { levelId: cur.id, key: this.catalog.levelKey(cur.id), reason: 'daily', ...b } : null;
+      this.play = null;
+      this.current = null;
+      this.showHome();
+      this.flushSave();
+      return;
+    }
+    // Peeking at the island from an untouched board is not a quit: the board waits, unchanged.
     const untouched = play !== null && play.placements === 0 && play.undos === 0 && play.hints === 0 && play.restarts === 0;
-    // A replay never waits behind the map (Continue and home go to the player's real place).
+    // A replay never waits behind the island (its Continue goes to the player's real place).
     if (play && cur && !play.solved && untouched && cur.reason !== 'replay') {
       play.pause();
-      this.showMap();
+      this.showHome();
       return;
     }
     if (play && cur && !play.solved && cur.reason === 'replay') {
@@ -681,47 +884,15 @@ export class GameApp {
       this.play = null;
       this.current = null;
     }
-    this.showMap();
+    this.showHome();
     this.flushSave();
-  }
-
-  private showMap(opts: { holdFlight?: number } = {}): void {
-    const solved = (id: string) => this.session.isSolved(id);
-    const nextMain = this.catalog.mainPath.find((id) => !solved(id));
-    const nextPlace = nextMain ? this.catalog.place(nextMain) : undefined;
-    const beds: BedView[] = this.catalog.chapters.map((ch, i) => {
-      const done = ch.levels.filter(solved).length;
-      const state = done === ch.levels.length ? 'done' : nextPlace?.chapter.id === ch.id ? 'now' : 'dark';
-      const waiting = this.parked.some((p) => ch.levels.includes(p.levelId));
-      return { title: `Chapter ${i + 1}`, solved: done, total: ch.levels.length, state, waiting };
-    });
-    const chapterNo = nextPlace ? this.catalog.chapters.findIndex((c) => c.id === nextPlace.chapter.id) + 1 : 0;
-    // A chapter finished since the map last showed it: one firefly flies on to the next stop.
-    // The chapter card holds its chapter's flight for its Start button (`holdFlight`): not seen yet.
-    const unlock = unlockToShow(this.catalog.chapters.map((c, i) => ({ id: c.id, finished: beds[i]!.state === 'done' && i !== opts.holdFlight })), this.mapSeen);
-    const changed = unlock.seen.size !== this.mapSeen.size || [...unlock.seen].some((c) => !this.mapSeen.has(c));
-    this.mapSeen = unlock.seen;
-    if (changed) this.scheduleSave();
-    for (const el of this.mapBackground()) el.inert = true;
-    this.mapScreen.show({
-      area: (nextPlace?.chapter ?? this.catalog.chapters[0])?.area ?? 'Garden',
-      solved: this.catalog.mainPath.filter(solved).length,
-      total: this.catalog.mainPath.length,
-      beds,
-      coins: this.wallet.coins,
-      continueLabel: nextMain ? 'Continue' : 'Every garden is glowing',
-      continueSub: nextPlace && nextMain ? `Garden ${this.gardenNumber(nextMain)} · Chapter ${chapterNo}` : 'More gardens are on the way',
-      finished: !nextMain,
-      flyFrom: unlock.from,
-      motion: !this.reducedMotion(),
-    });
   }
 
   // ---------------------------------------------------------------- chapter finished
 
   /**
-   * Tap 1 (Finish the chapter): the solved board shrinks into its chapter's stop while the map
-   * opens around it, then the chapter card settles over the map. Reduced motion: a cut.
+   * Tap 1 (Finish the chapter): the solved board shrinks into its chapter's stone while the island
+   * opens around it, then the chapter card settles over the island. Reduced motion: a cut.
    */
   private async finishChapter(index: number): Promise<void> {
     if (this.blocked() || this.chapterCard.isOpen) return;
@@ -730,15 +901,14 @@ export class GameApp {
     cancelFlights();
     this.cancelCues();
     this.screen.hideComplete();
-    this.showMap({ holdFlight: index });
-    // The map stays inert through both taps' moves (no Continue, no gear): only the card acts.
-    this.mapScreen.root.inert = true;
+    this.showHome({ holdFlight: index });
+    // The island stays inert through both taps' moves (no Continue, no gear): only the card acts.
+    this.homeScreen.root.inert = true;
     const motion = !this.reducedMotion();
     if (motion) {
-      const map = this.mapScreen.root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MOVE_MS, easing: 'ease-in-out' });
-      await this.mapScreen.whenDrawn();
-      if (run !== this.chapterRun || !this.mapScreen.isOpen) return;
-      const stop = this.mapScreen.stopCenter(index);
+      const map = this.homeScreen.root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MOVE_MS, easing: 'ease-in-out' });
+      // The island is placed as it shows (its bake is synchronous), so the stone is where it will be.
+      const stop = this.homeScreen.stoneCenter(this.stoneIndex(index));
       const host = this.screen.boardHost, r = host.getBoundingClientRect();
       if (stop && r.width > 0) {
         const dx = stop.x - (r.left + r.width / 2), dy = stop.y - (r.top + r.height / 2);
@@ -749,7 +919,7 @@ export class GameApp {
         );
       }
       await map.finished.catch(() => undefined);
-      if (run !== this.chapterRun || !this.mapScreen.isOpen) return;
+      if (run !== this.chapterRun || !this.homeScreen.isOpen) return;
     }
     const chapter = this.catalog.chapters[index]!;
     const totals = chapterTotals(chapter, this.session.progress.history);
@@ -767,8 +937,9 @@ export class GameApp {
           { value: String(this.wallet.coins), label: 'coins saved' },
         ] as const,
         bonus,
+        clean: this.chapterClean(index) ? this.wallet.economy.cleanChapter ?? 0 : 0,
         doubler: this.platform.rewardedAds && bonus > 0,
-        action: 'See the garden map',
+        action: 'See the garden',
       }
       : {
         title: `Chapter ${index + 1} complete`,
@@ -779,8 +950,10 @@ export class GameApp {
           { value: String(totals.hints), label: 'hints used' },
         ] as const,
         bonus,
+        clean: this.chapterClean(index) ? this.wallet.economy.cleanChapter ?? 0 : 0,
         doubler: this.platform.rewardedAds && bonus > 0,
-        action: `Start chapter ${index + 2}`,
+        // An island's last chapter: its fireflies build the bridge to the next island.
+        action: this.worldDue() ? 'Build the bridge' : `Start chapter ${index + 2}`,
       };
     this.chapterCard.show(view);
     this.chapterIndex = index;
@@ -793,12 +966,14 @@ export class GameApp {
 
   /**
    * Tap 2 (Start chapter N): the card folds away, a firefly flies the path to the next stop, which
-   * lights, and the view zooms into it as its first garden opens. Reduced motion: cuts. After the
-   * build's last chapter the card's button only shows the map.
+   * lights, and the view zooms into it as its first garden opens. An island's last chapter plays
+   * the world flight to the next island instead, and the home opens there. Reduced motion: cuts.
+   * After the build's last chapter the card's button only shows the island.
    */
   private async startNextChapter(): Promise<void> {
     // Never while the doubler's ad plays: the next garden (and its clock) would start under it.
     if (!this.chapterCard.isOpen || this.adShowing) return;
+    if (this.chapterCard.doublerOffered && this.chapterWatchedRun !== this.chapterRun) this.emit({ type: 'offer', kind: 'chapter-doubler', choice: 'decline' });
     const run = ++this.chapterRun;
     const index = this.chapterIndex;
     this.chapterCard.hide();
@@ -807,28 +982,91 @@ export class GameApp {
     this.mapSeen = unlock.seen;
     this.scheduleSave();
     if (index === this.catalog.chapters.length - 1) {
-      // The build's last chapter: the finished map is where the player stays.
-      this.mapScreen.root.inert = false;
-      this.mapScreen.focusContinue();
+      // The build's last chapter: the finished island is where the player stays.
+      this.homeScreen.root.inert = false;
+      this.releaseGuard();
+      this.homeScreen.focusContinue();
       return;
     }
     this.audio.play('opens');
-    await this.mapScreen.playFlight(index);
-    if (run !== this.chapterRun || !this.mapScreen.isOpen) return;
-    await this.mapScreen.zoomInto(index + 1);
-    if (run !== this.chapterRun || !this.mapScreen.isOpen) return;
-    this.leaveMap();
+    if (this.worldDue()) {
+      // The island's last chapter: its fireflies build the bridge to the next island instead.
+      this.releaseGuard();
+      await this.playWorld();
+      if (run === this.chapterRun && this.homeScreen.isOpen) this.homeScreen.focusContinue();
+      return;
+    }
+    await this.homeScreen.playFlight(this.stoneIndex(index));
+    if (run !== this.chapterRun || !this.homeScreen.isOpen) return;
+    await this.homeScreen.zoomInto(this.stoneIndex(index + 1));
+    if (run !== this.chapterRun || !this.homeScreen.isOpen) return;
+    this.leaveIsland();
   }
 
-  private leaveMap(): void {
+  /**
+   * A catalog chapter's stone on the island shown, or -1 for a chapter of another
+   * area: no stone of this island stands for it, so nothing flies or zooms to one.
+   */
+  private stoneIndex(chapter: number): number {
+    const ch = this.catalog.chapters[chapter];
+    return ch && ch.area === this.shownIsland().area ? this.catalog.chapters.filter((c) => c.area === ch.area).indexOf(ch) : -1;
+  }
+
+  /** The island the home shows. */
+  private shownIsland() {
+    return CHAIN[this.homeIsland]!.island;
+  }
+
+  /**
+   * The chain island in play (`areaInPlay`): the next chapter's area, or the area just finished
+   * until its world flight on has played (`worldsSeen`). An area the chain has no island for yet
+   * stays on the furthest island a finished chapter reached (the Rose Bed before any).
+   */
+  private islandInPlay(): number {
+    const chapters = this.catalog.chapters.map((c) => ({ id: c.id, area: c.area, finished: c.levels.every((id) => this.session.isSolved(id)) }));
+    const islandOf = (area: string | null) => CHAIN.findIndex((c) => !c.mystery && c.island.area === area);
+    const flown = new Set(CHAIN.filter((c) => this.worldsSeen.has(c.island.id)).map((c) => c.island.area));
+    const here = islandOf(areaInPlay(chapters, flown));
+    return here >= 0 ? here : Math.max(0, ...chapters.filter((c) => c.finished).map((c) => islandOf(c.area)));
+  }
+
+  /**
+   * The shown island's world flight is due: its area is finished, the build plays the next
+   * island's, and the flight on to it hasn't played yet (assumption 10: once, even for a save
+   * that finished the island before flights were saved).
+   */
+  private worldDue(): boolean {
+    const island = this.shownIsland(), next = CHAIN[this.homeIsland + 1];
+    return !!next && !next.mystery && !this.worldsSeen.has(island.id)
+      && this.catalog.chapters.some((c) => c.area === next.island.area)
+      && worldFinished(island.id, this.catalog, this.session.progress.solved);
+  }
+
+  /**
+   * The world flight from the shown island: saved as seen as it starts (a reload never replays
+   * it), then the fireflies build the bridge and the home opens afresh on the next island, where
+   * Continue goes on to its first garden. Under reduced motion it cuts straight there. The island
+   * stays inert while they fly.
+   */
+  private async playWorld(): Promise<void> {
+    const run = ++this.worldRun, island = this.shownIsland();
+    this.worldsSeen = new Set([...this.worldsSeen, island.id]);
+    this.scheduleSave();
+    this.homeScreen.root.inert = true;
+    await this.homeScreen.playWorldFlight(this.homeIsland);
+    if (run !== this.worldRun || !this.homeScreen.isOpen) return;
+    this.homeScreen.root.inert = false;
+    this.showHome();
+  }
+
+  /** Close the island for a board: the one left waiting behind it, or the next garden. */
+  private leaveIsland(): void {
     this.chapterRun++;
     this.boardMove?.cancel();
     this.boardMove = null;
     this.chapterCard.hide();
-    this.mapScreen.root.inert = false;
-    this.mapScreen.hide();
-    for (const el of this.mapBackground()) el.inert = false;
-    // An untouched board was left waiting behind the map: go back to it.
+    this.closeHome();
+    // An untouched board was left waiting behind the island: go back to it.
     if (this.play && !this.play.solved && this.current) {
       this.resumeClock();
       this.screen.focusMap();
@@ -836,13 +1074,6 @@ export class GameApp {
     }
     this.advance();
     this.screen.focusMap();
-  }
-
-  /** The play screen under the map: inert while the map is open (focus and screen readers). */
-  private mapBackground(): HTMLElement[] {
-    return [...this.screen.root.children].filter((c): c is HTMLElement =>
-      c instanceof HTMLElement && c !== this.mapScreen.root && c !== this.homeScreen.root && c !== this.chapterCard.root && c !== this.journal.root
-      && c !== this.hintSheet.backdrop && c !== this.settingsSheet.backdrop);
   }
 
   // ---------------------------------------------------------------- home
@@ -856,8 +1087,8 @@ export class GameApp {
       return p ? { chapter: this.catalog.chapters.indexOf(p.chapter) + 1, garden: this.gardenNumber(id) ?? p.index + 1 } : null;
     };
     const nextMain = this.catalog.mainPath.find((id) => !solved(id));
-    // A board left waiting behind the map (the map's Home button): the button goes back to it.
-    if (this.waitingBoard()) return { kind: 'resume', at: where(this.current!.id), word: word(this.current!.id) };
+    // A board left untouched mid-session waits behind the island, clock paused.
+    if (this.play && this.current && !this.play.solved) return { kind: 'waiting', at: where(this.current.id), word: word(this.current.id) };
     const saved = this.launchSave;
     if (saved && !solved(saved.levelId)) return { kind: 'resume', at: where(saved.levelId), word: word(saved.levelId) };
     if (this.session.progress.history.length === 0 && this.session.progress.solved.size === 0) return { kind: 'first' };
@@ -869,14 +1100,147 @@ export class GameApp {
     return { kind: 'next', ...at, word: word(nextMain), glowing: this.catalog.mainPath.filter(solved).length };
   }
 
-  /** A chapter finished whose unlock flight the map hasn't played yet (its index), or null. */
+  /** A chapter finished whose stone flight the island hasn't played yet (its index), or null. */
   private pendingUnlock(): number | null {
     return unlockToShow(this.catalog.chapters.map((c) => ({ id: c.id, finished: c.levels.every((id) => this.session.isSolved(id)) })), this.mapSeen).from;
   }
 
-  private showHome(): void {
+  /**
+   * Open the island home. Pip's words are read first, so a chapter finished since the island last
+   * showed it says so while its firefly flies; then every finished chapter is marked seen (a reload
+   * never replays it). The chapter card holds its own chapter's flight for its Start button
+   * (`holdFlight`): not seen yet.
+   */
+  private showHome(opts: { holdFlight?: number } = {}): void {
+    const start = this.homeStart();
+    this.homeIsland = this.islandInPlay();
+    const unlock = unlockToShow(this.catalog.chapters.map((c, i) => ({ id: c.id, finished: i !== opts.holdFlight && c.levels.every((id) => this.session.isSolved(id)) })), this.mapSeen);
+    const changed = unlock.seen.size !== this.mapSeen.size || [...unlock.seen].some((c) => !this.mapSeen.has(c));
+    this.mapSeen = unlock.seen;
+    if (changed) this.scheduleSave();
     for (const el of this.homeBackground()) el.inert = true;
-    this.homeScreen.show({ words: homeWords(this.homeStart()), coins: this.wallet.coins, motion: !this.reducedMotion() });
+    // Behind a chapter card nothing flies: the card's Start button plays its own chapter's flight.
+    const fly = opts.holdFlight === undefined && unlock.from !== null ? this.stoneIndex(unlock.from) : null;
+    this.homeScreen.show(this.islandView(start, fly));
+    // Back on the island home leaves the game; behind a chapter card it waits for the card.
+    if (opts.holdFlight === undefined) this.releaseGuard();
+    // An island finished whose flight on hasn't played: it plays now (behind a chapter card, the
+    // card's own button plays it). The welcome gift waits for the landing's re-show, which would
+    // hide its chip.
+    if (opts.holdFlight === undefined && this.worldDue()) void this.playWorld();
+    else this.welcomeBack();
+  }
+
+  /**
+   * The welcome-back gift: the first sitting on a later day than the last gift's pays
+   * `economy.welcome`, shown beside the home's coins (return-coins plan, 1). A new save only
+   * starts its day.
+   */
+  private welcomeBack(): void {
+    const today = localDay(this.wallClock.now());
+    // A clock reset to 1970 after a dead battery: no gift, and nothing saved the parser would refuse.
+    if (!isDay(today)) return;
+    const { gift, giftDay } = welcomeGift(this.giftDay, today);
+    if (giftDay === this.giftDay && !gift) return;
+    this.giftDay = giftDay;
+    const coins = gift ? this.wallet.creditWelcome() : 0;
+    if (coins > 0) {
+      this.homeScreen.setCoins(this.wallet.coins, this.spotViews());
+      this.screen.setCoins(this.wallet.coins);
+      this.homeScreen.showGift(coins);
+      this.screen.announce(`${coins} coins from the fireflies, while you were away.`);
+    }
+    this.scheduleSave();
+  }
+
+  /**
+   * The island home's picture of progress: the shown island's chapters as stones (numbered across
+   * the whole game, as the cards are), what has grown here and on the other islands.
+   */
+  private islandView(start: HomeStart, flyFrom: number | null): IslandView {
+    const solved = (id: string) => this.session.isSolved(id);
+    const island = this.shownIsland();
+    const chapters = this.catalog.chapters.filter((c) => c.area === island.area);
+    const nextMain = this.catalog.mainPath.find((id) => !solved(id));
+    const nextPlace = nextMain ? this.catalog.place(nextMain) : undefined;
+    const views = chapters.map((ch) => {
+      const done = ch.levels.filter(solved).length;
+      const state = done === ch.levels.length ? 'lit' as const : nextPlace?.chapter.id === ch.id ? 'current' as const : 'dark' as const;
+      const title = `Chapter ${this.catalog.chapters.indexOf(ch) + 1}`;
+      return { title, solved: done, total: ch.levels.length, state, waiting: this.parked.some((p) => ch.levels.includes(p.levelId)) };
+    });
+    const levels = chapters.flatMap((c) => c.levels);
+    // Planting is the Rose Bed's alone for now (Orchard plan, C2).
+    const roses = island.id === ROSE_BED_ISLAND.id;
+    return {
+      island: this.homeIsland,
+      words: homeWords(start),
+      coins: this.wallet.coins,
+      motion: !this.reducedMotion(),
+      name: `The ${island.area}`,
+      glowing: levels.filter(solved).length,
+      total: levels.length,
+      chapters: views,
+      planted: roses ? this.planted : new Map(),
+      otherPlanting: roses ? new Map() : new Map([[ROSE_BED_ISLAND.id, this.planted]]),
+      spots: this.spotViews(),
+      finished: start.kind === 'finished',
+      daily: this.dailyState(),
+      flyFrom: flyFrom !== null && flyFrom >= 0 ? flyFrom : null,
+    };
+  }
+
+  /**
+   * The island's spot buttons: every open spot (cheapest first, glowing when the coins cover it),
+   * then every planted spot with another look to change to.
+   */
+  private spotViews(): SpotView[] {
+    // Only the Rose Bed has spots to plant yet: another island shows none.
+    if (this.shownIsland().id !== ROSE_BED_ISLAND.id) return [];
+    const coins = this.wallet.coins;
+    const open = openSpots(this.planted, ROSE_BED_ISLAND, ROSE_BED, plantOpen(this.catalog, this.session.progress.solved))
+      .map((s): SpotView => ({ id: s.id, name: s.name, state: 'open', price: s.price, afford: s.price <= coins }));
+    const swaps = ROSE_BED_ISLAND.spots
+      .filter((s) => this.planted.has(s.id) && s.looks.filter(draws).length > 1)
+      .map((s): SpotView => {
+        const entry = ROSE_BED.find((c) => c.id === s.id);
+        return { id: s.id, name: entry?.name ?? s.id, state: 'planted', price: 0, afford: false };
+      });
+    return [...open, ...swaps];
+  }
+
+  /**
+   * A spot's button (or the coin chip's sprout): the plant sheet offers its looks. Planting spends
+   * its price once (refused if the coins no longer cover it); a planted spot changes look for free.
+   * Only a spot the island offers right now is ever planted, whatever the button said.
+   */
+  private async plantSpot(id: string): Promise<void> {
+    if (!this.homeScreen.isOpen || this.journal.isOpen || this.settingsSheet.isOpen || this.plantSheet.isOpen || this.adShowing || this.chapterCard.isOpen) return;
+    const view = this.spotViews().find((v) => v.id === id);
+    const spot = ROSE_BED_ISLAND.spots.find((s) => s.id === id);
+    const entry = ROSE_BED.find((c) => c.id === id);
+    if (!view || !spot || !entry) return;
+    const was = this.planted.get(id) ?? null;
+    // Back closes the sheet, even over the island home (which otherwise holds no guard).
+    this.guardBack();
+    const pending = this.plantSheet.ask({ island: ROSE_BED_ISLAND, spot, name: entry.name, band: entry.band, price: entry.price, coins: this.wallet.coins, planted: was });
+    const look = await pending;
+    if (this.homeScreen.isOpen && !this.journal.isOpen && !this.settingsSheet.isOpen && !this.chapterCard.isOpen) this.releaseGuard();
+    if (look === null || look === was || !spot.looks.some((l) => l.id === look && draws(l)) || !this.homeScreen.isOpen) return;
+    // Asked again after the sheet: the spot may have been planted, or the coins spent, meanwhile.
+    const still = this.spotViews().find((v) => v.id === id);
+    if (!still || still.state !== view.state) return;
+    let price = 0;
+    if (was === null) {
+      if (!this.wallet.spend(entry.price)) return;
+      price = entry.price;
+    }
+    this.planted.set(id, look);
+    this.emit({ type: 'build', island: ROSE_BED_ISLAND.id, spot: id, piece: look, price, balance: this.wallet.coins });
+    this.screen.setCoins(this.wallet.coins);
+    this.screen.announce(was === null ? `${entry.name} planted.` : `${entry.name} changed.`);
+    this.homeScreen.plantLanded(this.islandView(this.homeStart(), null), id);
+    this.scheduleSave();
   }
 
   private closeHome(): void {
@@ -887,28 +1251,17 @@ export class GameApp {
   }
 
   /**
-   * Play a grown garden again, chosen from the journal (over the map or the home screen). The
-   * player's place is kept: a board saved at launch is parked as a retry first, and a board left
-   * on the map was parked when the map opened (an untouched one is simply put down).
+   * Play a grown garden again, chosen from the journal (only over the island home). The player's
+   * place is kept: a board waiting behind the island, or saved at launch, is parked first.
    */
   private replay(id: string): void {
-    if (!this.session.isSolved(id) || !this.journal.isOpen || this.adShowing || this.settingsSheet.isOpen || this.chapterCard.isOpen) return;
+    if (!this.session.isSolved(id) || !this.journal.isOpen || !this.homeScreen.isOpen || this.adShowing || this.settingsSheet.isOpen
+      || this.plantSheet.isOpen || this.chapterCard.isOpen) return;
     this.journal.close();
-    if (this.homeScreen.isOpen) {
-      const saved = this.launchSave;
-      this.launchSave = null;
-      if (saved && saved.levelId !== id && !this.session.isSolved(saved.levelId) && this.catalog.mainIds.has(saved.levelId)) {
-        this.parked = [...this.parked.filter((p) => p.levelId !== saved.levelId), saved].slice(-MAX_PARKED);
-      }
-    }
-    if (this.mapScreen.isOpen) {
-      this.chapterRun++;
-      this.mapScreen.hide();
-      for (const el of this.mapBackground()) el.inert = false;
-    }
-    // A board still waiting behind the map or home has no moves this play, but may hold fireflies
-    // (a retry comes back with its board): keep it parked so the policy serves it again as it was.
-    if (this.waitingBoard()) this.putDownWaiting();
+    this.chapterRun++;
+    this.boardMove?.cancel();
+    this.boardMove = null;
+    this.setAsideWaiting();
     this.attempt = this.session.attempt(id);
     this.show({ id, reason: 'replay' }, new Play(this.catalog.board(id), this.catalog.solution(id), this.clock, {}, this.rules(id)));
     this.emit({ type: 'level_start', level: id, reason: 'replay', attempt: this.attempt });
@@ -916,53 +1269,13 @@ export class GameApp {
     this.scheduleSave();
   }
 
-  /** Close out the board waiting behind the map or home: logged as left, parked if it holds anything. */
-  private putDownWaiting(): void {
-    const play = this.play!, cur = this.current!;
-    play.pause();
-    this.platform.gameplayStop();
-    this.emit({
-      type: 'level_end', level: cur.id, reason: cur.reason, attempt: this.attempt, outcome: 'quit', seconds: play.seconds,
-      placements: play.placements, undos: play.undos, restarts: play.restarts, hints: play.hints,
-    });
-    const board = boardOf(play);
-    const holds = board.placed.length + board.locked.length + board.crossed.length + board.marks.length > 0;
-    if (cur.reason !== 'replay' && holds && this.catalog.mainIds.has(cur.id)) {
-      this.parked = [...this.parked.filter((p) => p.levelId !== cur.id), {
-        levelId: cur.id, key: this.catalog.levelKey(cur.id), reason: cur.reason, ...board,
-      }].slice(-MAX_PARKED);
-    }
-    this.play = null;
-    this.current = null;
-  }
-
-  /** An unsolved board on the play screen, paused behind the map or the home screen. */
-  private waitingBoard(): boolean {
-    return this.play !== null && !this.play.solved && this.current !== null;
-  }
-
-  /**
-   * The map's Home button (and back on the map): the map closes and the home screen opens over
-   * whatever waits on the play screen. Never while the chapter card, the journal, a sheet or an
-   * ad is up, or while the map is inert through a chapter's moves.
-   */
-  private goHome(): void {
-    if (!this.mapScreen.isOpen || this.mapScreen.root.inert || this.chapterCard.isOpen || this.journal.isOpen
-      || this.settingsSheet.isOpen || this.hintSheet.isOpen || this.adShowing) return;
-    this.chapterRun++;
-    this.mapScreen.hide();
-    for (const el of this.mapBackground()) el.inert = false;
-    this.releaseGuard();
-    this.showHome();
-  }
-
   // ---------------------------------------------------------------- back gesture
 
   /**
-   * One history entry guards the game while the player is past the home screen, so the browser's
+   * One history entry guards the game while the player is past the island home, so the browser's
    * or Android's back gesture steps back inside the game (a sheet or the journal closes, a garden
-   * goes to the map, the map goes home) instead of leaving it. On the home screen there is no
-   * guard: back leaves, as a player expects.
+   * goes to the island home) instead of leaving it. On the island home there is no guard: back
+   * leaves, as a player expects.
    */
   private backGuarded = false;
   /** The next popstate is the game's own `history.back()` (giving up the guard): ignore it. */
@@ -985,6 +1298,12 @@ export class GameApp {
   private guardBack(): void {
     // A give-up still on its way (its popstate not yet in): arming now would be undone by it.
     if (this.backGuarded || this.ignorePop) return;
+    // A reload keeps the page's history: the guard pushed before it is still the current entry.
+    // Reuse it, so reloads never stack dead back-presses.
+    if (history.state?.firefly === 'guard') {
+      this.backGuarded = true;
+      return;
+    }
     try {
       history.pushState({ firefly: 'guard' }, '');
       this.backGuarded = true;
@@ -999,67 +1318,65 @@ export class GameApp {
       this.ignorePop = false;
       // The player moved on before the give-up landed (left home, or opened the journal or a sheet
       // over it again): arm the guard now.
-      if (!this.homeScreen.isOpen || this.journal.isOpen || this.settingsSheet.isOpen) this.guardBack();
+      if (!this.homeScreen.isOpen || this.journal.isOpen || this.settingsSheet.isOpen || this.plantSheet.isOpen || this.chapterCard.isOpen) this.guardBack();
       return;
     }
     if (this.back()) this.guardBack();
   }
 
-  /** One step back inside the game. False on the home screen: there, back leaves the game. */
+  /**
+   * One step back inside the game: a sheet or the journal closes, a garden goes to the island home.
+   * False on the island home: there, back leaves the game.
+   */
   private back(): boolean {
     if (this.adShowing) return true;
-    // A sheet or the journal closes first; over the home screen, home then holds no guard.
+    // A sheet or the journal closes first; over the island home, home then holds no guard.
     const overHome = this.homeScreen.isOpen;
-    if (this.settingsSheet.isOpen || this.hintSheet.isOpen || this.journal.isOpen) {
+    if (this.settingsSheet.isOpen || this.hintSheet.isOpen || this.journal.isOpen || this.plantSheet.isOpen) {
       if (this.settingsSheet.isOpen) this.settingsSheet.close();
       else if (this.hintSheet.isOpen) this.hintSheet.close();
+      else if (this.plantSheet.isOpen) this.plantSheet.close();
       else this.journal.close();
       return !overHome;
     }
+    // The chapter card and its moves own the island until its button: back waits. The island is
+    // inert through those moves (before the card shows, and through its flights).
+    if (this.chapterCard.isOpen || (overHome && this.homeScreen.root.inert)) return true;
     if (overHome) return false;
-    if (this.mapScreen.isOpen) {
-      // The chapter card and its moves own the map until Start: back waits.
-      if (this.chapterCard.isOpen || this.mapScreen.root.inert) return true;
-      this.goHome();
-      // goHome gave up the guard itself; home holds none.
-      return false;
-    }
-    this.openMap();
-    return true;
+    this.openHome();
+    // The island home holds no guard, unless a chapter card came up over it.
+    return this.chapterCard.isOpen;
   }
 
   /**
-   * The home screen's button: back into the unfinished board; the map when a chapter's unlock
-   * flight is waiting or every garden glows; otherwise the next garden.
+   * Continue: back into the board left waiting or the one saved at launch, or on to the next
+   * garden (a chapter's flight has already played as the island opened). Disabled when every
+   * garden glows.
    */
   private leaveHome(): void {
-    if (!this.homeScreen.isOpen || this.journal.isOpen || this.settingsSheet.isOpen || this.adShowing) return;
-    const start = this.homeStart();
-    if (this.waitingBoard()) {
-      this.closeHome();
-      this.resumeClock();
-      this.screen.focusMap();
-      return;
-    }
+    if (!this.homeScreen.isOpen || this.journal.isOpen || this.settingsSheet.isOpen || this.plantSheet.isOpen || this.adShowing || this.chapterCard.isOpen) return;
+    if (this.homeStart().kind === 'finished') return;
     const saved = this.launchSave;
     this.launchSave = null;
-    this.closeHome();
-    if (saved && !this.session.isSolved(saved.levelId) && this.resume(saved)) {
-      this.screen.focusMap();
-      return;
+    if (saved && !this.session.isSolved(saved.levelId) && !this.play) {
+      this.closeHome();
+      if (this.resume(saved)) {
+        this.screen.focusMap();
+        return;
+      }
     }
-    if (start.kind === 'unlock' || start.kind === 'finished') {
-      this.showMap();
-      return;
-    }
-    this.advance();
-    this.screen.focusMap();
+    this.leaveIsland();
   }
 
-  /** Everything under the home screen: inert while it is open (focus and screen readers). */
+  /**
+   * Everything under the island home: inert while it is open (focus and screen readers). The one
+   * inert rule (island home plan, assumption 8): the island, the chapter card, the journal and the
+   * sheets stay live, and so does the announcer (the chapter card's words are read through it).
+   */
   private homeBackground(): HTMLElement[] {
     return [...this.screen.root.children].filter((c): c is HTMLElement =>
-      c instanceof HTMLElement && c !== this.homeScreen.root && c !== this.journal.root && c !== this.hintSheet.backdrop && c !== this.settingsSheet.backdrop);
+      c instanceof HTMLElement && c !== this.homeScreen.root && c !== this.chapterCard.root && c !== this.journal.root
+      && c !== this.hintSheet.backdrop && c !== this.settingsSheet.backdrop && c !== this.plantSheet.backdrop && c !== this.screen.liveRegion);
   }
 
   private show(next: NextLevel, play: Play): void {
@@ -1091,15 +1408,22 @@ export class GameApp {
 
     const place = this.catalog.place(next.id);
     const chapter = place?.chapter ?? this.chapterForProgress();
-    const dots = chapter.levels.map((id, i): 'done' | 'now' | 'todo' =>
-      place && i === place.index ? 'now' : this.session.isSolved(id) ? 'done' : 'todo');
-    // The heading is the garden's running number ("Garden 23": how far the player has come); the
-    // row beside the difficulty gives its place in the chapter.
-    const number = this.gardenNumber(next.id);
-    const heading = gardenHeading(place && number !== null
-      ? { number, chapter: this.catalog.chapters.indexOf(place.chapter) + 1, index: place.index, total: chapter.levels.length } : null);
     const level = this.catalog.levels.get(next.id);
-    this.screen.setChapter(heading.label, heading.title, dots, level ? difficultyOf(level.tier) : undefined, heading.spoken, heading.chapter);
+    const difficulty = level ? difficultyOf(level.tier) : undefined;
+    if (next.reason === 'daily') {
+      // The day's garden belongs to no chapter: no progress track (the title keeps the area's name,
+      // which the moon is placed beside).
+      this.screen.setChapter('Daily', `The ${chapter.area}`, [], difficulty, "Today's garden");
+    } else {
+      const dots = chapter.levels.map((id, i): 'done' | 'now' | 'todo' =>
+        place && i === place.index ? 'now' : this.session.isSolved(id) ? 'done' : 'todo');
+      // The heading is the garden's running number ("Garden 23": how far the player has come); the
+      // row beside the difficulty gives its place in the chapter.
+      const number = this.gardenNumber(next.id);
+      const heading = gardenHeading(place && number !== null
+        ? { number, chapter: this.catalog.chapters.indexOf(place.chapter) + 1, index: place.index, total: chapter.levels.length } : null);
+      this.screen.setChapter(heading.label, heading.title, dots, difficulty, heading.spoken, heading.chapter);
+    }
     this.refresh(true);
     this.resumeClock();
     this.platform.gameplayStart();
@@ -1252,6 +1576,7 @@ export class GameApp {
       const choice = await this.hintSheet.ask({ free: this.wallet.economy.freeHints, perAd: this.wallet.economy.hintsPerAd });
       // The sheet resolves after it closes; the board may have changed meanwhile only if the play did.
       if (this.play !== play || play.solved) return;
+      this.emit({ type: 'offer', kind: 'hint-video', choice: choice === 'ad' ? 'watch' : 'decline' });
       if (choice === 'ad') {
         const completed = await this.watchRewarded();
         // Credited only when the ad finished (rules.md); a failed or skipped ad credits nothing.
@@ -1300,19 +1625,39 @@ export class GameApp {
     const replay = cur.reason === 'replay';
     // Asked before this solve is recorded: did it finish the chapter?
     const chapter = replay ? null : chapterFinishedBy(this.catalog.chapters, cur.id, (id) => this.session.isSolved(id));
-    if (!replay) this.wallet.creditSolve();
-    const garden = this.wallet.coins - before;
+    const firstMainSolve = this.catalog.mainIds.has(cur.id) && !this.session.isSolved(cur.id);
+    this.solveRun++;
+    const daily = cur.reason === 'daily';
+    // A daily never earns a leaf: the model prices it at `economy.daily`, flat.
+    const leaf = !daily && !replay && this.session.earnLeaf(cur.id, play.boardHints);
+    // Paid by difficulty, plus the no-hint leaf the first time this garden is solved without a hint.
+    let paid: { pay: number; leaf: number };
+    if (replay) paid = { pay: 0, leaf: 0 };
+    else if (daily) {
+      paid = { pay: this.payDaily(), leaf: 0 };
+      this.dailyBoard = null;
+    } else {
+      paid = this.wallet.creditSolve(this.catalog.levels.get(cur.id)?.tier, leaf);
+    }
+    const garden = paid.pay + paid.leaf;
+    this.solvedCoins = garden;
     // The chapter bonus is credited (and saved) now, so a reload can't lose it; the chapter card shows it.
     if (chapter !== null) this.wallet.creditChapter();
     this.chapterMoment = chapter;
-    if (!replay) this.session.record({ levelId: cur.id, reason: cur.reason, solved: true, seconds: play.seconds, hints: play.hints, endedAt: Date.now() });
+    // A daily stays out of the policy's history (it is played outside the path), and so does a replay.
+    if (!daily && !replay) this.session.record({ levelId: cur.id, reason: cur.reason, solved: true, seconds: play.seconds, hints: play.hints, endedAt: Date.now() });
+    // Every garden of the chapter with its leaf: the clean-chapter bonus, once (a chapter finishes once).
+    if (chapter !== null && this.chapterClean(chapter)) this.wallet.creditClean();
+    this.gardenOffered = firstMainSolve && this.offersGardenDoubler();
     this.emit({
       type: 'level_end', level: cur.id, reason: cur.reason, attempt: this.attempt, outcome: 'solved', seconds: play.seconds,
       placements: play.placements, undos: play.undos, restarts: play.restarts, hints: play.hints,
     });
+    if (daily) this.emit({ type: 'daily', level: cur.id, outcome: 'solved' });
     this.refresh();
     this.flushSave();
-    const sub = this.solvedLine(cur.id, play.seconds, play.hints);
+    const sub = daily ? completeLine({ kind: 'daily' }, play.seconds, play.hints)
+      : this.solvedLine(cur.id, play.seconds, play.hints);
     const coins = garden;
     // The policy is pure: peek whether another garden follows (none after the last one). A chapter's
     // end always offers its card, the build's last chapter included.
@@ -1336,10 +1681,52 @@ export class GameApp {
         this.screen.lightProgress(false);
       }, due);
     }
-    const title = completeTitle(this.gardenNumber(cur.id));
-    this.screen.showComplete({ title, sub, coins, more, ...(chapter !== null ? { nextLabel: 'Finish the chapter' } : {}) }, cardDelay, cardReady);
+    const title = cur.reason === 'daily' ? completeTitle(null) : completeTitle(this.gardenNumber(cur.id));
+    this.screen.showComplete({
+      title, sub, coins, leaf: paid.leaf, more, doubler: this.gardenOffered, ...(chapter !== null ? { nextLabel: 'Finish the chapter' } : {}),
+    }, cardDelay, cardReady);
     this.screen.announce(`Solved! ${title} ${sub}${coins > 0 ? ` ${coins} coins earned.` : ''}`);
     this.screen.focusNext();
+  }
+
+  /**
+   * The garden doubler is offered on every `doublerEvery`-th main-path garden solved (so never
+   * twice in a row), and only where a rewarded ad can play. The economy model counts it at this rate.
+   */
+  private offersGardenDoubler(): boolean {
+    const every = this.wallet.economy.doublerEvery ?? 0;
+    if (every <= 0 || !this.platform.rewardedAds) return false;
+    const solved = this.catalog.mainPath.reduce((n, id) => n + (this.session.isSolved(id) ? 1 : 0), 0);
+    return solved % every === 0;
+  }
+
+  /**
+   * The complete card's doubler: an optional rewarded ad that pays this garden's coins (leaf
+   * included) once more. Only a finished ad pays; a cancelled one leaves the offer up. Once per garden.
+   */
+  private async doubleGardenCoins(): Promise<void> {
+    if (!this.screen.doublerOffered || !this.platform.rewardedAds || this.blocked()) return;
+    const run = this.solveRun;
+    if (this.gardenWatchedRun !== run) this.emit({ type: 'offer', kind: 'garden-doubler', choice: 'watch' });
+    this.gardenWatchedRun = run;
+    this.screen.completeDoubling(true);
+    const completed = await this.watchRewarded();
+    if (run !== this.solveRun || !this.screen.doublerOffered) return;
+    if (!completed) {
+      this.screen.completeDoubleCancelled();
+      return;
+    }
+    const extra = this.wallet.creditGardenDoubler(this.solvedCoins);
+    this.screen.completeDoubled();
+    this.screen.setCoins(this.wallet.coins);
+    this.screen.announce(`Coins doubled: ${extra * 2} coins for this garden.`);
+    this.flushSave();
+  }
+
+  /** Whether every garden of chapter `index` has its no-hint leaf (the clean-chapter bonus). */
+  private chapterClean(index: number): boolean {
+    const c = this.catalog.chapters[index];
+    return !!c && c.levels.every((id) => this.session.hasLeaf(id));
   }
 
   /** The complete card's line: which garden, how long, and any hints. */
@@ -1416,13 +1803,6 @@ export class GameApp {
 
   private key(e: KeyboardEvent): void {
     if (e.defaultPrevented) return;
-    // Escape on the map is Continue (a sheet, the journal or the chapter card takes its own Escape).
-    if (e.key === 'Escape' && this.mapScreen.isOpen && this.mapScreen.canContinue && !this.mapScreen.root.inert && !this.chapterCard.isOpen && !this.journal.isOpen
-      && !this.homeScreen.isOpen && !this.settingsSheet.isOpen && !this.hintSheet.isOpen && !this.adShowing) {
-      e.preventDefault();
-      this.leaveMap();
-      return;
-    }
     const a = keyAction(e);
     const play = this.play;
     if (!a || !play || play.solved || this.blocked()) return;
@@ -1558,12 +1938,22 @@ export class GameApp {
         }
         return out;
       },
+      voids: () => {
+        const b = this.play?.board;
+        return b ? b.kind.flatMap((k, c) => (k === 'void' ? [c] : [])) : [];
+      },
       markSolved: (ids) => {
-        for (const id of ids) this.session.record({ levelId: id, reason: 'main', solved: true, seconds: 20, hints: 0, endedAt: Date.now() });
+        for (const id of ids) {
+          this.session.earnLeaf(id, 0);
+          this.session.record({ levelId: id, reason: 'main', solved: true, seconds: 20, hints: 0, endedAt: Date.now() });
+        }
         this.flushSave();
       },
       isSolved: (id) => this.session.isSolved(id),
       homeFrames: () => this.homeScreen.frames,
+      homeCamera: () => this.homeScreen.camera,
+      homeIslandPoint: (n) => this.homeScreen.islandPoint(n),
+      worldFlight: (from) => this.homeScreen.playWorldFlight(from),
       platform: this.platform as TestPlatform,
     };
   }
@@ -1612,8 +2002,10 @@ export class GameApp {
    * bonus once more. Only a finished ad pays; a cancelled one leaves the offer up. Once per card.
    */
   private async doubleChapterBonus(): Promise<void> {
-    if (!this.chapterCard.isOpen || !this.platform.rewardedAds || this.adShowing) return;
+    if (!this.chapterCard.isOpen || !this.chapterCard.doublerOffered || !this.platform.rewardedAds || this.adShowing) return;
     const run = this.chapterRun;
+    if (this.chapterWatchedRun !== run) this.emit({ type: 'offer', kind: 'chapter-doubler', choice: 'watch' });
+    this.chapterWatchedRun = run;
     this.chapterCard.doubling(true);
     const completed = await this.watchRewarded();
     if (run !== this.chapterRun || !this.chapterCard.isOpen) {
@@ -1628,7 +2020,7 @@ export class GameApp {
     this.wallet.creditDoubler();
     const bonus = this.wallet.economy.chapterBonus ?? 0;
     this.chapterCard.doubled(bonus * 2, this.wallet.coins);
-    this.mapScreen.setCoins(this.wallet.coins);
+    this.homeScreen.setCoins(this.wallet.coins, this.spotViews());
     this.screen.announce(`Chapter bonus doubled: ${bonus * 2} coins.`);
     this.flushSave();
   }
@@ -1668,7 +2060,7 @@ export class GameApp {
     }) ? this.opening : null;
     const status = opening ? opening
       : ev.solved || !this.notice
-        ? boardStatus(ev, untouched, this.current?.reason === 'replay' ? 0 : PLAYER_CONFIG.economy.coinsPerSolve, play.remaining)
+        ? boardStatus(ev, untouched, this.solvedCoins, play.remaining)
         : noticeStatus(this.notice);
     this.screen.setStatus(status);
     this.screen.setJar(play.remaining, play.jarSize);

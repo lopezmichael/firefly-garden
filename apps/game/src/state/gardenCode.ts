@@ -1,3 +1,4 @@
+import type { Day } from './days.ts';
 import type { Catalog } from './catalog.ts';
 import { MAX_SAVE_CHARS, parseSave, serializeSave } from './save.ts';
 import type { SaveData, Settings } from './save.ts';
@@ -43,6 +44,10 @@ export interface DeviceFields {
   readonly install: string;
   readonly session: number;
   readonly settings: Settings;
+  /** This device's welcome-gift day: a code never brings its own, so importing one can't re-gift. */
+  readonly giftDay: Day | null;
+  /** This device's last daily solved, kept for the same reason. (A daily board mid-play isn't in a code; the game keeps its own.) */
+  readonly dailyDone: Day | null;
 }
 
 /** The player-facing line for each problem (plain, never blaming). */
@@ -71,6 +76,11 @@ export async function writeGardenCode(d: SaveData, catalog: Catalog, codec: Code
   delete json.install;
   delete json.session;
   delete json.settings;
+  // The day's gift and daily (solved, or left mid-play) stay with the device.
+  delete json.giftDay;
+  delete json.dailyDone;
+  delete json.daily;
+  delete json.dailyDay;
   // A code may be posted publicly: when each garden was played is kept only to the day.
   if (Array.isArray(json.history)) {
     for (const h of json.history as Record<string, unknown>[]) if (typeof h.endedAt === 'number') h.endedAt = h.endedAt - (h.endedAt % DAY_MS);
@@ -115,9 +125,12 @@ export async function readGardenCode(text: string, catalog: Catalog, now: number
   // copies own data properties (a "__proto__" key stays a plain key), and parseSave reads own keys only.
   let merged: string;
   try {
+    const { giftDay: _gift, dailyDone: _dailyDone, daily: _daily, dailyDay: _dailyDay, ...theirs } = json as Record<string, unknown>;
     merged = JSON.stringify({
-      ...json, install: device.install, session: device.session,
+      ...theirs, install: device.install, session: device.session,
       settings: { sound: device.settings.sound, motion: device.settings.motion, vibration: device.settings.vibration },
+      ...(device.giftDay !== null ? { giftDay: device.giftDay } : {}),
+      ...(device.dailyDone !== null ? { dailyDone: device.dailyDone } : {}),
     });
   } catch {
     // JSON nested deep enough to overflow the stack (it parses, but won't stringify back).

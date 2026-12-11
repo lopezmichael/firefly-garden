@@ -10,7 +10,7 @@ import { MAX_BANKED_HINTS, Wallet } from '../src/state/wallet.ts';
 
 const LEVELS = join(import.meta.dirname, '../../../levels');
 const read = (f: string): unknown => JSON.parse(readFileSync(join(LEVELS, f), 'utf8'));
-const DATA = { launch: read('launch.json'), reserve: read('reserve.json'), manifest: read('manifest.json') };
+const DATA = { launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') };
 const CHAPTERS = PLAYED_CHAPTERS;
 const catalog = createCatalog(DATA, CHAPTERS);
 
@@ -33,17 +33,17 @@ function wrongCell(id: string): number {
 }
 
 describe('catalog', () => {
-  it('holds the played chapters (the whole Rose Bed) as the main path and the whole reserve', () => {
-    expect(catalog.chapters.map((c) => c.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5']);
-    expect(catalog.chapters.every((c) => c.area === 'Rose Bed')).toBe(true);
-    expect(catalog.mainPath).toHaveLength(50);
+  it('holds the played chapters (the Rose Bed and the Orchard) as the main path and the whole reserve', () => {
+    expect(catalog.chapters.map((c) => c.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10']);
+    expect(catalog.chapters.map((c) => c.area)).toEqual([...Array(5).fill('Rose Bed'), ...Array(5).fill('Orchard')]);
+    expect(catalog.mainPath).toHaveLength(100);
     expect(catalog.mainPath[0]).toBe(catalog.chapters[0]!.levels[0]);
     expect(catalog.reserve).toHaveLength(250);
     for (const id of catalog.mainPath) {
       const l = catalog.levels.get(id)!;
       expect(l.estimatedSeconds).toBeGreaterThan(0);
       expect(catalog.solution(id).size).toBe(catalog.level(id).solution!.length);
-      expect(catalog.place(id)?.chapter.id).toMatch(/^c[1-5]$/);
+      expect(catalog.place(id)?.chapter.id).toMatch(/^c([1-9]|10)$/);
     }
   });
 
@@ -51,6 +51,22 @@ describe('catalog', () => {
     expect(() => createCatalog(DATA, ['c999'])).toThrow(CatalogError);
     expect(() => createCatalog({ ...DATA, manifest: { chapters: [{ id: 'c1' }] } }, ['c1'])).toThrow(CatalogError);
     expect(() => createCatalog({ ...DATA, launch: {} }, ['c1'])).toThrow(CatalogError);
+    expect(() => createCatalog({ ...DATA, daily: {} }, ['c1'])).toThrow(CatalogError);
+    expect(() => createCatalog({ ...DATA, daily: { levels: [] } }, ['c1'])).toThrow(CatalogError);
+    // A daily may not reuse a reserve garden's id.
+    expect(() => createCatalog({ ...DATA, daily: DATA.reserve }, ['c1'])).toThrow(CatalogError);
+  });
+
+  it('serves one daily garden a day from the daily pack, outside the path and the reserve', () => {
+    expect(catalog.dailyIds.size).toBe(366);
+    expect(catalog.dailyFor('2026-01-01')).toBe('d-000');
+    expect(catalog.dailyFor('2026-12-11')).toBe('d-344');
+    expect(catalog.dailyFor('2027-01-02')).toBe('d-000');
+    for (const id of catalog.dailyIds) {
+      expect(catalog.mainIds.has(id) || catalog.reserveIds.has(id)).toBe(false);
+      expect(catalog.place(id)).toBeUndefined();
+      expect(catalog.levels.get(id)?.tier).toBeLessThanOrEqual(3);
+    }
   });
 
   it('reads each chapter\'s intro, and refuses one too long for the status card', () => {
@@ -311,14 +327,35 @@ describe('wallet', () => {
 
   it('caps the balance on every change, not only on load', () => {
     const w = new Wallet({ coins: 999_995, bank: 0 });
-    w.creditSolve();
+    w.creditSolve(4, true);
     expect(w.coins).toBe(1_000_000);
   });
 
-  it('credits a solve', () => {
-    const w = new Wallet({ coins: 5, bank: 0 });
-    w.creditSolve();
-    expect(w.coins).toBe(5 + eco.coinsPerSolve);
+  it('pays a solve by its tier, plus the leaf when asked, and logs each with its reason', () => {
+    const log: [number, string][] = [];
+    const w = new Wallet({ coins: 5, bank: 0 }, { coins: (d, _b, why) => log.push([d, why]) });
+    expect(w.creditSolve(3, false)).toEqual({ pay: eco.payByTier![3], leaf: 0 });
+    expect(w.creditSolve(4, true)).toEqual({ pay: eco.payByTier![4], leaf: eco.leaf });
+    // A tier the economy doesn't list pays the flat amount.
+    expect(w.creditSolve(undefined, false).pay).toBe(eco.coinsPerSolve);
+    expect(w.coins).toBe(5 + eco.payByTier![3]! + eco.payByTier![4]! + eco.leaf! + eco.coinsPerSolve);
+    expect(log.map(([, why]) => why)).toEqual(['solve', 'solve', 'leaf', 'solve']);
+    expect(w.creditClean()).toBe(eco.cleanChapter);
+    expect(log.at(-1)).toEqual([eco.cleanChapter, 'clean']);
+  });
+
+  it('spends on planting, logged as build, and never below zero', () => {
+    const log: [number, number, string][] = [];
+    const w = new Wallet({ coins: 50, bank: 0 }, { coins: (d, b, why) => log.push([d, b, why]) });
+    expect(w.spend(45)).toBe(true);
+    expect(w.coins).toBe(5);
+    expect(log).toEqual([[-45, 5, 'build']]);
+    // Too dear, or not a real price: refused, nothing changes and nothing is logged.
+    for (const bad of [6, 0, -10, 2.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(w.spend(bad)).toBe(false);
+    expect(w.coins).toBe(5);
+    expect(log).toHaveLength(1);
+    expect(w.spend(5)).toBe(true);
+    expect(w.coins).toBe(0);
   });
 });
 
@@ -330,6 +367,23 @@ describe('session', () => {
     expect(s.next(T0)).toEqual({ id: catalog.mainPath[0], reason: 'main' });
     s.record({ levelId: catalog.mainPath[0]!, reason: 'main', solved: true, seconds: 20, hints: 0, endedAt: T0 });
     expect(s.next(T0 + 1000)).toEqual({ id: catalog.mainPath[1], reason: 'main' });
+  });
+
+  it('gives a garden its leaf on its first solve without a hint, once', () => {
+    const s = new Session(catalog);
+    const [a, b] = catalog.mainPath;
+    // Any hint on the board, this play or a parked earlier one (boardHints), withholds it.
+    expect(s.earnLeaf(a!, 1)).toBe(false);
+    expect(s.hasLeaf(a!)).toBe(false);
+    expect(s.earnLeaf(a!, 0)).toBe(true);
+    s.record({ levelId: a!, reason: 'main', solved: true, seconds: 20, hints: 0, endedAt: T0 });
+    expect(s.hasLeaf(a!)).toBe(true);
+    expect(s.earnLeaf(a!, 0)).toBe(false);
+    // Recording a solve alone never grants a leaf: only earnLeaf does.
+    s.record({ levelId: b!, reason: 'main', solved: true, seconds: 20, hints: 0, endedAt: T0 });
+    expect(s.hasLeaf(b!)).toBe(false);
+    expect([...s.progress.leaves!]).toEqual([a]);
+    expect(new Session(catalog, s.progress).hasLeaf(a!)).toBe(true);
   });
 
   it('serves a reserve breather after a quit, then the quit level as a retry', () => {

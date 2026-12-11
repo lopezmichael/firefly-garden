@@ -30,7 +30,7 @@ function sectionTitle(name: IconName, text: string): HTMLHeadingElement {
   return h;
 }
 
-class Sheet {
+export class Sheet {
   readonly backdrop = el('div', 'ff-backdrop');
   protected readonly panel = el('div', 'ff-sheet');
   private returnFocus: HTMLElement | null = null;

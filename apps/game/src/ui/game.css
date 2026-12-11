@@ -330,6 +330,36 @@
   flex: 1; min-height: 46px; border-radius: 0; border: 0; background: transparent; color: var(--ff-sumi); font-size: 16px;
 }
 .ff-sheet .ff-segment[aria-checked='true'] { background: var(--ff-sumi); color: var(--ff-paper); }
+/* The plant sheet (the Planting 2 board): the spot's name and band, the looks as cards, the money line, "Plant for N". */
+.ff-plant { gap: 10px; }
+.ff-plant-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ff-plant-band { margin: 0; font-size: 12px; font-weight: 700; color: var(--ff-sumi-quiet); white-space: nowrap; }
+.ff-plant-looks { display: flex; gap: 8px; }
+.ff-sheet .ff-plant-look {
+  position: relative; flex: 1 1 0; min-width: 0; min-height: 0; padding: 10px 4px 8px; flex-direction: column; gap: 6px;
+  border: 1.5px solid var(--ff-paper-rule); border-radius: 12px; background: var(--ff-paper-track); color: var(--ff-sumi);
+  font-size: 14px; font-weight: 700;
+}
+.ff-sheet .ff-plant-look[aria-checked='true'] { border: 2.5px solid var(--ff-sumi); background: var(--ff-paper); }
+.ff-plant-look:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
+.ff-plant-thumb { display: block; max-width: 100%; height: auto; }
+.ff-plant-look-name { line-height: 1.2; text-align: center; }
+.ff-plant-tick {
+  position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%;
+  border: 1.5px solid var(--ff-sumi); background: var(--ff-moss-hi); display: none;
+}
+.ff-plant-tick::after {
+  content: ''; position: absolute; left: 6.5px; top: 3.5px; width: 5px; height: 9px;
+  border: solid var(--ff-sumi); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.ff-plant-look[aria-checked='true'] .ff-plant-tick { display: block; }
+.ff-plant-money { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; color: var(--ff-sumi-soft); }
+.ff-plant-money[hidden] { display: none; }
+.ff-plant-money p { margin: 0; display: flex; align-items: center; gap: 6px; }
+.ff-plant-price { display: inline-flex; align-items: center; gap: 4px; }
+.ff-plant-price .ff-coin { width: 15px; height: 15px; }
+.ff-sheet .ff-plant-go { border: 2px solid var(--ff-sumi); background: var(--ff-moss-hi); color: var(--ff-sumi); font-size: 17px; }
+.ff-sheet .ff-plant-go:disabled { opacity: 0.5; cursor: default; }
 
 .ff-gear {
   width: 44px; height: 44px; flex-shrink: 0; box-sizing: border-box; border-radius: 10px; border: 2px solid var(--ff-sumi);
@@ -374,98 +404,6 @@
   .ff-app:not([data-band='wide']) .ff-status-text { min-height: calc(18px * 1.3 + 2px + 14px * 1.4 * 3); }
 }
 
-/* Garden map (design canvas: "Garden map"). A screen over the play screen. */
-.ff-map {
-  position: absolute; inset: 0; z-index: 5; box-sizing: border-box; overflow-y: auto; background: var(--ff-night);
-  padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
-  display: flex; flex-direction: column; gap: 14px;
-}
-.ff-map[hidden] { display: none; }
-.ff-map > :not(.ff-map-sky) { position: relative; width: 100%; max-width: 520px; align-self: center; box-sizing: border-box; }
-/* Fixed to the viewport, so the hills stay put when the map scrolls on a short screen. */
-.ff-map-sky { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-.ff-map-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-/* The map's own moon, at its column's top right (outranks the play screen's per-band moon rules). */
-.ff-app .ff-map .ff-moon { left: auto; right: max(26px, calc(50% - 234px)); top: 70px; width: 50px; height: 48px; }
-.ff-map-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.ff-map-top-left, .ff-map-top-right { display: flex; align-items: center; gap: 10px; }
-.ff-map-top-left { min-width: 0; }
-.ff-map-home { flex-shrink: 0; }
-.ff-map-title { margin: 0; min-width: 0; font-family: var(--ff-font-display); font-weight: 400; font-size: 24px; color: var(--ff-paper); }
-/* Narrow phones: the header holds the book, the coins and the gear beside the title. */
-@media (max-width: 380px) {
-  .ff-map-title { font-size: 20px; }
-  .ff-map-top-left, .ff-map-top-right { gap: 6px; }
-}
-.ff-map-card {
-  border: 2px solid var(--ff-sumi); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px;
-  color: var(--ff-sumi); background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper);
-}
-.ff-map-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.ff-map-area { margin: 0; font-family: var(--ff-font-display); font-weight: 400; font-size: 22px; color: var(--ff-sumi); }
-.ff-map-count { font-size: 14px; font-weight: 700; color: var(--ff-sumi-soft); }
-.ff-map-bar { height: 8px; box-sizing: border-box; border-radius: 4px; background: var(--ff-paper-track); border: 1px solid var(--ff-sumi); overflow: hidden; }
-.ff-map-fill { height: 100%; width: 0; background: var(--ff-rose); }
-.ff-map-note { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ff-sumi-soft); }
-/* The path and its stops, drawn by map.ts for the field's size; labels sit beside each stop. */
-/* At least 360px, and tall enough that every stop has room (--ff-map-field, set per open from the stop count). */
-.ff-map-field { flex: 1; min-height: max(360px, var(--ff-map-field, 0px)); }
-.ff-map-drawing { position: absolute; inset: 0; overflow: visible; }
-.ff-map-path { fill: none; stroke: var(--ff-paper-quiet); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.1 9; opacity: 0.8; }
-.ff-mstop-ring { fill: var(--ff-paper); stroke: var(--ff-sumi); stroke-width: 2; }
-.ff-mstop-inner { fill: var(--ff-dusk); }
-.ff-mstop-done .ff-mstop-inner { fill: var(--ff-gold); }
-.ff-mstop-glow { fill: var(--ff-glow-soft); opacity: 0.3; }
-.ff-mstop-half { fill: var(--ff-gold); opacity: 0.9; }
-.ff-mstop-dash, .ff-mstop-land { fill: none; stroke: var(--ff-gold); stroke-width: 2.4; }
-.ff-mstop-dash { stroke-dasharray: 6 5; }
-.ff-mstop-dark .ff-mstop-ring { fill: var(--ff-paper-dim); }
-.ff-mstop-dark .ff-mstop-inner { fill: var(--ff-dusk-locked); }
-.ff-mstop-lock { color: var(--ff-ruled); }
-.ff-mstop-teaser { fill: none; stroke: var(--ff-paper-quiet); stroke-width: 2; stroke-dasharray: 4 4; opacity: 0.55; }
-.ff-mbush { fill: var(--ff-moss); }
-.ff-mbush-lo { fill: var(--ff-moss-lo); }
-.ff-mbush-line { fill: none; stroke: var(--ff-sumi); stroke-width: 1.4; stroke-linecap: round; }
-.ff-mrose { fill: var(--ff-rose); stroke: var(--ff-sumi); stroke-width: 1; }
-.ff-mfly-glow { fill: var(--ff-glow-soft); opacity: 0.45; }
-.ff-mfly-wing { fill: color-mix(in srgb, var(--ff-wing) 70%, transparent); stroke: var(--ff-sumi); stroke-width: 0.7; }
-.ff-mfly-tail { fill: var(--ff-glow); stroke: var(--ff-sumi); stroke-width: 0.8; }
-.ff-mfly-head { fill: var(--ff-sumi); }
-/* Fireflies circling a finished chapter: two rings at different speeds (canvas: 14 s and 19 s). */
-.ff-morbit { transform-box: view-box; animation: ff-orbit 14s linear infinite; }
-.ff-morbit-2 { animation: ff-orbit 19s linear -6s infinite reverse; }
-@keyframes ff-orbit { to { transform: rotate(360deg); } }
-.ff-mhover { animation: ff-hover 2.4s ease-in-out infinite; }
-@keyframes ff-hover { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-/* The unlock flight's landing: the new stop rings gold, then the ring fades out. */
-.ff-mstop-land { stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: ff-land 900ms ease-out both; }
-@keyframes ff-land { 0% { opacity: 0; transform: scale(0.6); } 25% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.25); } }
-.ff-map-flier { position: absolute; }
-.ff-map[data-motion='reduced'] .ff-morbit, .ff-map[data-motion='reduced'] .ff-morbit-2, .ff-map[data-motion='reduced'] .ff-mhover,
-.ff-map[data-motion='reduced'] .ff-mstop-land { animation: none; }
-.ff-map-beds { list-style: none; margin: 0; padding: 0; }
-.ff-map-bed, .ff-map-teaser {
-  position: absolute; box-sizing: border-box; display: flex; flex-direction: column; padding: 6px 10px; max-width: 46%;
-  border: 2px solid var(--ff-sumi); border-radius: 8px; color: var(--ff-sumi); background: var(--ff-paper);
-}
-.ff-map-bed strong { font-size: 12px; font-weight: 700; color: var(--ff-sumi-quiet); }
-.ff-map-bed span { font-size: 14px; font-weight: 600; }
-.ff-map-bed[data-state='dark'] { background: var(--ff-paper-dim); }
-.ff-map-bed-go {
-  display: flex; flex-direction: column; align-items: flex-start; margin: -6px -10px; padding: 6px 10px; border: 0; border-radius: 6px;
-  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
-}
-.ff-mstop-go { cursor: pointer; pointer-events: auto; }
-.ff-map-teaser { border: 0; background: none; padding: 0; color: var(--ff-paper-quiet); }
-.ff-map-teaser strong { font-size: 12px; font-weight: 700; color: var(--ff-paper); }
-.ff-map-teaser span { font-size: 13px; font-weight: 600; }
-.ff-map-continue {
-  min-height: 60px; border: 2px solid var(--ff-sumi); border-radius: 12px; background: var(--ff-seal); color: var(--ff-on-seal);
-  font-weight: 700; font-size: 17px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer;
-}
-.ff-map-continue:disabled { opacity: 0.6; cursor: default; }
-.ff-map-continue-sub { font-size: 13px; font-weight: 400; }
-
 /* Level complete (design canvas: "Level complete"). The card takes the place of the status card
    and the moves; those keep their space (visibility only), so the board never resizes on a solve. */
 .ff-complete { position: relative; z-index: 1; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; }
@@ -496,8 +434,9 @@
   .ff-complete .ff-complete-words { display: contents; }
   .ff-complete .ff-complete-title { grid-area: title; font-size: 22px; white-space: nowrap; }
   .ff-complete .ff-complete-sub { grid-area: sub; font-size: 14px; }
-  .ff-complete .ff-complete-chip { grid-area: chip; font-size: 15px; padding: 4px 8px; }
-.ff-complete-chip[hidden] { display: none; }
+  .ff-complete .ff-complete-earn { grid-area: chip; gap: 4px; }
+  .ff-complete .ff-complete-chip { font-size: 15px; padding: 4px 8px; }
+  .ff-complete .ff-complete-double { height: 30px; font-size: 13px; }
   .ff-complete .ff-complete-chip .ff-coin { width: 18px; height: 18px; }
   .ff-complete[data-more='true'] .ff-complete-note { display: none; }
 }
@@ -513,6 +452,17 @@
   border-radius: 18px; background: var(--ff-paper-warm); color: var(--ff-sumi); font-weight: 700; font-size: 17px;
 }
 .ff-complete-chip .ff-coin { width: 22px; height: 22px; }
+/* A replay earns nothing: no chip, rather than a "+0". */
+.ff-complete-chip[hidden] { display: none; }
+/* The coins, with the optional doubler pill under them (outlined: Next stays the main button). */
+.ff-complete-earn { flex-shrink: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.ff-complete-double {
+  height: 32px; padding: 0 10px; border-radius: 16px; border: 2px solid var(--ff-sumi); background: var(--ff-paper); color: var(--ff-sumi);
+  font: 700 14px var(--ff-font-body); display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
+}
+.ff-complete-double .ff-icon { width: 18px; height: 18px; }
+.ff-complete-double[hidden] { display: none; }
+.ff-complete-double:disabled { opacity: 0.6; cursor: wait; }
 .ff-complete-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ff-complete[data-more='false'] .ff-complete-buttons { grid-template-columns: minmax(0, 1fr); }
 .ff-complete-buttons button {
@@ -523,7 +473,7 @@
 .ff-complete-next { background: var(--ff-seal); color: var(--ff-on-seal); }
 .ff-complete-note { margin: 0; font-size: 13px; color: var(--ff-sumi-quiet); }
 /* Wide band: the side panel is short on a landscape phone. The area title goes (the card's line
-   names the garden), the note goes, and Garden map shows its icon alone. */
+   names the garden), the note goes, and the Garden button shows its icon alone. */
 .ff-app[data-band='wide'][data-complete] .ff-title { display: none; }
 .ff-app[data-band='wide'][data-complete] .ff-status { display: none; }
 .ff-app[data-band='wide'] .ff-complete { margin-top: auto; }
@@ -533,6 +483,8 @@
 .ff-app[data-band='wide'] .ff-complete-sub { font-size: 13px; }
 .ff-app[data-band='wide'] .ff-complete-chip { font-size: 15px; padding: 4px 8px; }
 .ff-app[data-band='wide'] .ff-complete-chip .ff-coin { width: 16px; height: 16px; }
+.ff-app[data-band='wide'] .ff-complete-earn { flex-direction: row; align-items: center; }
+.ff-app[data-band='wide'] .ff-complete-double { height: 30px; font-size: 13px; }
 .ff-app[data-band='wide'] .ff-complete-buttons { grid-template-columns: 48px minmax(0, 1fr); gap: 8px; }
 .ff-app[data-band='wide'] .ff-complete[data-more='false'] .ff-complete-buttons { grid-template-columns: minmax(0, 1fr); }
 .ff-app[data-band='wide'] .ff-complete-buttons button { height: 48px; font-size: 14px; padding: 0 8px; gap: 6px; }
@@ -552,8 +504,8 @@
 .ff-board:focus-visible { outline: none; } /* the board draws its own focus ring on the focused cell */
 .ff-fps { position: fixed; right: 6px; bottom: 6px; z-index: 50; font: 700 11px var(--ff-font-body); color: var(--ff-paper-quiet); pointer-events: none; } /* dev builds only */
 
-/* The chapter card (flow plan B): paper over the dimmed map, once the board has shrunk into its
-   stop. A modal dialog: the map behind it is inert. */
+/* The chapter card (flow plan B): paper over the dimmed island home, once the board has shrunk into
+   its stone. A modal dialog: the island behind it is inert. */
 .ff-chapter-layer { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 22px; box-sizing: border-box; }
 .ff-chapter-layer[hidden] { display: none; }
 .ff-chapter-scrim { position: absolute; inset: 0; background: var(--ff-night-deep); opacity: 0.45; }
@@ -583,6 +535,8 @@
 }
 .ff-chapter-bonus[hidden] { display: none; }
 .ff-chapter-bonus .ff-coin { width: 22px; height: 22px; }
+.ff-chapter-clean { font-size: 14px; padding: 4px 12px; color: var(--ff-sumi); }
+.ff-chapter-clean .ff-icon, .ff-complete-leaf { width: 18px; height: 18px; color: var(--ff-moss); }
 .ff-chapter-double {
   align-self: stretch; height: 48px; border-radius: 10px; border: 2px solid var(--ff-sumi); background: var(--ff-paper); color: var(--ff-sumi);
   font: 700 15px var(--ff-font-body); display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;
@@ -605,7 +559,7 @@
 .ff-app[data-motion='reduced'] .ff-enter .ff-chapter-scrim,
 .ff-app[data-motion='reduced'] .ff-enter .ff-chapter-seal { animation: none; }
 
-/* The garden journal (design canvas "Garden journal: a page per chapter"): a paper book over the map. */
+/* The garden journal (design canvas "Garden journal: a page per chapter"): a paper book over the island home. */
 .ff-journal-layer {
   position: absolute; inset: 0; z-index: 6; box-sizing: border-box; overflow-y: auto; background: var(--ff-night);
   padding: 16px 14px max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 12px;
@@ -652,6 +606,7 @@
 .ff-journal-sub { margin: 0; font-size: 14px; font-weight: 700; }
 .ff-journal-gardens { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 12px; column-gap: 6px; }
 .ff-journal-garden { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+/* A grown garden is its pressed sketch, no extra chrome. */
 .ff-journal-frame {
   width: 100%; max-width: 64px; aspect-ratio: 1; box-sizing: border-box; padding: 5px; border-radius: 4px;
   border: 1.5px solid var(--ff-sumi-soft); background: var(--ff-paper-warm); transform: rotate(var(--ff-tilt, 0deg));
@@ -675,47 +630,112 @@
 .ff-journal-arrow .ff-icon { width: 20px; height: 20px; }
 .ff-journal :focus-visible { outline-color: var(--ff-sumi); }
 
-/* Home screen (docs/plans/2026-11-28-home-screen.md): the painted garden behind, the chrome over
-   it. The scene's box and the text positions are set from homeFit (ui/home.ts). On a wide screen
-   the scene is a column; its edges melt into bands that match the painting. */
+/* The island home (docs/plans/2026-12-11-island-home.md): the Rose Bed's island on a canvas over
+   the whole screen (ui/island.ts places it in the space the chrome leaves), the title card at the
+   top, Continue and the journal at the foot. On a wide screen the card and buttons make a panel on
+   the right and the island takes the rest. */
 .ff-home {
   position: absolute; inset: 0; z-index: 5; overflow: hidden;
-  background: linear-gradient(var(--ff-home-sky-top) 1%, var(--ff-home-sky) 24%, var(--ff-home-haze) 47%, var(--ff-home-meadow) 64%, var(--ff-home-meadow) 83%, var(--ff-home-ground) 98%);
+  background: linear-gradient(var(--ff-world-rose-sky-top), var(--ff-world-rose-sky-mid) 55%, var(--ff-world-rose-sky-low));
 }
-.ff-home-stage { position: absolute; }
-.ff-home-stage canvas { display: block; width: 100%; height: 100%; }
-.ff-home[data-column='true'] .ff-home-stage {
-  -webkit-mask-image: linear-gradient(to right, transparent, var(--ff-night) 9%, var(--ff-night) 91%, transparent);
-  mask-image: linear-gradient(to right, transparent, var(--ff-night) 9%, var(--ff-night) 91%, transparent);
+.ff-home-stage { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+.ff-home[data-panning='true'] .ff-home-stage { cursor: grabbing; }
+/* The island nearest the middle, named once the player has looked away from the current one. */
+.ff-island-banner {
+  position: absolute; transform: translateX(-50%); margin: 0; padding: 5px 14px; border-radius: 16px; white-space: nowrap; pointer-events: none;
+  border: 2px solid var(--ff-sumi); background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper);
+  color: var(--ff-sumi); font: 400 15px / 1.2 var(--ff-font-display);
 }
-.ff-home-ui { position: absolute; top: 0; bottom: 0; }
+.ff-island-banner[hidden] { display: none; }
+/* The "???" over the island not designed yet (the banner names it for screen readers). */
+.ff-island-pill {
+  position: absolute; left: 0; top: 0; padding: 2px 10px; border-radius: 12px; pointer-events: none;
+  border: 2px solid var(--ff-isle-silhouette-line); background: var(--ff-isle-silhouette-lo); color: var(--ff-isle-light);
+  font: 700 13px / 1.2 var(--ff-font-body); letter-spacing: 0.1em;
+}
+.ff-island-canvas { display: block; width: 100%; height: 100%; }
+/* Island to island (Orchard plan, A4): a paper pill under the island's space, which keeps clear of it. */
+.ff-island-nav {
+  position: absolute; left: 0; top: 0; transform: translateX(-50%); height: 38px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 19px; border: 2px solid var(--ff-sumi);
+  background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper); color: var(--ff-sumi);
+}
+.ff-island-nav button {
+  width: 34px; height: 30px; padding: 0; border: 0; border-radius: 15px; background: transparent; color: inherit; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font: 700 14px / 1 var(--ff-font-body);
+}
+.ff-island-nav button:disabled { opacity: 0.3; cursor: default; }
+.ff-island-nav .ff-icon { width: 18px; height: 18px; }
+.ff-island-nav-dots { display: flex; }
+.ff-island-nav .ff-island-nav-dot { width: 24px; }
+.ff-island-nav-dot::before { content: ''; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--ff-sumi); }
+.ff-island-nav-dot[aria-current='true']::before { background: var(--ff-sumi); }
+/* The island in play: a gold ring, so the way home is always marked. */
+.ff-island-nav-dot[data-home]::before { box-shadow: 0 0 0 2px var(--ff-gold); }
+.ff-island-nav-dot[data-mystery]::before { content: '?'; width: auto; height: auto; border: 0; border-radius: 0; background: none; }
+.ff-island-nav-dot[data-mystery][aria-current='true'] { text-decoration: underline 2px; text-underline-offset: 3px; }
+.ff-island-nav .ff-island-nav-map { margin-left: 2px; border-left: 1.5px solid var(--ff-sumi-quiet); border-radius: 0 15px 15px 0; }
+.ff-island-nav-map[aria-pressed='true'] { background: color-mix(in srgb, var(--ff-gold) 30%, transparent); }
+/* Zoomed out to the chain, the stones and spots hide: a tap on an island flies there. */
+.ff-home[data-zoomed='out'] .ff-island-stones, .ff-home[data-zoomed='out'] .ff-island-spots { visibility: hidden; }
+.ff-home .ff-island-gear { position: absolute; left: 16px; top: max(16px, env(safe-area-inset-top)); width: 44px; height: 44px; }
 .ff-home-coins {
   position: absolute; right: 18px; top: max(20px, env(safe-area-inset-top)); height: 34px; box-sizing: border-box;
   display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 17px; border: 2px solid var(--ff-sumi);
   background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper); color: var(--ff-sumi); font-weight: 700; font-size: 14px;
 }
 .ff-home-coins .ff-coin { width: 15px; height: 15px; }
-.ff-home-title {
-  position: absolute; left: 0; right: 0; margin: 0; text-align: center; font: 400 calc(44px * var(--ff-home-text, 1)) / 1 var(--ff-font-display);
-  color: var(--ff-paper); text-shadow: 0 0 18px color-mix(in srgb, var(--ff-gold) 45%, transparent); pointer-events: none;
+/* The welcome-back gift: a small gold-edged note hanging left of the coin pill, in the top row (never over Pip's card). */
+.ff-home-gift {
+  position: absolute; right: calc(100% + 8px); top: -2px; margin: 0; height: 34px; box-sizing: border-box;
+  display: flex; align-items: center; padding: 0 12px; border-radius: 17px; border: 2px solid var(--ff-gold);
+  background: var(--ff-paper); color: var(--ff-sumi); font-weight: 700; font-size: 13px; white-space: nowrap; pointer-events: none;
 }
-.ff-home-say {
-  position: absolute; width: 222px; height: 88px;
-  filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--ff-night-deep) 40%, transparent)) drop-shadow(0 0 16px color-mix(in srgb, var(--ff-gold) 22%, transparent));
+.ff-home-gift[hidden] { display: none; }
+.ff-home-gift.ff-gift-in { animation: ff-gift 4200ms ease-out both; }
+@keyframes ff-gift {
+  0% { opacity: 0; top: 6px; }
+  10%, 80% { opacity: 1; top: -2px; }
+  100% { opacity: 0; top: -2px; }
 }
-.ff-home-bubble { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.ff-home-bubble path { fill: var(--ff-paper); stroke: var(--ff-sumi); stroke-width: 2.2; stroke-linejoin: round; }
-.ff-home-say-words { position: absolute; left: 15px; top: 12px; width: 172px; color: var(--ff-sumi); }
-.ff-home-say-title { margin: 0 0 4px; font: 400 18px / 1.15 var(--ff-font-display); }
-.ff-home-say-line { margin: 0; font-weight: 600; font-size: 13.5px; line-height: 1.4; color: var(--ff-sumi-soft); }
+.ff-app[data-motion='reduced'] .ff-home-gift.ff-gift-in { animation: none; }
+.ff-home-card {
+  position: absolute; left: 50%; transform: translateX(-50%); top: max(68px, calc(env(safe-area-inset-top) + 60px));
+  width: min(340px, calc(100% - 32px)); box-sizing: border-box; padding: 7px 14px 8px; text-align: center;
+  border: 2px solid var(--ff-sumi); border-radius: 14px; color: var(--ff-sumi);
+  background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--ff-night-deep) 40%, transparent), 0 0 18px color-mix(in srgb, var(--ff-gold) 18%, transparent);
+}
+.ff-home-title { margin: 0; font: 400 20px / 1.2 var(--ff-font-display); }
+/* Pip's words: one line in the display face, then up to two lines (the space is kept, so the card
+   is one height for every message). */
+.ff-home-say { position: relative; height: 56px; margin-top: 3px; }
+.ff-home-say-words { position: absolute; inset: 0 0 auto; }
+.ff-home-say-title { margin: 0; font: 400 15px / 1.25 var(--ff-font-display); color: var(--ff-sumi); white-space: nowrap; }
+.ff-home-say-line { margin: 1px 0 0; font-weight: 600; font-size: 13px; line-height: 1.3; color: var(--ff-sumi-soft); }
+.ff-home-count { margin: 2px 0 0; font-weight: 700; font-size: 12px; color: var(--ff-sumi-quiet); }
 .ff-home-actions {
-  position: absolute; left: 22px; right: 22px; bottom: max(30px, calc(env(safe-area-inset-bottom) + 16px)); display: flex; gap: 10px;
+  position: absolute; left: 22px; right: 22px; bottom: max(30px, calc(env(safe-area-inset-bottom) + 16px));
+  display: flex; flex-direction: column; gap: 8px;
 }
+.ff-home-row { display: flex; gap: 10px; }
+/* Today's garden: an outlined paper button, right-aligned above the big one (the path stays the main thing). */
+.ff-home-daily-row { display: flex; justify-content: flex-end; }
+.ff-home-daily-row:has(> .ff-home-daily[hidden]) { display: none; }
+.ff-home-daily {
+  height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 7px; padding: 0 14px 0 11px; cursor: pointer;
+  border-radius: 20px; border: 2px solid var(--ff-sumi); color: var(--ff-sumi); font: 700 14px var(--ff-font-body); white-space: nowrap;
+  background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ff-gold) 22%, transparent);
+}
+.ff-home-daily[hidden] { display: none; }
+.ff-home-daily .ff-icon { width: 20px; height: 20px; }
 .ff-home-go {
   flex: 1; min-width: 0; height: 62px; border-radius: 12px; border: 2px solid var(--ff-sumi); background: var(--ff-seal); color: var(--ff-on-seal);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 10px; cursor: pointer; line-height: 1.15;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--ff-gold) 18%, transparent), 0 0 26px color-mix(in srgb, var(--ff-gold) 35%, transparent);
 }
+.ff-home-go:disabled { cursor: default; opacity: 0.75; box-shadow: none; }
 .ff-home-go-label { font-weight: 700; font-size: 18px; white-space: nowrap; }
 .ff-home-go-sub { font-weight: 600; font-size: 13px; opacity: 0.92; white-space: nowrap; }
 .ff-home-icon {
@@ -723,13 +743,92 @@
   display: flex; align-items: center; justify-content: center; background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper);
 }
 .ff-home-icon .ff-icon { width: 22px; height: 22px; }
-/* Split (a phone on its side): the bubble turns so its tail points back into the scene. */
-.ff-home[data-split='true'] .ff-home-bubble { transform: scaleX(-1); }
-.ff-home[data-split='true'] .ff-home-say-words { left: 39px; }
-.ff-home[data-split='true'] .ff-home-actions { left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); }
-.ff-home[data-split='true'] .ff-home-coins { top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); position: fixed; }
+/* The chapter stones: real buttons over the drawn stones (the canvas draws their lights). */
+.ff-island-stones { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.ff-island-stone-item { position: absolute; left: 0; top: 0; }
+.ff-island-stone {
+  position: absolute; width: calc(30px * var(--ff-stone-k, 1)); height: calc(40px * var(--ff-stone-k, 1));
+  transform: translate(-50%, -50%); border: 0; padding: 0; border-radius: 10px; background: transparent; cursor: pointer; pointer-events: auto;
+  /* A drag may start on a stone: the browser must not take the gesture for its own pan. */
+  touch-action: none;
+}
+.ff-island-stone:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
+/* A stone the flight just landed on rings gold once (the flight only plays with motion on). */
+.ff-island-stone-item[data-landed='true'] .ff-island-stone::after {
+  content: ''; position: absolute; left: 50%; top: 70%; width: 46px; height: 23px; margin: -11.5px 0 0 -23px;
+  border: 2.4px solid var(--ff-gold); border-radius: 50%; animation: ff-stone-land 0.9s ease-out forwards;
+}
+@keyframes ff-stone-land { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+.ff-home[data-motion='reduced'] .ff-island-stone-item[data-landed='true'] .ff-island-stone::after { animation: none; opacity: 0; }
+.ff-island-flier { position: absolute; }
+/* Planting (island home plan, slice 4; the Planting boards). Each spot a button over its tile: an open
+   spot shows a sprout in a dashed ring, gold and pulsing when the coins cover it; a planted spot with
+   other looks is an invisible button over its piece. */
+.ff-island-spots { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.ff-island-spot-item { position: absolute; left: 0; top: 0; }
+.ff-island-spot {
+  position: absolute; width: calc(34px * var(--ff-stone-k, 1)); height: calc(34px * var(--ff-stone-k, 1)); min-width: 28px; min-height: 28px;
+  transform: translate(-50%, -50%); box-sizing: border-box; padding: 0; border-radius: 50%; cursor: pointer; pointer-events: auto;
+  display: flex; align-items: center; justify-content: center; color: var(--ff-sumi);
+  border: 1.5px dashed var(--ff-paper-quiet); background: color-mix(in srgb, var(--ff-paper) 22%, transparent);
+  touch-action: none;
+}
+.ff-island-spot .ff-icon { width: 70%; height: 70%; }
+.ff-island-spot-item[data-afford='true'] .ff-island-spot { border: 2px dashed var(--ff-gold); background: color-mix(in srgb, var(--ff-gold) 22%, transparent); }
+.ff-island-spot-item[data-afford='true'] .ff-island-spot::after {
+  content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid var(--ff-gold); pointer-events: none;
+  animation: ff-spot-pulse 2.2s ease-out infinite;
+}
+@keyframes ff-spot-pulse { from { transform: scale(1); opacity: 0.85; } to { transform: scale(1.45); opacity: 0; } }
+.ff-home[data-motion='reduced'] .ff-island-spot-item[data-afford='true'] .ff-island-spot::after { animation: none; opacity: 0.6; }
+.ff-island-spot-item[data-state='planted'] .ff-island-spot { border: 0; background: transparent; width: calc(40px * var(--ff-stone-k, 1)); height: calc(40px * var(--ff-stone-k, 1)); }
+.ff-island-spot:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
+.ff-i-leaf { fill: var(--ff-leaf); stroke: var(--ff-sumi); }
+.ff-i-leaf-hi { fill: var(--ff-moss-hi); stroke: var(--ff-sumi); }
+/* The coin chip's sprout: a small round badge on its corner when the coins cover a spot; it opens the cheapest. */
+.ff-home-sprout {
+  position: absolute; right: -10px; top: -12px; width: 26px; height: 26px; box-sizing: border-box; padding: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--ff-sumi);
+  border: 2px solid var(--ff-sumi); background: var(--ff-paper-warm);
+}
+.ff-home-sprout[hidden] { display: none; }
+.ff-home-sprout .ff-icon { width: 20px; height: 20px; }
+.ff-home-sprout:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
+/* A planted piece dropping in (only made with motion on), and the pollen bursting round it. */
+.ff-island-piece { position: absolute; pointer-events: none; }
+.ff-island-pollen {
+  position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; pointer-events: none;
+  background: var(--ff-gold); box-shadow: 0 0 6px var(--ff-gold); opacity: 0; animation: ff-pollen 0.9s ease-out forwards;
+}
+@keyframes ff-pollen { 0% { transform: scale(0.4); opacity: 0; } 25% { opacity: 1; } 100% { transform: scale(1.6) translateY(-8px); opacity: 0; } }
+.ff-home[data-motion='reduced'] .ff-island-pollen { animation: none; display: none; }
+/* "N of M glow" and the button that opens the chapter list. */
+.ff-home-count-row { display: flex; justify-content: center; align-items: baseline; gap: 10px; }
+.ff-island-list-btn {
+  border: 0; padding: 0 2px; background: none; color: var(--ff-sumi-soft); font: 700 12px var(--ff-font-body);
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.ff-home[data-inline='true'] .ff-island-list-btn { display: none; }
+/* The chapter list: a sheet under the card on phones, a standing list in a tall side panel. */
+.ff-island-chapters {
+  position: absolute; box-sizing: border-box; margin: 0; padding: 6px; list-style: none; overflow-y: auto; z-index: 2;
+  border: 2px solid var(--ff-sumi); border-radius: 14px; color: var(--ff-sumi);
+  background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--ff-night-deep) 40%, transparent);
+}
+.ff-island-chapters[hidden] { display: none; }
+.ff-island-chapter { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 8px; border-radius: 8px; }
+.ff-island-chapter + .ff-island-chapter { border-top: 1px solid var(--ff-paper-track); }
+.ff-island-chapter strong { font-size: 13px; font-weight: 700; }
+.ff-island-chapter span { font-size: 13px; font-weight: 600; color: var(--ff-sumi-soft); text-align: right; }
+.ff-island-chapter[data-state='dark'] { color: var(--ff-sumi-quiet); }
+.ff-island-chapter[data-state='current'] { background: color-mix(in srgb, var(--ff-gold) 16%, transparent); }
+/* Wide: the card and the buttons make a panel on the right. */
+.ff-home[data-split='true'] .ff-home-card { left: auto; right: 24px; transform: none; width: clamp(300px, 38%, 360px); top: max(70px, calc(env(safe-area-inset-top) + 60px)); }
+.ff-home[data-split='true'] .ff-home-actions { left: auto; right: 24px; width: clamp(300px, 38%, 360px); bottom: max(22px, env(safe-area-inset-bottom)); }
 @media (max-width: 340px) {
-  .ff-home-actions { left: 14px; right: 14px; gap: 8px; }
+  .ff-home-actions { left: 14px; right: 14px; }
+  .ff-home-row { gap: 8px; }
   .ff-home-icon { width: 48px; }
   .ff-home-go-label { font-size: 16px; }
 }

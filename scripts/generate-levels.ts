@@ -4,7 +4,7 @@
 //
 //   node scripts/generate-levels.ts
 //
-// Writes levels/launch.json, levels/reserve.json, levels/manifest.json and
+// Writes levels/launch.json, levels/reserve.json, levels/daily.json, levels/manifest.json and
 // reports/ (census gate evidence, simulations, report tables).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import {
@@ -12,7 +12,7 @@ import {
   simSteps, simulate, simulateWithPolicy,
   type Economy, type SimLevel, type Generated, type GenSpec, type Level, type RampLevel, type ShapeId,
 } from '../packages/core/src/index.ts';
-import { launchPlan, reservePlan } from './launch-plan.ts';
+import { DAILY_SIZE, dailyPlan, launchPlan, reservePlan } from './launch-plan.ts';
 import { PLAYED_CHAPTERS } from '../apps/game/src/build.ts';
 
 const SIZES = [4, 5, 6, 7, 8, 9, 10];
@@ -155,14 +155,32 @@ for (const spec of reservePlan()) {
   reserveLevels.push(gen.level);
 }
 
+// The daily pack: one garden a day, the same for everyone (return-coins plan, 3). Renumbered in
+// order, so day n plays d-n whichever candidates were skipped.
+const dailyLevels: Level[] = [];
+for (const spec of dailyPlan()) {
+  if (dailyLevels.length >= DAILY_SIZE) break;
+  const gen = generate(spec);
+  if (!gen) continue;
+  const key = canonicalKey(gen.level);
+  if (seenKeys.has(key)) {
+    duplicatesSkipped++;
+    continue;
+  }
+  seenKeys.add(key);
+  dailyLevels.push({ ...gen.level, id: `d-${String(dailyLevels.length).padStart(3, '0')}` });
+}
+if (dailyLevels.length < DAILY_SIZE) throw new Error(`daily pack: only ${dailyLevels.length} of ${DAILY_SIZE} gardens generated`);
+
 // Write outputs.
 mkdirSync('levels', { recursive: true });
 mkdirSync('reports', { recursive: true });
 const launchLevels = chapters.flatMap((c) => c.levels.map((l) => made.get(l.id)!.level));
 writeFileSync('levels/launch.json', JSON.stringify({ pack: 'launch', levels: launchLevels }) + '\n');
 writeFileSync('levels/reserve.json', JSON.stringify({ pack: 'reserve', levels: reserveLevels }) + '\n');
+writeFileSync('levels/daily.json', JSON.stringify({ pack: 'daily', levels: dailyLevels }) + '\n');
 writeFileSync('levels/manifest.json', JSON.stringify({
-  packs: [{ file: 'launch.json', count: launchLevels.length }, { file: 'reserve.json', count: reserveLevels.length }],
+  packs: [{ file: 'launch.json', count: launchLevels.length }, { file: 'reserve.json', count: reserveLevels.length }, { file: 'daily.json', count: dailyLevels.length }],
   chapters: chapters.map((c) => ({
     id: c.id, title: c.title, area: planById.get(c.id)!.area, debut: planById.get(c.id)!.debut,
     intro: planById.get(c.id)!.intro, levels: c.levels.map((l) => l.id),
