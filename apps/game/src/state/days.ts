@@ -67,22 +67,3 @@ export function welcomeGift(giftDay: Day | null, today: Day): { readonly gift: b
   if (giftDay === null || giftDay > addDays(today, MAX_DAYS_AHEAD)) return { gift: false, giftDay: today };
   return isLater(today, giftDay) ? { gift: true, giftDay: today } : { gift: false, giftDay };
 }
-
-/** Replays paid on one day (return-coins plan, 2). */
-export interface ReplayCount {
-  readonly day: Day;
-  readonly count: number;
-}
-
-/**
- * A replay's pay: `amount` while fewer than `cap` replays were paid today, else nothing. Returns the
- * day's new count (a new day starts from zero; a clock moved back keeps the saved day's count).
- */
-export function replayPay(saved: ReplayCount | null, today: Day, amount: number, cap: number): { readonly pay: number; readonly count: ReplayCount } {
-  // A saved day far ahead is a broken clock (as for the gift): it starts afresh rather than block replays for years.
-  const sameDay = saved !== null && !isLater(today, saved.day) && saved.day <= addDays(today, MAX_DAYS_AHEAD);
-  const used = sameDay ? saved.count : 0;
-  const day = sameDay ? saved.day : today;
-  if (amount <= 0 || used >= cap) return { pay: 0, count: { day, count: used } };
-  return { pay: amount, count: { day, count: used + 1 } };
-}

@@ -32,7 +32,7 @@ export type OfferKind = (typeof OFFER_KINDS)[number];
  * Why the coin balance changed. `doubler` is the chapter card's doubled bonus, `garden-doubler` a
  * garden's doubled coins, `build` a planted piece (a negative delta).
  */
-export const COIN_WHYS = ['solve', 'hint', 'doubler', 'start', 'chapter', 'leaf', 'clean', 'daily', 'welcome', 'replay', 'garden-doubler', 'build'] as const;
+export const COIN_WHYS = ['solve', 'hint', 'doubler', 'start', 'chapter', 'leaf', 'clean', 'daily', 'welcome', 'garden-doubler', 'build'] as const;
 export type CoinWhy = (typeof COIN_WHYS)[number];
 
 export type AnalyticsEvent =
@@ -74,7 +74,7 @@ export type EventType = AnalyticsEvent['type'];
 
 // Typed against NextReason so the two lists cannot drift apart.
 const REASON_FLAGS = {
-  main: true, retry: true, 'warm-up': true, 'breather-after-quit': true, 'breather-after-long': true, 'breather-after-hints': true, replay: true, daily: true,
+  main: true, retry: true, 'warm-up': true, 'breather-after-quit': true, 'breather-after-long': true, 'breather-after-hints': true, daily: true,
 } as const satisfies Record<NextReason, true>;
 const REASONS = new Set<string>(Object.keys(REASON_FLAGS));
 const isCount = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 1e9;

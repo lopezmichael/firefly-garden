@@ -37,7 +37,7 @@ export interface Piece {
   readonly band: PieceBand;
 }
 
-export type CoinSource = 'clean' | 'start' | 'solve' | 'chapter' | 'leaf' | 'daily' | 'welcome' | 'replay' | 'doubler' | 'chapterDoubler';
+export type CoinSource = 'clean' | 'start' | 'solve' | 'chapter' | 'leaf' | 'daily' | 'welcome' | 'doubler' | 'chapterDoubler';
 
 export interface Earning {
   readonly day: number;
@@ -103,13 +103,12 @@ export function playBuilder(gardens: readonly BuildGarden[], profile: PlayerProf
   const draw = (): number => s0 + r() * (s1 - s0);
   const minutes = habits.minutes * (0.6 + r() * 0.8);
   const dailyRate = extras ? Math.min(1, habits.daily * draw()) : 0;
-  const replaysPerDay = extras ? Math.round(habits.replays * draw()) : 0;
   const adTake = extras ? Math.min(1, profile.adWillingness * habits.adTake * draw()) : 0;
   const islands = islandCount(gardens);
   // Gardens in the first chapter: the daily garden is offered once they are all solved.
   const firstChapter = gardens.filter((g) => g.island === gardens[0]?.island && g.chapter === gardens[0]?.chapter).length;
   const leaf = economy.leaf ?? 0, chapterBonus = economy.chapterBonus ?? 0;
-  const replayCap = economy.replayCap ?? 0, doublerEvery = economy.doublerEvery ?? 0;
+  const doublerEvery = economy.doublerEvery ?? 0;
   const earnings: Earning[] = [{ day: 0, progress: 0, coins: economy.startingCoins, source: 'start' }];
   const islandDoneDay = Array<number>(islands).fill(Infinity);
   const islandDoneSeconds = Array<number>(islands).fill(Infinity);
@@ -131,9 +130,6 @@ export function playBuilder(gardens: readonly BuildGarden[], profile: PlayerProf
       budget -= cfg.dailySeconds * profile.speed;
       total += cfg.dailySeconds * profile.speed;
     }
-    const replays = Math.min(replayCap, replaysPerDay);
-    const replayTime = replays * cfg.replaySeconds * profile.speed;
-    budget -= replayTime;
     while (budget > 0 && next < gardens.length) {
       const g = gardens[next]!;
       const gap = g.tier - profile.skill;
@@ -168,8 +164,6 @@ export function playBuilder(gardens: readonly BuildGarden[], profile: PlayerProf
       earn(economy.daily ?? 0, 'daily');
       total += cfg.dailySeconds * profile.speed;
     }
-    if (replays > 0 && next > 1) for (let k = 0; k < replays; k++) earn(economy.replay ?? 0, 'replay');
-    total += replayTime;
   }
   return { profile: profile.id, earnings, islandDoneDay, islandDoneSeconds, totalSeconds: total };
 }

@@ -16,17 +16,18 @@ playing to earn more, but **balanced**.
    Building is the reward layer (option A below).
 3. **Coins are never sold.** Ads pay for the game, so coins are earned only by playing and through
    optional rewarded ads.
-4. **Extra coin sources are in:** the no-hint leaf, the daily garden, replays and the welcome-back
-   gift.
+4. **Extra coin sources are in:** the no-hint leaf, the daily garden and the welcome-back gift.
+   (Replays were in too, until Michael dropped them on 2026-12-11: no replays at all.)
 5. **An optional video can double a garden's coins**, offered now and then on the complete card,
    beside the chapter bonus doubler that exists today.
 6. **Fixed spots, with a choice on each.** Each island has fixed spots, and each spot offers a few
    pieces that fit it. The player builds the island by choosing what goes where.
 7. **A little hard, not too hard.** The main path alone builds most of an island. Finishing it needs
-   some of the extra coins (dailies, leaves, replays, doublers).
+   some of the extra coins (dailies, leaves, doublers).
 8. **Prices come from method D** (chosen after the planning model): pick the outcome, half of all
    players finishing an island by the end of its own gardens, and let the model search each
-   island's price. About 1,515 coins for the Rose Bed at today's assumptions.
+   island's price. About 1,450 coins for the Rose Bed at today's assumptions (1,515 until replays
+   were removed).
 9. **Fast players lag one island behind, by design.** The daily garden and the welcome gift stay
    per day: they are the return loop for most players. Fast players finish each island during the
    next one, and an unfinished island gives them a reason to come back between content updates.
@@ -35,7 +36,7 @@ playing to earn more, but **balanced**.
 10. **A clean-chapter bonus of 100 coins** for finishing a whole chapter without a hint. It is a
     skill reward, earned mostly by skilled players. In the model it lets about a fifth of skilled
     players finish the Rose Bed on time, for about 3% on prices. It is paid only when the chapter
-    finishes: a leaf earned later on a replay doesn't make a finished chapter clean after the fact,
+    finishes: a leaf earned later doesn't make a finished chapter clean after the fact,
     and saves from before leaves existed start with none. The model pays it the same way.
 11. **Swapping a planted look is free.** A player can change any spot to another look that fits it,
     at no cost, whenever they like. The choice never feels final, and it costs nothing to balance.
@@ -98,7 +99,7 @@ What changes is that the world is now the island home.
 | **Clean chapter** | **Decided:** 100, once per chapter, when every garden in it was solved without a hint | A challenge that rewards skill, and lets the best players keep pace without making the islands cheap for everyone |
 | **No-hint leaf** | **Decided:** +5 the first time a garden is solved without a hint (the "mastery mark" in the rewards plan) | Rewards skill without punishing hints |
 | **Daily garden** | **Decided:** 25 a day, plus a little more on a streak (the gentle streak in the rewards plan) | The return loop: a reason to open the game tomorrow when the island is nearly done |
-| **Replay a finished garden** | **Decided:** 3 coins, at most 10 replays a day | A slow, honest way to save up. Capped so it never feels like the best use of time |
+| **Replay a finished garden** | **Removed** (Michael, 2026-12-11): no replays at all | Was 3 coins, at most 10 a day |
 | **Welcome-back gift** | **Decided:** a few coins on the first visit of a day, capped | Lifts return, costs little |
 
 "Decided" means the source is in. Its amount and caps are first estimates until the simulation sets
@@ -116,7 +117,7 @@ What the Rose Bed pays on its 50 main-path gardens, from the stored tiers in `le
 | Old Greenhouse | 0 / 25 / 13 / 17 | 550 | 772 | 922 |
 
 For areas after the Rose Bed, the last column is the garden pay plus 150 for chapters (no starting
-coins). Doublers, leaves, dailies and replays come on top.
+coins). Doublers, leaves and dailies come on top.
 
 ## Spending: what coins build
 
@@ -146,7 +147,7 @@ Proposed details, to confirm with the mock:
 pays.** For the Rose Bed that's about 1,200 coins against 856 earned:
 - **Every player builds a lot.** The restore pieces and most of the grow pieces are affordable from
   the main path alone, so the island always looks alive.
-- **Finishing an island takes more than its gardens.** Dailies, leaves, replays, doublers or the
+- **Finishing an island takes more than its gardens.** Dailies, leaves, doublers or the
   next area's gardens make up the rest. That is the "hard" Michael asked for.
 - **Later islands cost more as they pay more**, so coins never pile up again.
 
@@ -180,8 +181,8 @@ fair":
 3. **Finishing an island is a little hard, not too hard (decided):**
    - main-path coins alone (with no extras) never finish an island's full set by the end of its
      own gardens;
-   - at least half of the players who use the extras at the assumed rate (some dailies, some
-     replays, the doublers they choose) finish it by the end of its gardens;
+   - at least half of the players who use the extras at the assumed rate (some dailies, the
+     doublers they choose) finish it by the end of its gardens;
    - at least 80% of all players finish it by the end of the next area.
 4. **Coins don't pile up:** a typical player never ends an area holding more than a quarter of
    what that area paid while pieces are still unbought.
@@ -195,7 +196,7 @@ fair":
   - restore pieces first;
   - then the cheapest piece they want;
   - then save for a wonder.
-- **Optional earning per profile:** whether the player does dailies and how often they replay, as
+- **Optional earning per profile:** whether the player does dailies, as
   assumptions to refit later from real data.
 - **Reports:** a new panel in the difficulty report for coins over time, the share of each island
   built, and coins held.
@@ -242,6 +243,9 @@ On the Rose Bed, a casual player's coins come from:
 | Replays | 50 |
 | **Total** | **about 1,540** |
 
+This table is the planning model as it stood on 2026-12-11, replays included. Replays were removed
+later that day; the shipped simulation's current numbers are in `docs/design/world-economy.md`.
+
 The main path alone (start, gardens and chapters) pays 856 on the Rose Bed and 854 to 922 on each
 later island. The extras add about 70% on top for a casual player. The no-hint leaf is the biggest
 extra, so its amount matters most.
@@ -253,7 +257,7 @@ extra, so its amount matters most.
 | **A. A multiple of what the gardens pay** | Price = the island's main-path pay × a dial. The model tried 1.35, 1.5, 1.65, 1.8 and 2.0 | 1,155 at 1.35× | 98% at 1.35×, 76% at 1.5×, 57% at 1.65×, 34% at 1.8×, 16% at 2× | Simple and transparent, but blind to the extras: change a daily amount and the feel changes silently |
 | **B. A reference player** | Price = what the median casual player (with extras) earns while playing that island | 1,485 | About 43% | An easy story ("a typical player finishes on time"), but it rests on one persona's guessed habits |
 | **C. A time budget** | Price = coins earned in the island's play time plus 40% more | 2,170 | About 1% | Rejected. Play time varies hugely between players, so it priced islands far too high |
-| **D. Work back from the outcome** (chosen) | Pick the outcome (half of all players finish an island by the end of its own gardens) and let the model search each island's price | 1,435 (1,480 with the clean-chapter bonus, 1,515 once the doubler covers the leaf) | 50% by design | Says "a little hard, not too hard" directly. The same targets become the economy test. Re-tunes itself when content, amounts or real data change |
+| **D. Work back from the outcome** (chosen) | Pick the outcome (half of all players finish an island by the end of its own gardens) and let the model search each island's price | 1,435 (1,480 with the clean-chapter bonus, 1,515 once the doubler covers the leaf, 1,450 once replays were removed) | 50% by design | Says "a little hard, not too hard" directly. The same targets become the economy test. Re-tunes itself when content, amounts or real data change |
 
 The comparison above was run before the clean-chapter bonus was added and before the doubler
 covered the leaf. With both, at today's assumptions: method A's multiples land a few points easier
@@ -262,6 +266,10 @@ Bed at 1,540 (45% on time); and C at 2,230 (about 1%). The verdicts are unchange
 
 D's prices for all eight islands, at a 50% on-time target, with the clean-chapter bonus and a
 garden doubler that doubles the leaf too (decision 13):
+
+This table predates the removal of replays (Michael, 2026-12-11). D's prices since then: Rose Bed
+1,450, Orchard 1,435, Mushroom Glade 1,525, Moon Meadow 1,585, Lantern Walk 1,470, Koi Pond 1,570,
+Stone Bridge 1,520, Old Greenhouse 1,510 (`reports/build-economy.json`, `docs/design/world-economy.md`).
 
 | Island | Price | Main path pays | On time: all players | Newcomer | Casual | Puzzler | Expert | By the next island's end |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -354,6 +362,8 @@ prices and rates come from the simulation and the Rose Bed mock.
       2026-12-11). The model checks it: 47% on time (49% before the model's daily garden waited for
       chapter 1, as the game offers it), first purchase within 3 gardens. The method and
       the lessons for later worlds are in `docs/design/world-economy.md`.
+      Repriced to 1,450 when replays were removed (Michael, 2026-12-11): D's re-search, the 65
+      taken off chapter 5 spots; 51% on time.
 - [ ] Price the other launch islands the same way (`docs/design/world-economy.md`, section 9).
 - [x] Extend the simulation. The targets hold at today's amounts and are in
       `tests/economy.test.ts` (`packages/core/src/building.ts`, 2026-12-11). The report panel

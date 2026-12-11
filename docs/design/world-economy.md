@@ -24,7 +24,7 @@ These come from Michael's decisions, and every world follows them.
 | Coins never gate a puzzle | A price can only slow the garden, never the game. That makes a tight economy safe: a player who is short still keeps playing |
 | No paid coins; ads pay for the game | All coins are earned. The only boost is the optional garden doubler ad. No price may assume a purchase |
 | Pay by difficulty: Easy 8, Medium 10, Hard 14, Expert 20 | A world's earnings depend on its tier mix, so **every world gets its own price** (section 3) |
-| "A little hard, not too hard" | Puzzle coins alone never finish an island. The extras (leaf, daily garden, replays, doubler, clean chapter) have to make up the gap |
+| "A little hard, not too hard" | Puzzle coins alone never finish an island. The extras (leaf, daily garden, doubler, clean chapter) have to make up the gap |
 | Method D: work back from the outcome | Half of players should finish an island's garden by the end of that island's own puzzles. The price is whatever makes that true |
 | Fixed spots with a choice of looks | The **price belongs to the spot**. Every look that fits a spot costs the same |
 | Swapping a planted look is free | A look is never a sunk cost, so no price has to cover second thoughts. Only the spot is bought, once |
@@ -58,23 +58,23 @@ totals for the launch islands:
 
 | Island | Gardens | Easy / Medium / Hard / Expert | Puzzle coins | D price |
 | --- | --- | --- | --- | --- |
-| Rose Bed | 50 | 3 / 24 / 13 / 10 | 646 | 1,515 |
-| Orchard | 50 | 0 / 23 / 11 / 16 | 704 | 1,520 |
-| Mushroom Glade | 55 | 1 / 26 / 17 / 11 | 726 | 1,585 |
-| Moon Meadow | 55 | 1 / 24 / 16 / 14 | 752 | 1,645 |
-| Lantern Walk | 55 | 1 / 25 / 20 / 9 | 718 | 1,570 |
-| Koi Pond | 55 | 0 / 26 / 14 / 15 | 756 | 1,585 |
-| Stone Bridge | 55 | 0 / 27 / 13 / 15 | 752 | 1,585 |
-| Old Greenhouse | 55 | 0 / 25 / 13 / 17 | 772 | 1,525 |
+| Rose Bed | 50 | 3 / 24 / 13 / 10 | 646 | 1,450 |
+| Orchard | 50 | 0 / 23 / 11 / 16 | 704 | 1,435 |
+| Mushroom Glade | 55 | 1 / 26 / 17 / 11 | 726 | 1,525 |
+| Moon Meadow | 55 | 1 / 24 / 16 / 14 | 752 | 1,585 |
+| Lantern Walk | 55 | 1 / 25 / 20 / 9 | 718 | 1,470 |
+| Koi Pond | 55 | 0 / 26 / 14 / 15 | 756 | 1,570 |
+| Stone Bridge | 55 | 0 / 27 / 13 / 15 | 752 | 1,520 |
+| Old Greenhouse | 55 | 0 / 25 / 13 / 17 | 772 | 1,510 |
 
 "Puzzle coins" means the pay for each garden's tier, before any extras.
 
 What this shows:
 
-- **Puzzle coins cover under half of an island.** On the Rose Bed, 646 of 1,515 coins come from
+- **Puzzle coins cover under half of an island.** On the Rose Bed, 646 of 1,450 coins come from
   puzzles. The rest comes from the extras, which is what "a little hard" means in numbers.
-- **Totals barely grow.** Later islands pay more per garden, but D's prices stay between 1,515
-  and 1,645. On its own the model doesn't inflate prices: they track what players actually earn.
+- **Totals barely grow.** Later islands pay more per garden, but D's prices stay between 1,435
+  and 1,585. On its own the model doesn't inflate prices: they track what players actually earn.
   Don't push later islands up by hand to make them "feel bigger". Show that with bigger pieces
   instead.
 - **The price follows earnings, not time.** Method C (time spent × a rate) was rejected because
@@ -83,13 +83,13 @@ What this shows:
 
 ## 4. Shape of a catalog
 
-The Rose Bed's 1,515 coins, split into three bands:
+The Rose Bed's 1,450 coins, split into three bands:
 
 | Band | What it is | Spots | Coins | Share |
 | --- | --- | --- | --- | --- |
-| Restore | Mends the island: path, stairs, lamps, pool, bridge | 5 | 225 | 15% |
-| Grow | Fills it: beds, trees, nook, pots, walls, pond friend, border | 15 | 885 | 58% |
-| Wonder | The big saves: waterfall, gateway, lantern string | 3 | 405 | 27% |
+| Restore | Mends the island: path, stairs, lamps, pool, bridge | 5 | 210 | 14% |
+| Grow | Fills it: beds, trees, nook, pots, walls, pond friend, border | 15 | 855 | 59% |
+| Wonder | The big saves: waterfall, gateway, lantern string | 3 | 385 | 27% |
 
 - **Restore is cheap and comes first.** The first spot (the path, 30) costs less than the 60
   starting coins, so a player can plant on their first visit. Restore pieces also make the
@@ -97,9 +97,9 @@ The Rose Bed's 1,515 coins, split into three bands:
 - **Grow is most of the catalog and most of the choice.** Every grow spot offers two or three
   looks, so this is where the island becomes the player's own.
 - **Wonders are rare and few.** They open in chapters 2, 4 and 5, each a little dearer than the
-  last (110, 135, 160). They give players something to save for, and they make the
+  last (110, 135, 140). They give players something to save for, and they make the
   island's end feel like an event.
-- **Ladders within a kind.** Beds 45 → 55 → 65 → 75; trees 40 → 50 → 60 → 70 → 85. The
+- **Ladders within a kind.** Beds 45 → 55 → 65 → 75; trees 40 → 50 → 60 → 70 → 80. The
   first of each kind is affordable at once, and the later ones ask for a few more gardens. Steps of
   about 10 coins (one Medium garden) read as fair.
 - **Round prices to 5.** Odd numbers suggest a precision we don't have.
@@ -111,11 +111,11 @@ earned by each chapter's end, against the price of every spot open by then:
 
 | Chapter end | Earned | Open so far | Earned ÷ open |
 | --- | --- | --- | --- |
-| 1 | 299 | 115 | 2.6 |
-| 2 | 572 | 440 | 1.30 |
-| 3 | 908 | 710 | 1.28 |
-| 4 | 1,217 | 1,080 | 1.13 |
-| 5 | 1,516 | 1,515 | 1.00 |
+| 1 | 284 | 115 | 2.5 |
+| 2 | 553 | 440 | 1.26 |
+| 3 | 870 | 710 | 1.23 |
+| 4 | 1,161 | 1,080 | 1.08 |
+| 5 | 1,436 | 1,450 | 0.99 |
 
 - **Chapter 1 leaves a big surplus on purpose.** A new player can plant everything that's open,
   feel rich, and carry coins into chapter 2's first wonder.
@@ -127,7 +127,9 @@ earned by each chapter's end, against the price of every spot open by then:
   raised the Rose Bed's price from 1,480 to 1,515. The extra 35 went onto chapter 4 and 5 spots
   (the chapter 4 wonder, the lantern string, the bridge, the far tree, the cliff wall and the
   border), so
-  chapters 1 to 3 stayed as generous as before.
+  chapters 1 to 3 stayed as generous as before. Dropping replays (Michael, 2026-12-11) lowered it
+  again, to 1,450: the 65 came off chapter 5 (the bridge, the far tree, the cliff wall, the border
+  and the lantern string).
 - **Spots that are built on other spots open after them.** The waterfall pours from the pool,
   and the pond friend lives in it, so the pool opens in chapter 2 and both of them later. The
   gateway stands on the path, and the lamps and the stairs line it. Each spot lists what it `requires`, and a test checks
@@ -140,17 +142,17 @@ earned by each chapter's end, against the price of every spot open by then:
 
 | Gate | Rose Bed result |
 | --- | --- |
-| About half of all players finish the island by the end of its own gardens (method D's target; 45 to 55% is fine) | 47% |
+| About half of all players finish the island by the end of its own gardens (method D's target; 45 to 55% is fine) | 51% |
 | Every simulated player's first purchase comes within 3 gardens | 100% |
-| The typical player's earned ÷ open ratio never rises from one chapter to the next, and ends between 1.0 and 1.1 | 2.5 → 0.99 (a hair under since the daily garden waits for chapter 1, as the game offers it; 11 coins short) |
-| The catalog's total equals D's price for the island | 1,515 = 1,515 |
+| The typical player's earned ÷ open ratio never rises from one chapter to the next, and ends between 1.0 and 1.1 | 2.5 → 0.99 (a hair under since the daily garden waits for chapter 1, as the game offers it; 14 coins short) |
+| The catalog's total equals D's price for the island | 1,450 = 1,450 |
 
 The four profiles finish at very different rates, and that is expected:
 
-- **Newcomers** finish most often (65%). They play slowly, replay and take the daily garden,
-  so they earn more coins per garden.
+- **Newcomers** finish most often (70%). They play slowly and take the daily garden, so they
+  earn more coins per garden.
 - **Casual players** finish 51% of the time.
-- **Puzzlers and experts** finish only about 19% of the time. They race ahead and finish
+- **Puzzlers and experts** finish only about 30% of the time. They race ahead and finish
   their islands one behind. That was Michael's call (2026-12-11): the chain still welcomes them,
   and the clean-chapter bonus (100 coins) narrows the gap. In the model before the doubler covered
   the leaf, they finished 7% and 0% of the time without it, and 21% and 21% with it.

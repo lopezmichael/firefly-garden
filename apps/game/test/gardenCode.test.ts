@@ -18,7 +18,7 @@ const NOW = Date.UTC(2026, 10, 27, 18);
 const id = catalog.mainPath[4]!;
 const solution = [...catalog.solution(id)];
 const wrong = catalog.board(id).paths.find((c) => !catalog.solution(id).has(c))!;
-const device: DeviceFields = { install: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', session: 9, settings: { sound: true, motion: 'device' }, giftDay: '2026-12-11', replays: { day: '2026-12-11', count: 7 }, dailyDone: '2026-12-11' };
+const device: DeviceFields = { install: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', session: 9, settings: { sound: true, motion: 'device' }, giftDay: '2026-12-11', dailyDone: '2026-12-11' };
 
 function garden(): SaveData {
   return {
@@ -27,7 +27,7 @@ function garden(): SaveData {
     history: catalog.mainPath.slice(0, 4).map((l, i) => ({ levelId: l, reason: 'main' as const, solved: true, seconds: 30 + i, hints: 0, endedAt: NOW - 1000 * (4 - i) })),
     playedReserve: new Set(), quitMain: new Set(),
     current: { levelId: id, key: catalog.levelKey(id), reason: 'main', placed: [solution[1]!], locked: [solution[0]!], crossed: [], marks: [], seconds: 12, placements: 3, undos: 1, restarts: 0, hints: 1, priorHints: 0 },
-    parked: [], settings: { sound: false, motion: 'off' }, tips: new Set(['cross']), mapSeen: new Set(), leaves: new Set(catalog.mainPath.slice(0, 2)), giftDay: '2026-12-10', replays: null, dailyDone: null, daily: null, dailyDay: null,
+    parked: [], settings: { sound: false, motion: 'off' }, tips: new Set(['cross']), mapSeen: new Set(), leaves: new Set(catalog.mainPath.slice(0, 2)), giftDay: '2026-12-10', dailyDone: null, daily: null, dailyDay: null,
     planted: new Map([['bed-1', 'bloom']]),
   };
 }
@@ -67,7 +67,6 @@ describe('garden code', () => {
     expect(text).not.toContain('0123456789abcdef');
     expect(text).not.toContain('"settings"');
     expect(text).not.toContain('"giftDay"');
-    expect(text).not.toContain('"replays"');
   });
 
   it('never carries the day\'s daily: the device keeps its own, and a daily left mid-play stays behind', async () => {
@@ -90,17 +89,14 @@ describe('garden code', () => {
   });
 
   it('never takes the welcome gift\'s day from a code, even one made by hand', async () => {
-    const json = JSON.parse(serializeSave({ ...garden(), giftDay: '2000-01-01', replays: { day: '2000-01-01', count: 0 } }, catalog)) as Record<string, unknown>;
-    const fresh = { ...device, giftDay: null, replays: null };
+    const json = JSON.parse(serializeSave({ ...garden(), giftDay: '2000-01-01' }, catalog)) as Record<string, unknown>;
+    const fresh = { ...device, giftDay: null };
     const r = await readGardenCode(codeOf(JSON.stringify(json)), catalog, NOW, fresh, browserCodec);
     if (!r.ok) throw new Error(r.why);
     expect(r.save.giftDay).toBeNull();
-    expect(r.save.replays).toBeNull();
     const kept = await readGardenCode(codeOf(JSON.stringify(json)), catalog, NOW, device, browserCodec);
     if (!kept.ok) throw new Error(kept.why);
     expect(kept.save.giftDay).toBe('2026-12-11');
-    // Likewise the day's replay count: a code from yesterday can't hand out a fresh allowance.
-    expect(kept.save.replays).toEqual({ day: '2026-12-11', count: 7 });
   });
 
   it('is short enough to paste: a long-played garden stays a few KB', async () => {

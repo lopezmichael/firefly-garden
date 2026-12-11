@@ -281,7 +281,8 @@ So the new pay and the simulator's targets land before any price is shown.
       saved (`leaves`, only solved gardens) and travel in garden codes (3a).
 - [x] The daily garden, the welcome-back gift and replay coins, each with its own short spec first
       ([`2026-12-11-return-coins.md`](2026-12-11-return-coins.md): the gift, replays and the daily
-      garden are built and reviewed).
+      garden are built and reviewed). Replays were removed afterwards (Michael, 2026-12-11: no
+      replays at all); the Rose Bed was repriced to D's new 1,450.
 - [x] Security review (the doubler calls the rewarded-ad path; new saved fields for the daily
       garden and gifts): done 2026-12-11, findings fixed (return-coins plan, checklist).
 

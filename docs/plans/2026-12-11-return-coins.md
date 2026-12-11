@@ -1,8 +1,8 @@
-# The return coins: welcome gift, replays, the daily garden
+# The return coins: welcome gift, replays (removed), the daily garden
 
 Slice 3c of the island home plan (`2026-12-11-island-home.md`). These are the three extra coin
 sources the economy prices in (`2026-12-11-building-economy.md`, decisions 4 and 9;
-`PLAYER_CONFIG.economy`: `welcome` 10, `replay` 3 with `replayCap` 10, `daily` 25). Each one
+`PLAYER_CONFIG.economy`: `welcome` 10, `daily` 25; `replay` 3 with `replayCap` 10 until replays were removed). Each one
 gets a short spec here before any code, as the plan asks. The amounts are already in the model and
 the economy test, so building these changes no price. What follows makes the model's assumptions
 real.
@@ -42,6 +42,11 @@ Built in this order, smallest first, each as its own commit with reviews.
 - **Analytics:** `coins` with `why: 'welcome'`.
 
 ## 2. Replay coins
+
+**Removed (Michael, 2026-12-11): no replays at all.** Built and then taken out before any release:
+the journal's gardens are no longer buttons, `replay` is gone from `NextReason`, the events and
+`PLAYER_CONFIG.economy`, an old save's `replays` field is ignored, and the building simulation no
+longer earns from replays. The spec below is kept as the record of what was built.
 
 - **How to replay:** each pressed garden in the journal can be tapped ("Play garden N again"). It
   opens the garden fresh, as a replay (a new `NextReason`, `replay`). Replays sit outside the path:
@@ -84,7 +89,7 @@ Built in this order, smallest first, each as its own commit with reviews.
   later day it is dropped and that day's garden is served instead, even a year on when the pack
   comes round to the same garden. An untouched daily isn't kept: the button serves it fresh. Leaving a daily for
   the island always sets it aside (it never waits behind the island, where the path's button would
-  resume it), and a path board waiting when a daily starts is parked, as for a replay.
+  resume it), and a path board waiting when a daily starts is parked (or, if empty, dropped).
 - **Never on the path:** a daily is never recorded in the policy's history, the solved set or a
   leaf, and the save parser refuses a daily anywhere but its slot (as the current board, parked,
   solved or in history), and refuses a path garden in it.
@@ -109,7 +114,8 @@ Built in this order, smallest first, each as its own commit with reviews.
       first day doesn't). A saved day more than 30 days ahead reads as a broken clock and resets
       without a gift (`days.ts`, `MAX_DAYS_AHEAD`), so one bad clock can't hold the gift back for
       years.
-- [x] Replays: journal gardens open a replay, the `replay` reason in core and events, `replays` in
+- [x] ~~Replays~~ (removed, Michael, 2026-12-11; the setting-aside of a waiting board below stays,
+      used by the daily): journal gardens open a replay, the `replay` reason in core and events, `replays` in
       the save, and the cap, with unit and e2e tests. A replay is never recorded in the policy's
       history (so it sets off no breather), never saved mid-play and never parked; a saved board the
       island hadn't resumed yet is parked when a replay starts, so the path brings it back as it was.

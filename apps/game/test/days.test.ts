@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dailyIndex, isDay, isLater, localDay, MAX_DAYS_AHEAD, replayPay, welcomeGift } from '../src/state/days.ts';
+import { addDays, dailyIndex, isDay, isLater, localDay, MAX_DAYS_AHEAD, welcomeGift } from '../src/state/days.ts';
 
 describe('days', () => {
   it('writes the local calendar day', () => {
@@ -35,22 +35,6 @@ describe('days', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDays('2028-03-01', -1)).toBe('2028-02-29');
     expect(addDays('2026-12-11', 30)).toBe('2027-01-10');
-  });
-
-  it('pays replays up to the day\'s cap, starting again the next day', () => {
-    let saved: Parameters<typeof replayPay>[0] = null;
-    const pays: number[] = [];
-    for (let k = 0; k < 12; k++) {
-      const r = replayPay(saved, '2026-12-11', 3, 10);
-      pays.push(r.pay);
-      saved = r.count;
-    }
-    expect(pays).toEqual([3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0]);
-    expect(saved).toEqual({ day: '2026-12-11', count: 10 });
-    expect(replayPay(saved, '2026-12-12', 3, 10)).toEqual({ pay: 3, count: { day: '2026-12-12', count: 1 } });
-    // A clock moved back keeps the saved day's count: no fresh allowance.
-    expect(replayPay(saved, '2026-12-10', 3, 10)).toEqual({ pay: 0, count: { day: '2026-12-11', count: 10 } });
-    expect(replayPay({ day: '2031-01-01', count: 10 }, '2026-12-10', 3, 10)).toEqual({ pay: 3, count: { day: '2026-12-10', count: 1 } });
   });
 
   it('picks the daily garden by date: day n since 2026-01-01 plays garden n, round the pack', () => {

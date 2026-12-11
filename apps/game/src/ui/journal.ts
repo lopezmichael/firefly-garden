@@ -60,8 +60,6 @@ export class Journal {
   private returnFocus: HTMLElement | null = null;
   private reduced = false;
   onClose: (() => void) | null = null;
-  /** A grown garden was tapped: play it again (return-coins plan, 2). Null: gardens are not buttons. */
-  onReplay: ((id: string) => void) | null = null;
 
   constructor() {
     this.root.hidden = true;
@@ -204,18 +202,7 @@ export class Journal {
       li.setAttribute('aria-label', `Garden ${i + 1}, ${d.word}, ${g.grown ? 'grown' : 'not grown yet'}`);
       const lv = leaves(d.leaves, MAX_LEAVES);
       lv.dataset.leaves = String(d.leaves);
-      // A grown garden can be played again: its pressed sketch is the button.
-      const onReplay = this.onReplay;
-      let pressed: HTMLElement = frame;
-      if (sk && onReplay) {
-        const play = el('button', 'ff-journal-play');
-        play.type = 'button';
-        play.setAttribute('aria-label', `Play garden ${i + 1} again`);
-        play.append(frame);
-        play.addEventListener('click', () => onReplay(g.id));
-        pressed = play;
-      }
-      li.append(pressed, el('span', 'ff-journal-garden-n', String(i + 1)), lv);
+      li.append(frame, el('span', 'ff-journal-garden-n', String(i + 1)), lv);
       grid.append(li);
     });
 

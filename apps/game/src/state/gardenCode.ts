@@ -1,4 +1,4 @@
-import type { Day, ReplayCount } from './days.ts';
+import type { Day } from './days.ts';
 import type { Catalog } from './catalog.ts';
 import { MAX_SAVE_CHARS, parseSave, serializeSave } from './save.ts';
 import type { SaveData, Settings } from './save.ts';
@@ -46,8 +46,6 @@ export interface DeviceFields {
   readonly settings: Settings;
   /** This device's welcome-gift day: a code never brings its own, so importing one can't re-gift. */
   readonly giftDay: Day | null;
-  /** This device's replays paid today, kept for the same reason. */
-  readonly replays: ReplayCount | null;
   /** This device's last daily solved, kept for the same reason. (A daily board mid-play isn't in a code; the game keeps its own.) */
   readonly dailyDone: Day | null;
 }
@@ -78,9 +76,8 @@ export async function writeGardenCode(d: SaveData, catalog: Catalog, codec: Code
   delete json.install;
   delete json.session;
   delete json.settings;
-  // The day's gift, replay count and daily (solved, or left mid-play) stay with the device.
+  // The day's gift and daily (solved, or left mid-play) stay with the device.
   delete json.giftDay;
-  delete json.replays;
   delete json.dailyDone;
   delete json.daily;
   delete json.dailyDay;
@@ -128,12 +125,11 @@ export async function readGardenCode(text: string, catalog: Catalog, now: number
   // copies own data properties (a "__proto__" key stays a plain key), and parseSave reads own keys only.
   let merged: string;
   try {
-    const { giftDay: _gift, replays: _replays, dailyDone: _dailyDone, daily: _daily, dailyDay: _dailyDay, ...theirs } = json as Record<string, unknown>;
+    const { giftDay: _gift, dailyDone: _dailyDone, daily: _daily, dailyDay: _dailyDay, ...theirs } = json as Record<string, unknown>;
     merged = JSON.stringify({
       ...theirs, install: device.install, session: device.session,
       settings: { sound: device.settings.sound, motion: device.settings.motion },
       ...(device.giftDay !== null ? { giftDay: device.giftDay } : {}),
-      ...(device.replays !== null ? { replays: device.replays } : {}),
       ...(device.dailyDone !== null ? { dailyDone: device.dailyDone } : {}),
     });
   } catch {

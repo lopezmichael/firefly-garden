@@ -30,7 +30,7 @@ export const ROSE_BED: readonly Spot[] = [
   { id: 'pool', name: 'The pool', band: 'restore', chapter: 2, price: 50, options: ['Lily pool', 'Still pool'] },
   { id: 'lamps', name: 'Path lamps (four)', band: 'restore', chapter: 3, price: 45, options: ['Round lamps', 'Lantern posts', 'Paper lanterns'], requires: ['path'] },
   { id: 'stairs', name: 'Terrace stairs', band: 'restore', chapter: 4, price: 40, options: ['Stone', 'Timber'], requires: ['path'] },
-  { id: 'bridge', name: 'Bridge to the Orchard', band: 'restore', chapter: 5, price: 60, options: ['Plank bridge', 'Rope bridge'], requires: ['path'] },
+  { id: 'bridge', name: 'Bridge to the Orchard', band: 'restore', chapter: 5, price: 45, options: ['Plank bridge', 'Rope bridge'], requires: ['path'] },
   // Grow: planting, each repeat of a kind a little dearer (about 58%).
   { id: 'bed-1', name: 'Front bed', band: 'grow', chapter: 1, price: 45, options: ['Rose bed', 'Bloom bed', 'Seedling bed'] },
   { id: 'tree-1', name: 'Corner tree', band: 'grow', chapter: 1, price: 40, options: ['Round tree', 'Fruit tree', 'Topiary'] },
@@ -44,13 +44,13 @@ export const ROSE_BED: readonly Spot[] = [
   { id: 'bed-4', name: 'Back bed', band: 'grow', chapter: 4, price: 75, options: ['Rose bed', 'Bloom bed', 'Seedling bed'] },
   { id: 'tree-4', name: 'Edge tree', band: 'grow', chapter: 4, price: 70, options: ['Round tree', 'Fruit tree', 'Topiary'] },
   { id: 'pond-friend', name: 'In the pool', band: 'grow', chapter: 4, price: 50, options: ['Frog on a pad', 'Lily pads', 'Koi'], requires: ['pool'] },
-  { id: 'tree-5', name: 'Far tree', band: 'grow', chapter: 5, price: 85, options: ['Round tree', 'Fruit tree', 'Topiary'] },
-  { id: 'wall-2', name: 'Cliff wall', band: 'grow', chapter: 5, price: 60, options: ['Lit window', 'Ivy', 'Round arch'] },
-  { id: 'border', name: 'The front border', band: 'grow', chapter: 5, price: 70, options: ['Low hedge', 'Flower border'] },
+  { id: 'tree-5', name: 'Far tree', band: 'grow', chapter: 5, price: 80, options: ['Round tree', 'Fruit tree', 'Topiary'] },
+  { id: 'wall-2', name: 'Cliff wall', band: 'grow', chapter: 5, price: 50, options: ['Lit window', 'Ivy', 'Round arch'] },
+  { id: 'border', name: 'The front border', band: 'grow', chapter: 5, price: 55, options: ['Low hedge', 'Flower border'] },
   // Wonders: the showpieces players save for (about 27%).
   { id: 'gateway', name: 'The rose gateway', band: 'wonder', chapter: 2, price: 110, options: ['Rose arch', 'Moon gate'], requires: ['path'] },
   { id: 'waterfall', name: 'The waterfall', band: 'wonder', chapter: 4, price: 135, options: ['Waterfall'], requires: ['pool'] },
-  { id: 'lantern-string', name: 'Lantern string', band: 'wonder', chapter: 5, price: 160, options: ['Paper lanterns', 'Firefly jars'], requires: ['tree-1', 'tree-2'] },
+  { id: 'lantern-string', name: 'Lantern string', band: 'wonder', chapter: 5, price: 140, options: ['Paper lanterns', 'Firefly jars'], requires: ['tree-1', 'tree-2'] },
 ];
 
 export const ROSE_BED_TOTAL = ROSE_BED.reduce((a, s) => a + s.price, 0);

@@ -71,17 +71,6 @@ export class Wallet {
     return { pay, leaf: bonus };
   }
 
-  /**
-   * A replay solved (return-coins plan, 2): `pay` is what today's allowance gives (0 once used up),
-   * plus the leaf if this replay earned it.
-   */
-  creditReplay(pay: number, leaf: boolean): { pay: number; leaf: number } {
-    const bonus = leaf ? this.economy.leaf ?? 0 : 0;
-    if (pay > 0) this.change(pay, 'replay');
-    if (bonus > 0) this.change(bonus, 'leaf');
-    return { pay: Math.max(0, pay), leaf: bonus };
-  }
-
   /** A chapter finished with every garden's leaf: the clean-chapter bonus. Returns it (0 if none). */
   creditClean(): number {
     const bonus = this.economy.cleanChapter ?? 0;

@@ -44,7 +44,6 @@ function good(): SaveData {
     mapSeen: new Set(),
     leaves: new Set(catalog.mainPath.slice(0, 2)),
     giftDay: '2026-12-10',
-    replays: { day: '2026-12-10', count: 4 },
     dailyDone: '2026-12-09',
     daily: { levelId: daily, key: catalog.levelKey(daily), reason: 'daily', placed: [catalog.board(daily).paths.find((c) => catalog.solution(daily).has(c) && !catalog.board(daily).lantern[c])!],
       locked: [], crossed: [], marks: [], seconds: 40, placements: 2, undos: 0, restarts: 0, hints: 0, priorHints: 0 },
@@ -304,15 +303,11 @@ describe('map seen chapters (the unlock flight plays once)', () => {
     expect(parseSave(tamper((o) => { delete o.dailyDone; delete o.daily; }), catalog, NOW, fresh).data!.daily).toBeNull();
   });
 
-  it('keeps the day\'s replay count only when it is a real day and a small whole count', () => {
-    expect(parseSave(serializeSave(good(), catalog), catalog, NOW, fresh).data!.replays).toEqual({ day: '2026-12-10', count: 4 });
-    for (const bad of [{ day: '2026-02-30', count: 1 }, { day: '2026-12-10', count: -1 }, { day: '2026-12-10', count: 1.5 }, { day: '2026-12-10', count: 1e9 },
-      { day: '2026-12-10' }, '2026-12-10', 4, [], null]) {
-      const odd = parseSave(tamper((o) => { o.replays = bad; }), catalog, NOW, fresh);
-      expect(odd.data!.replays).toBeNull();
-      expect(odd.problems.some((p) => p.startsWith('replays'))).toBe(true);
-    }
-    expect(parseSave(tamper((o) => { delete o.replays; }), catalog, NOW, fresh).data!.replays).toBeNull();
+  it('ignores the replay count older saves carry (replays are gone) without calling it a problem', () => {
+    const old = parseSave(tamper((o) => { o.replays = { day: '2026-12-10', count: 4 }; }), catalog, NOW, fresh);
+    expect(old.data).not.toBeNull();
+    expect(old.problems.some((p) => p.includes('replays'))).toBe(false);
+    expect(serializeSave(old.data!, catalog)).not.toContain('replays');
   });
 
   it('keeps the welcome gift\'s day only when it is a real day; an older save has none', () => {

@@ -96,7 +96,6 @@ export interface Habits {
   readonly minutes: number;
   readonly daysPerWeek: number;
   readonly daily: number;
-  readonly replays: number;
   readonly adTake: number;
 }
 
@@ -120,9 +119,6 @@ export interface Economy {
   readonly daily?: number;
   /** The welcome-back gift, on the first visit of a day. */
   readonly welcome?: number;
-  /** Coins for replaying a finished garden, and how many replays a day pay. */
-  readonly replay?: number;
-  readonly replayCap?: number;
   /** The garden doubler is offered on every this-many-th garden solved, never twice in a row. */
   readonly doublerEvery?: number;
 }
@@ -176,20 +172,19 @@ export const PLAYER_CONFIG = {
     // pay by difficulty, plus the extras. The extras' amounts are first estimates, checked by the
     // building simulation's targets (tests/economy.test.ts).
     payByTier: { 1: 8, 2: 10, 3: 14, 4: 20 },
-    leaf: 5, cleanChapter: 100, daily: 25, welcome: 10, replay: 3, replayCap: 10, doublerEvery: 5,
+    leaf: 5, cleanChapter: 100, daily: 25, welcome: 10, doublerEvery: 5,
   } as Economy,
   /**
    * The building simulation's assumptions (building.ts). ASSUMPTIONS until the playtest's analytics
    * can refit them: how long each profile plays a day and how often, the share of play days they do
-   * the daily garden, replays on a play day, and how much more or less than their ad willingness
+   * the daily garden, and how much more or less than their ad willingness
    * they take a doubler. Each simulated player draws their own habits around these
    * (`habitSpread`), so some never touch the extras.
    */
   building: {
     days: 400,
-    /** Seconds the daily garden and one replay take a fluent player. */
+    /** Seconds the daily garden takes a fluent player. */
     dailySeconds: 120,
-    replaySeconds: 70,
     /** Seconds between gardens (celebration, tap to continue). */
     transitionSeconds: 8,
     /** Time multiplier per tier above the player's skill. */
@@ -197,10 +192,10 @@ export const PLAYER_CONFIG = {
     /** Chance of a no-hint first solve, by the garden's tier minus the player's skill (≤0, 1, ≥2). */
     leafChance: [0.9, 0.55, 0.25] as readonly number[],
     habits: {
-      newcomer: { minutes: 12, daysPerWeek: 4, daily: 0.5, replays: 0.5, adTake: 1.0 },
-      casual: { minutes: 18, daysPerWeek: 5, daily: 0.6, replays: 1.5, adTake: 1.0 },
-      puzzler: { minutes: 25, daysPerWeek: 5, daily: 0.75, replays: 1.0, adTake: 1.0 },
-      expert: { minutes: 35, daysPerWeek: 6, daily: 0.85, replays: 0.5, adTake: 1.0 },
+      newcomer: { minutes: 12, daysPerWeek: 4, daily: 0.5, adTake: 1.0 },
+      casual: { minutes: 18, daysPerWeek: 5, daily: 0.6, adTake: 1.0 },
+      puzzler: { minutes: 25, daysPerWeek: 5, daily: 0.75, adTake: 1.0 },
+      expert: { minutes: 35, daysPerWeek: 6, daily: 0.85, adTake: 1.0 },
     } as Readonly<Record<string, Habits>>,
     habitSpread: [0.0, 2.0] as readonly [number, number],
   },
