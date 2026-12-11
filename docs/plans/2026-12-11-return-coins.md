@@ -144,7 +144,8 @@ longer earns from replays. The spec below is kept as the record of what was buil
       most and 2:00, on top of every pack's uniqueness, no-rotation and re-grade checks.
       - **For Michael:** the pack leans Medium (the generator's natural spread for these sizes).
         Hard days are about one in four, Easy ones rare. A day-of-week shape (Easy Mondays, Hard
-        weekends) can come with the streak and the calendar in Phase 3.
+        weekends) can come with the streak and the calendar in Phase 3. **Decided** (Michael,
+        2026-12-11): Medium is right for a once-a-day garden; keep it.
 - [x] Security review over the three and the garden doubler (new saved fields, new entry points),
       2026-12-11: nothing that breaks a claimed invariant. Fixed from it: loading a garden code keeps
       this device's daily left mid-play, and the chapter doubler checks its offer is still up.

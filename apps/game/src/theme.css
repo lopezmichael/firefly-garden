@@ -123,6 +123,9 @@
   --ff-isle-plank: #c49573;  /* a bridge's planks, lit */
   --ff-isle-plank-lo: #8a5f52;  /* a bridge's planks, shaded; its posts */
   --ff-isle-rope: #5a4038;  /* a bridge's ropes */
+  --ff-isle-pot: #d98a5f;  /* the cottage pots' terracotta, lit */
+  --ff-isle-pot-lo: #a8604a;  /* the cottage pots, shaded */
+  --ff-isle-sunflower: #ffcf4d;  /* a sunflower's petals */
   /* The Rose Bed's palette (spec section 6): read by name as --ff-world-<world>-<key>. */
   --ff-world-rose-sky-top: #17163a;
   --ff-world-rose-sky-mid: #2a2552;

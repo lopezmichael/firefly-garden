@@ -87,7 +87,10 @@ export const ROSE_BED_ISLAND: Island = {
     { id: 'nook', at: { i: 5, j: 6 }, size: 1, looks: [{ id: 'bench', name: 'Bench and cat', props: [prop('bench', 5, 6, 0.6)] }] },
     bed('bed-3', 0, 4),
     tree('tree-3', 8, 2, 'fruit'),
-    { id: 'pots', at: { i: 6, j: 1 }, size: 1, looks: [{ id: 'herbs', name: 'Herb pots' }] },
+    {
+      id: 'pots', at: { i: 6, j: 1 }, size: 1,
+      looks: [{ id: 'herbs', name: 'Herb pots', props: [prop('herb-pots', 6, 1, 0.6)] }, { id: 'sunflowers', name: 'Sunflowers', props: [prop('sunflower-pots', 6, 1, 0.6)] }],
+    },
     { id: 'wall-1', at: { i: 6, j: 2 }, size: 1, looks: [wallLook(5, 2, 'R')] },
     bed('bed-4', 2, 6),
     tree('tree-4', 1, 7, 'round'),

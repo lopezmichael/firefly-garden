@@ -307,8 +307,9 @@ So the new pay and the simulator's targets land before any price is shown.
       spots glow.
 - [x] The island draws what is planted. Empty spots stay grass under a dashed sprout ring, gold and
       pulsing when the coins cover them. The coin chip's sprout badge shows when any open spot is
-      affordable and opens the cheapest. Spots whose looks draw nothing yet (the bridge, drawn with
-      the chain; the cottage pots) are not offered.
+      affordable and opens the cheapest. Spots whose looks draw nothing yet are not offered: the bridge
+      (drawn with the chain). The cottage pots were drawn afterwards (herbs and sunflowers, in
+      `view/island/props.ts`) and are offered from chapter 3.
 - [x] The spot sheet (*Planting 2*): the looks that fit, each drawn alone on its card
       (`view/island/thumb.ts`), one price, balance and what is left after (or how many more to go),
       "Plant for N" and "Not now"; reopening a planted spot offers free swaps. Looks have names, not

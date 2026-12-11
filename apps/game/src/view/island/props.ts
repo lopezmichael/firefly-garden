@@ -123,6 +123,57 @@ export class Kit {
     ];
   }
 
+  /** One terracotta pot, standing at (x, y): a tapered body under a rim, lit on its left. */
+  pot(x: number, y: number, s = 1): Shape[] {
+    const S = (v: number) => v * s;
+    const body = `M${n(x - S(4.5))} ${n(y - S(8))} L${n(x - S(3.4))} ${n(y)} Q${n(x)} ${n(y + S(1.4))} ${n(x + S(3.4))} ${n(y)} L${n(x + S(4.5))} ${n(y - S(8))} Z`;
+    return [
+      { d: body, fill: 'isle-pot-lo' },
+      { d: `M${n(x - S(4.5))} ${n(y - S(8))} L${n(x - S(3.4))} ${n(y)} Q${n(x - S(1.2))} ${n(y + S(1))} ${n(x)} ${n(y + S(1.1))} L${n(x)} ${n(y - S(8))} Z`, fill: 'isle-pot' },
+      { d: body, ...this.st(0.8) },
+      { d: rectD(x - S(5.4), y - S(10.4), S(10.8), S(2.6)), fill: 'isle-pot', ...this.st(0.8) },
+    ];
+  }
+
+  /** Where the cottage's three pots stand around (x, y), back to front. */
+  private potSpots(x: number, y: number, s: number): (readonly [number, number, number])[] {
+    return [[x + 5 * s, y - 5 * s, 0.85], [x - 7 * s, y - 2 * s, 0.95], [x + 1 * s, y + 3 * s, 1]];
+  }
+
+  /** The cottage pots, planted with herbs: three pots, each a leafy tuft. */
+  herbPots(x: number, y: number, s = 1): Shape[] {
+    const [c1, c2] = this.T.leaf;
+    const out: Shape[] = [this.shadow(x, y + 1, 13 * s, 4.5 * s)];
+    for (const [px, py, k] of this.potSpots(x, y, s)) {
+      const r = 4.6 * s * k, cy = py - 12.5 * s * k;
+      out.push(...this.pot(px, py, s * k));
+      out.push(
+        { d: `M${n(px - r * 1.1)} ${n(cy + r * 0.5)} Q${n(px - r * 1.2)} ${n(cy - r)} ${n(px)} ${n(cy - r * 1.1)} Q${n(px + r * 1.2)} ${n(cy - r)} ${n(px + r * 1.1)} ${n(cy + r * 0.5)} Z`, fill: c2 },
+        { d: `M${n(px - r * 1.1)} ${n(cy + r * 0.5)} Q${n(px - r * 1.2)} ${n(cy - r)} ${n(px)} ${n(cy - r * 1.1)} Q${n(px - r * 0.3)} ${n(cy)} ${n(px)} ${n(cy + r * 0.5)} Z`, fill: c1 },
+        { d: `M${n(px - r * 1.1)} ${n(cy + r * 0.5)} Q${n(px - r * 1.2)} ${n(cy - r)} ${n(px)} ${n(cy - r * 1.1)} Q${n(px + r * 1.2)} ${n(cy - r)} ${n(px + r * 1.1)} ${n(cy + r * 0.5)} Z`, ...this.st(0.7) },
+      );
+    }
+    return out;
+  }
+
+  /** The cottage pots, planted with sunflowers: a tall stem and a yellow head in each, facing the light. */
+  sunflowerPots(x: number, y: number, s = 1): Shape[] {
+    const [c1] = this.T.leaf;
+    const out: Shape[] = [this.shadow(x, y + 1, 13 * s, 4.5 * s)];
+    for (const [px, py, k] of this.potSpots(x, y, s)) {
+      const S = (v: number) => v * s * k;
+      const top = py - S(28), hx = px - S(1.5);
+      out.push(...this.pot(px, py, s * k));
+      out.push(
+        { d: `M${n(px)} ${n(py - S(10))} Q${n(px + S(1))} ${n(py - S(19))} ${n(hx)} ${n(top)}`, stroke: c1, width: 1.4 * s * k, round: true },
+        { d: `M${n(px + S(0.5))} ${n(py - S(17))} q${n(S(5))} ${n(-S(1))} ${n(S(6))} ${n(-S(5))} q${n(-S(5))} 0 ${n(-S(6))} ${n(S(5))} z`, fill: c1, ...this.st(0.6) },
+        { d: circleD(hx, top, S(5.4)), fill: 'isle-sunflower', ...this.st(0.8) },
+        { d: circleD(hx, top, S(2.4)), fill: 'isle-shell-line', ...this.st(0.6) },
+      );
+    }
+    return out;
+  }
+
   lamp(x: number, y: number, s = 1): Shape[] {
     return [
       this.shadow(x, y, 5 * s, 2 * s),

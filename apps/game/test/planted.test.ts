@@ -70,7 +70,7 @@ describe('planted pieces', () => {
     }
     const ids = openSpots(new Map(), ROSE_BED_ISLAND, ROSE_BED, all).map((s) => s.id);
     expect(ids).not.toContain('bridge');
-    expect(ids).not.toContain('pots');
+    expect(ids).toContain('pots');
     expect(ids).toContain('path');
   });
 

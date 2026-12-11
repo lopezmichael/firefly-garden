@@ -55,6 +55,8 @@ function prop(kit: Kit, ground: Ground, p: Prop, t: Tile): Shape[] {
     case 'lily': return kit.lily(x, y, s, true);
     case 'snail': return kit.snail(x, y, s);
     case 'hedge': return kit.hedge(x, y, s);
+    case 'herb-pots': return kit.herbPots(x, y, s);
+    case 'sunflower-pots': return kit.sunflowerPots(x, y, s);
     // A chapter stone: small, a marker along the path rather than a monument.
     case 'stone': return kit.stone(x, y, s, 15);
   }

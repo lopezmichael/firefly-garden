@@ -19,7 +19,8 @@ playing to earn more, but **balanced**.
 4. **Extra coin sources are in:** the no-hint leaf, the daily garden and the welcome-back gift.
    (Replays were in too, until Michael dropped them on 2026-12-11: no replays at all.)
 5. **An optional video can double a garden's coins**, offered now and then on the complete card,
-   beside the chapter bonus doubler that exists today.
+   beside the chapter bonus doubler that exists today. Both stay, even when a chapter's last garden
+   offers both at once (Michael, 2026-12-11).
 6. **Fixed spots, with a choice on each.** Each island has fixed spots, and each spot offers a few
    pieces that fit it. The player builds the island by choosing what goes where.
 7. **A little hard, not too hard.** The main path alone builds most of an island. Finishing it needs

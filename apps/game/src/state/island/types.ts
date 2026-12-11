@@ -44,7 +44,8 @@ export interface Stair {
 export type PropKind =
   | 'cottage' | 'cone-tree' | 'round-tree' | 'fruit-tree' | 'topiary'
   | 'rose-dome' | 'bloom-dome' | 'seedlings'
-  | 'lamp' | 'gate' | 'bench' | 'frog-pad' | 'lily' | 'snail' | 'hedge' | 'stone';
+  | 'lamp' | 'gate' | 'bench' | 'frog-pad' | 'lily' | 'snail' | 'hedge' | 'stone'
+  | 'herb-pots' | 'sunflower-pots';
 
 /** A piece standing on a tile. It draws after its tile, keyed i + j + 1 + sub. */
 export interface Prop {
