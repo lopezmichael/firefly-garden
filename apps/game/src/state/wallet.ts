@@ -113,6 +113,13 @@ export class Wallet {
     return gift;
   }
 
+  /** The day's garden, solved for the first time that day: `economy.daily`, flat. Returns it. */
+  creditDaily(): number {
+    const pay = this.economy.daily ?? 0;
+    if (pay > 0) this.change(pay, 'daily');
+    return pay;
+  }
+
   /** A chapter's main path is finished: the chapter card's bonus (none if the economy has none). */
   creditChapter(): void {
     const bonus = this.economy.chapterBonus ?? 0;

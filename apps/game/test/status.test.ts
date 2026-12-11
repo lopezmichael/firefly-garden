@@ -9,7 +9,7 @@ import { everyStatus } from './status-samples.ts';
 
 const LEVELS = join(import.meta.dirname, '../../../levels');
 const read = (f: string): unknown => JSON.parse(readFileSync(join(LEVELS, f), 'utf8'));
-const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), manifest: read('manifest.json') }, ['c1']);
+const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') }, ['c1']);
 const id = catalog.mainPath[0]!;
 const clock = { now: () => 0 };
 const coins = PLAYER_CONFIG.economy.coinsPerSolve;
@@ -70,6 +70,7 @@ describe('level-complete line', () => {
     expect(completeLine({ kind: 'bonus', area: 'Rose Bed' }, 61, 3)).toBe('A bonus garden in the Rose Bed. Solved in 1:01 with 3 hints.');
     expect(completeLine(main, 48, 2, { paid: true })).toBe('Garden 6 of 10, played again. Solved in 0:48.');
     expect(completeLine(main, 48, 0, { paid: false })).toBe('Garden 6 of 10, played again. Replays pay again tomorrow.');
+    expect(completeLine({ kind: 'daily' }, 95, 2)).toBe("Today's garden is glowing. Solved in 1:35 with 2 hints.");
   });
 
   it('formats the clock as m:ss, whole seconds, never negative', () => {

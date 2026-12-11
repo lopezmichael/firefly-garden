@@ -97,6 +97,16 @@ export interface SaveData {
   readonly giftDay: Day | null;
   /** Replays paid today (return-coins plan, 2); null when absent or broken. */
   readonly replays: ReplayCount | null;
+  /** The last day whose daily garden was solved (return-coins plan, 3); null when absent or broken. */
+  readonly dailyDone: Day | null;
+  /**
+   * A daily garden left mid-play, in its own slot so the path's board is never displaced. Only a
+   * daily level with reason `daily` (and no daily is ever `current` or parked); the game drops it
+   * once its day has passed.
+   */
+  readonly daily: CurrentPlay | null;
+  /** The day the saved daily board was opened on: without one the board is dropped (it can't be dated). */
+  readonly dailyDay: Day | null;
 }
 
 export interface ParsedSave {
@@ -156,7 +166,7 @@ function parseHistory(v: unknown, catalog: Catalog, now: number, problems: strin
     }
     const levelId = own(raw, 'levelId'), reason = own(raw, 'reason'), solved = own(raw, 'solved');
     const seconds = own(raw, 'seconds'), hints = own(raw, 'hints'), endedAt = own(raw, 'endedAt');
-    if (typeof levelId !== 'string' || !catalog.has(levelId) || typeof reason !== 'string' || !REASONS.has(reason)
+    if (typeof levelId !== 'string' || !catalog.has(levelId) || catalog.dailyIds.has(levelId) || typeof reason !== 'string' || !REASONS.has(reason)
       || typeof solved !== 'boolean' || !isSeconds(seconds) || !isCount(hints, 10_000)
       || typeof endedAt !== 'number' || !Number.isFinite(endedAt) || endedAt < 0 || endedAt > now) {
       dropped++;
@@ -214,20 +224,27 @@ function parseCrossed(v: unknown, board: Board, solution: ReadonlySet<number>, p
   return out;
 }
 
-function parseCurrent(v: unknown, catalog: Catalog, problems: string[]): CurrentPlay | null {
+/**
+ * A saved board. The `daily` slot holds only a daily garden, with reason `daily`; `current` and
+ * `parked` never hold one (a daily is never played as a path garden, nor the other way round).
+ */
+function parseCurrent(v: unknown, catalog: Catalog, problems: string[], slot: 'current' | 'daily' = 'current'): CurrentPlay | null {
   if (v === undefined || v === null) return null;
   if (!isObject(v)) {
-    problems.push('current is not an object');
+    problems.push(`${slot} is not an object`);
     return null;
   }
   const levelId = own(v, 'levelId'), reason = own(v, 'reason');
-  if (typeof levelId !== 'string' || !catalog.has(levelId) || typeof reason !== 'string' || !REASONS.has(reason)) {
-    problems.push('current: unknown level or reason');
+  const fits = slot === 'daily'
+    ? typeof levelId === 'string' && catalog.dailyIds.has(levelId) && reason === 'daily'
+    : typeof levelId === 'string' && catalog.has(levelId) && !catalog.dailyIds.has(levelId) && typeof reason === 'string' && REASONS.has(reason);
+  if (!fits || typeof levelId !== 'string') {
+    problems.push(`${slot}: unknown level or reason`);
     return null;
   }
   const key = own(v, 'key');
   if (key !== catalog.levelKey(levelId)) {
-    problems.push('current: the level changed since this save (or the save predates fingerprints); dropped');
+    problems.push(`${slot}: the level changed since this save (or the save predates fingerprints); dropped`);
     return null;
   }
   const board = catalog.board(levelId);
@@ -334,8 +351,9 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
   if (!isCount(coins, MAX_COINS)) problems.push('coins out of range; reset');
   if (!isCount(bank, MAX_BANKED_HINTS)) problems.push('bank out of range; reset');
 
-  const solved = idSet(own(json, 'solved'), (id) => catalog.has(id), catalog.levels.size, 'solved', problems);
-  const data: SaveData = {
+  // A daily is never recorded as solved: its day's solve is `dailyDone`.
+  const solved = idSet(own(json, 'solved'), (id) => catalog.has(id) && !catalog.dailyIds.has(id), catalog.levels.size, 'solved', problems);
+  let data: SaveData = {
     install,
     session: isCount(session, MAX_SESSIONS) ? session : 0,
     // A broken balance resets to zero, never to a grant.
@@ -354,7 +372,15 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
     leaves: idSet(own(json, 'leaves'), solved, solved.size, 'leaves', problems),
     giftDay: parseDay(own(json, 'giftDay'), 'giftDay', problems),
     replays: parseReplays(own(json, 'replays'), problems),
+    dailyDone: parseDay(own(json, 'dailyDone'), 'dailyDone', problems),
+    daily: null,
+    dailyDay: null,
   };
+  // A daily board is only kept with the day it was opened on (the pack repeats after 366 days).
+  const dailyDay = parseDay(own(json, 'dailyDay'), 'dailyDay', problems);
+  const dailyBoard = parseCurrent(own(json, 'daily'), catalog, problems, 'daily');
+  if (dailyBoard && !dailyDay) problems.push('daily: no day saved with it; dropped');
+  if (dailyBoard && dailyDay) data = { ...data, daily: dailyBoard, dailyDay };
   const rawParked = own(json, 'parked');
   if (rawParked !== undefined) {
     if (!Array.isArray(rawParked)) problems.push('parked is not a list');
@@ -422,6 +448,8 @@ export function serializeSave(d: SaveData, catalog: Catalog): string {
     leaves: [...d.leaves],
     ...(d.giftDay !== null ? { giftDay: d.giftDay } : {}),
     ...(d.replays !== null ? { replays: { day: d.replays.day, count: d.replays.count } } : {}),
+    ...(d.dailyDone !== null ? { dailyDone: d.dailyDone } : {}),
+    ...(d.daily !== null && d.dailyDay !== null ? { daily: play(d.daily), dailyDay: d.dailyDay } : {}),
   });
 }
 

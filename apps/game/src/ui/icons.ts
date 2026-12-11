@@ -31,6 +31,8 @@ const ICONS = {
   book: '<path d="M3.5 5.5 C6.8 4.4 9.8 4.8 12 6.6 C14.2 4.8 17.2 4.4 20.5 5.5 V19 C17.2 18 14.2 18.4 12 20.2 C9.8 18.4 6.8 18 3.5 19 Z" stroke-width="1.8"></path><path d="M12 6.6 V20.2" stroke-width="1.6"></path><circle class="ff-i-gold" cx="16.4" cy="10" r="1.7" stroke-width="1"></circle>',
   prev: '<path d="M15 6 L9 12 L15 18" stroke-width="2"></path>',
   forward: '<path d="M9 6 L15 12 L9 18" stroke-width="2"></path>',
+  // Not one of the twelve: the island's daily garden (a calendar page with the day's sun).
+  today: '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5" stroke-width="1.9"></rect><path d="M4.5 10 H19.5 M8.5 3.5 V7 M15.5 3.5 V7" stroke-width="1.8"></path><circle class="ff-i-gold" cx="12" cy="15" r="2.4" stroke-width="1.4"></circle>',
   // Not one of the twelve: the hint sheet's rewarded-video button.
   video: '<rect x="3" y="5" width="18" height="14" rx="3" stroke-width="1.9"></rect><path class="ff-i-ink" d="M10 9 L15 12 L10 15 Z"></path>',
 } as const;

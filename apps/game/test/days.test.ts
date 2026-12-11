@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, isDay, isLater, localDay, MAX_DAYS_AHEAD, replayPay, welcomeGift } from '../src/state/days.ts';
+import { addDays, dailyIndex, isDay, isLater, localDay, MAX_DAYS_AHEAD, replayPay, welcomeGift } from '../src/state/days.ts';
 
 describe('days', () => {
   it('writes the local calendar day', () => {
@@ -51,5 +51,24 @@ describe('days', () => {
     // A clock moved back keeps the saved day's count: no fresh allowance.
     expect(replayPay(saved, '2026-12-10', 3, 10)).toEqual({ pay: 0, count: { day: '2026-12-11', count: 10 } });
     expect(replayPay({ day: '2031-01-01', count: 10 }, '2026-12-10', 3, 10)).toEqual({ pay: 3, count: { day: '2026-12-10', count: 1 } });
+  });
+
+  it('picks the daily garden by date: day n since 2026-01-01 plays garden n, round the pack', () => {
+    expect(dailyIndex('2026-01-01', 366)).toBe(0);
+    expect(dailyIndex('2026-01-02', 366)).toBe(1);
+    expect(dailyIndex('2026-12-31', 366)).toBe(364);
+    expect(dailyIndex('2027-01-01', 366)).toBe(365);
+    expect(dailyIndex('2027-01-02', 366)).toBe(0);
+    // Leap days and days before the start count too, and every day lands inside the pack.
+    expect(dailyIndex('2028-03-01', 366) - dailyIndex('2028-02-28', 366)).toBe(2);
+    expect(dailyIndex('2025-12-31', 366)).toBe(365);
+    for (const d of ['2000-01-01', '2026-03-29', '2026-10-25', '9999-12-31']) {
+      const n = dailyIndex(d, 366);
+      expect(Number.isInteger(n) && n >= 0 && n < 366, d).toBe(true);
+    }
+    // Consecutive days never repeat a garden within the pack's length (the clock change days included).
+    const seen = new Set<number>();
+    for (let k = 0; k < 366; k++) seen.add(dailyIndex(addDays('2026-03-01', k), 366));
+    expect(seen.size).toBe(366);
   });
 });

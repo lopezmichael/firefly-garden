@@ -140,16 +140,16 @@ earned by each chapter's end, against the price of every spot open by then:
 
 | Gate | Rose Bed result |
 | --- | --- |
-| About half of all players finish the island by the end of its own gardens (method D's target; 45 to 55% is fine) | 49% |
+| About half of all players finish the island by the end of its own gardens (method D's target; 45 to 55% is fine) | 47% |
 | Every simulated player's first purchase comes within 3 gardens | 100% |
-| The typical player's earned ÷ open ratio never rises from one chapter to the next, and ends between 1.0 and 1.1 | 2.6 → 1.00 |
+| The typical player's earned ÷ open ratio never rises from one chapter to the next, and ends between 1.0 and 1.1 | 2.5 → 0.99 (a hair under since the daily garden waits for chapter 1, as the game offers it; 11 coins short) |
 | The catalog's total equals D's price for the island | 1,515 = 1,515 |
 
 The four profiles finish at very different rates, and that is expected:
 
-- **Newcomers** finish most often (68%). They play slowly, replay and take the daily garden,
+- **Newcomers** finish most often (65%). They play slowly, replay and take the daily garden,
   so they earn more coins per garden.
-- **Casual players** finish 54% of the time.
+- **Casual players** finish 51% of the time.
 - **Puzzlers and experts** finish only about 19% of the time. They race ahead and finish
   their islands one behind. That was Michael's call (2026-12-11): the chain still welcomes them,
   and the clean-chapter bonus (100 coins) narrows the gap. In the model before the doubler covered

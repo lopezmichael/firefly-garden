@@ -47,12 +47,18 @@ export interface IslandView {
   readonly finished: boolean;
   /** A newly finished chapter (its stone's index) whose firefly flies to the next stone now, or null. */
   readonly flyFrom: number | null;
+  /** The day's garden: none (yet, or done for today), a new one, or one left mid-play. */
+  readonly daily: DailyOffer;
 }
+
+/** What the island offers for the daily garden (return-coins plan, 3). */
+export type DailyOffer = 'new' | 'resume' | null;
 
 export interface IslandHandlers {
   go(): void;
   journal(): void;
   settings(): void;
+  daily(): void;
 }
 
 /** The moves between the board and the island at a chapter's end (the board shrinking in, the zoom). */
@@ -107,6 +113,8 @@ export class IslandHome {
   private readonly gift = el('p', 'ff-home-gift');
   private readonly stones = el('ol', 'ff-island-stones');
   private readonly actions = el('div', 'ff-home-actions');
+  /** Today's garden: a smaller outlined button over the big one, so the path stays the main thing. */
+  private readonly daily = el('button', 'ff-home-daily');
   private readonly go = el('button', 'ff-home-go');
   private readonly goLabel = el('span', 'ff-home-go-label');
   private readonly goSub = el('span', 'ff-home-go-sub');
@@ -176,7 +184,15 @@ export class IslandHome {
     this.go.addEventListener('click', () => this.handlers.go());
     const journal = this.iconButton('ff-home-icon', 'book', 'Garden journal', () => this.handlers.journal());
     this.settings = this.iconButton('ff-home-icon ff-island-gear', 'settings', 'Settings', () => this.handlers.settings());
-    this.actions.append(this.go, journal);
+    this.daily.type = 'button';
+    this.daily.append(icon('today'), el('span', 'ff-home-daily-label', "Today's garden"));
+    this.daily.addEventListener('click', () => this.handlers.daily());
+    // A row of its own above the big button, inside the actions, so the island fits around it too.
+    const row = el('div', 'ff-home-row');
+    row.append(this.go, journal);
+    const dailyRow = el('div', 'ff-home-daily-row');
+    dailyRow.append(this.daily);
+    this.actions.append(dailyRow, row);
     this.stones.setAttribute('aria-label', 'Chapter stones');
     this.banner.setAttribute('role', 'status');
     this.banner.hidden = true;
@@ -230,6 +246,7 @@ export class IslandHome {
     this.stones.replaceChildren(...view.chapters.map((c, i) => this.stone(c, i)));
     this.list.replaceChildren(...view.chapters.map((c) => this.chapterRow(c)));
     this.go.disabled = view.finished;
+    this.setDaily(view.daily);
     this.stopFlight();
     this.stopWorld();
     this.stopGlide();
@@ -271,9 +288,17 @@ export class IslandHome {
     if (view.flyFrom !== null && view.motion) this.fly(view.flyFrom, FLIGHT);
   }
 
-  /** Continue, or Settings when Continue is disabled because every garden glows. */
+  /** Continue; when every garden glows, today's garden if there is one, else Settings. */
   focusContinue(): void {
-    (this.go.disabled ? this.settings : this.go).focus({ preventScroll: true });
+    (!this.go.disabled ? this.go : !this.daily.hidden ? this.daily : this.settings).focus({ preventScroll: true });
+  }
+
+  /** The daily button: hidden when there is none to play, and named for a garden left mid-play. */
+  setDaily(offer: DailyOffer): void {
+    const changed = this.daily.hidden !== (offer === null);
+    this.daily.hidden = offer === null;
+    this.daily.setAttribute('aria-label', offer === 'resume' ? "Back to today's garden" : "Today's garden");
+    if (changed && this.isOpen && this.scene) this.layout();
   }
 
   /** The coin pill, after a change while the island is open (the chapter card's double). */

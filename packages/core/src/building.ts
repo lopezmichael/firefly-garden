@@ -106,6 +106,8 @@ export function playBuilder(gardens: readonly BuildGarden[], profile: PlayerProf
   const replaysPerDay = extras ? Math.round(habits.replays * draw()) : 0;
   const adTake = extras ? Math.min(1, profile.adWillingness * habits.adTake * draw()) : 0;
   const islands = islandCount(gardens);
+  // Gardens in the first chapter: the daily garden is offered once they are all solved.
+  const firstChapter = gardens.filter((g) => g.island === gardens[0]?.island && g.chapter === gardens[0]?.chapter).length;
   const leaf = economy.leaf ?? 0, chapterBonus = economy.chapterBonus ?? 0;
   const replayCap = economy.replayCap ?? 0, doublerEvery = economy.doublerEvery ?? 0;
   const earnings: Earning[] = [{ day: 0, progress: 0, coins: economy.startingCoins, source: 'start' }];
@@ -117,13 +119,17 @@ export function playBuilder(gardens: readonly BuildGarden[], profile: PlayerProf
   for (let day = 1; day <= cfg.days && next < gardens.length; day++) {
     if (r() > habits.daysPerWeek / 7) continue;
     let budget = minutes * 60 * (0.7 + r() * 0.6);
+    const startedAt = next;
     const earn = (coins: number, source: CoinSource): void => {
       if (coins > 0) earnings.push({ day, progress: next, coins, source });
     };
     if (extras) earn(economy.welcome ?? 0, 'welcome');
-    if (r() < dailyRate) {
+    // The daily garden is offered once the first chapter is finished (return-coins plan, 3).
+    const daily = r() < dailyRate;
+    if (daily && next >= firstChapter) {
       earn(economy.daily ?? 0, 'daily');
       budget -= cfg.dailySeconds * profile.speed;
+      total += cfg.dailySeconds * profile.speed;
     }
     const replays = Math.min(replayCap, replaysPerDay);
     const replayTime = replays * cfg.replaySeconds * profile.speed;
@@ -156,6 +162,11 @@ export function playBuilder(gardens: readonly BuildGarden[], profile: PlayerProf
         islandDoneDay[g.island] = day;
         islandDoneSeconds[g.island] = total;
       }
+    }
+    // A day that finished the first chapter can still play its daily, after the gardens.
+    if (daily && startedAt < firstChapter && next >= firstChapter) {
+      earn(economy.daily ?? 0, 'daily');
+      total += cfg.dailySeconds * profile.speed;
     }
     if (replays > 0 && next > 1) for (let k = 0; k < replays; k++) earn(economy.replay ?? 0, 'replay');
     total += replayTime;

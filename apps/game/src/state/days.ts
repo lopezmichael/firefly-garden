@@ -38,6 +38,22 @@ export function addDays(day: Day, n: number): Day {
   return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
 }
 
+/** The day the daily pack counts from: day 0 plays its first garden. */
+export const DAILY_EPOCH: Day = '2026-01-01';
+
+/**
+ * Which of `size` daily gardens plays on `day`: the days since `DAILY_EPOCH`, wrapped around the pack
+ * (days before it wrap backwards), so every player gets the same garden on the same day.
+ */
+export function dailyIndex(day: Day, size: number): number {
+  const ms = (d: Day) => {
+    const [y, m, dd] = d.split('-').map(Number) as [number, number, number];
+    return Date.UTC(y, m - 1, dd);
+  };
+  const n = Math.round((ms(day) - ms(DAILY_EPOCH)) / 86_400_000);
+  return ((n % size) + size) % size;
+}
+
 /** How far past today a saved day may be before it reads as a broken clock, not a moved-back one. */
 export const MAX_DAYS_AHEAD = 30;
 

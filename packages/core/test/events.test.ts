@@ -15,6 +15,8 @@ describe('validateEvent', () => {
     { ...base, type: 'continue', level: 'c02-l04', choice: 'next', seconds: 2.4 },
     { ...base, type: 'offer', kind: 'garden-doubler', choice: 'watch' },
     { ...base, type: 'offer', kind: 'chapter-doubler', choice: 'decline' },
+    { ...base, type: 'daily', level: 'd-041', outcome: 'quit' },
+    { ...base, type: 'level_start', level: 'd-041', reason: 'daily', attempt: 1 },
   ];
 
   it.each(good.map((e) => [e.type, e] as const))('accepts a well-formed %s', (_t, e) => {
@@ -27,6 +29,7 @@ describe('validateEvent', () => {
     ['an unknown type', { ...base, type: 'level_won' }, /unknown event type/],
     ['an unknown offer', { ...base, type: 'offer', kind: 'free-coins', choice: 'watch' }, /kind must be/],
     ['an unknown offer choice', { ...base, type: 'offer', kind: 'garden-doubler', choice: 'maybe' }, /choice must be/],
+    ['an unknown daily outcome', { ...base, type: 'daily', level: 'd-041', outcome: 'skipped' }, /outcome must be/],
     ['an unknown continue choice', { ...base, type: 'continue', level: 'c02-l04', choice: 'skip', seconds: 1 }, /choice must be/],
     ['a negative count', { ...good[3], undos: -1 }, /undos must be a count/],
     ['an infinite duration', { ...good[1], seconds: Infinity }, /seconds must be seconds/],

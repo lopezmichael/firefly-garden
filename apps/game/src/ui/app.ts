@@ -11,7 +11,7 @@ import type { ShownHint } from '../state/play.ts';
 import { DEFAULT_SETTINGS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, SAVE_KEY, serializeSave } from '../state/save.ts';
 import type { CurrentPlay, MotionSetting, SaveData, Settings } from '../state/save.ts';
 import { Session } from '../state/session.ts';
-import { isDay, localDay, replayPay, welcomeGift } from '../state/days.ts';
+import { addDays, isDay, isLater, localDay, MAX_DAYS_AHEAD, replayPay, welcomeGift } from '../state/days.ts';
 import type { Day, ReplayCount } from '../state/days.ts';
 import { cuesFor } from '../state/cues.ts';
 import type { Cue, Move } from '../state/cues.ts';
@@ -35,7 +35,7 @@ import { unlockToShow } from '../state/mapProgress.ts';
 import { ChapterCard } from './chapter.ts';
 import { Journal } from './journal.ts';
 import { IslandHome, MOVE_MS } from './island.ts';
-import type { IslandView } from './island.ts';
+import type { DailyOffer, IslandView } from './island.ts';
 import { grownSpots, ROSE_BED } from '../state/island/catalog.ts';
 import { ROSE_BED_ISLAND } from '../state/island/rose-bed.ts';
 import { homeWords } from '../state/home.ts';
@@ -67,6 +67,11 @@ function boardOf(p: Play): Omit<CurrentPlay, 'levelId' | 'key' | 'reason'> {
     crossed: p.crossGroups.map((g) => ({ cells: [...g.cells], technique: g.technique, because: [...g.because] })),
     placements: p.placements, undos: p.undos, restarts: p.restarts, hints: p.hints, priorHints: p.priorHints,
   };
+}
+
+/** Whether a saved board holds anything worth coming back to (fireflies, X marks, hints already used). */
+function holds(b: Omit<CurrentPlay, 'levelId' | 'key' | 'reason'>): boolean {
+  return b.placed.length + b.locked.length + b.marks.length + b.crossed.length + b.priorHints + b.hints > 0;
 }
 
 /** What the end-to-end tests read and drive (built only with `--mode e2e`). */
@@ -127,6 +132,12 @@ export class GameApp {
   private giftDay: Day | null = null;
   /** Replays paid today (return-coins plan, 2). */
   private replays: ReplayCount | null = null;
+  /** The last day whose daily garden was solved (return-coins plan, 3). */
+  private dailyDone: Day | null = null;
+  /** A daily garden left mid-play, in its own save slot; only resumed on the day it was opened. */
+  private dailyBoard: CurrentPlay | null = null;
+  /** The day the daily on the board (or the one set aside) was opened for: its first solve pays for that day. */
+  private dailyDay: Day | null = null;
   /**
    * Whether the garden just solved offered its doubler. Not read yet: the Phase 3 midgame adapter, at
    * `logContinue`, must skip its break when this is true.
@@ -222,6 +233,7 @@ export class GameApp {
       go: () => this.leaveHome(),
       settings: () => this.openSettings(),
       journal: () => this.openJournal(),
+      daily: () => this.startDaily(),
     });
     this.journal.onClose = () => {
       this.homeScreen.root.inert = false;
@@ -314,6 +326,9 @@ export class GameApp {
     this.mapSeen = save?.mapSeen ?? new Set();
     this.giftDay = save?.giftDay ?? null;
     this.replays = save?.replays ?? null;
+    this.dailyDone = save?.dailyDone ?? null;
+    this.dailyBoard = save?.daily ?? null;
+    this.dailyDay = save?.dailyDay ?? null;
     this.parked = [...(save?.parked ?? [])];
     this.log = new EventLog(this.install, (save?.session ?? 0) + 1, new Set(this.catalog.levels.keys()), this.wallClock, events.events);
     this.log.dropped = events.dropped;
@@ -328,7 +343,14 @@ export class GameApp {
   private snapshot(): SaveData {
     const p = this.play;
     // A replay is never saved mid-play (it isn't parked either): a saved board waiting to be resumed stays.
-    const current: CurrentPlay | null = p && this.current && !p.solved && this.current.reason !== 'replay'
+    // A daily has its own slot, so the path's board stays saved under it.
+    const onPath = this.current?.reason !== 'replay' && this.current?.reason !== 'daily';
+    // An untouched daily needn't wait: the button serves it fresh again (as `openHome` does).
+    const onBoard = p && this.current?.reason === 'daily' && !p.solved ? boardOf(p) : null;
+    const daily: CurrentPlay | null = onBoard
+      ? (holds(onBoard) ? { levelId: this.current!.id, key: this.catalog.levelKey(this.current!.id), reason: 'daily', ...onBoard } : null)
+      : this.dailyBoard;
+    const current: CurrentPlay | null = p && this.current && !p.solved && onPath
       ? {
         levelId: this.current.id, key: this.catalog.levelKey(this.current.id), reason: this.current.reason,
         ...boardOf(p),
@@ -340,7 +362,7 @@ export class GameApp {
       install: this.install, session: this.log.session, coins: this.wallet.coins, bank: this.wallet.bank,
       solved: pr.solved, history: pr.history, playedReserve: pr.playedReserve, quitMain: pr.quitMain,
       current, parked: this.parked, settings: this.settings, tips: this.tips, mapSeen: this.mapSeen, leaves: pr.leaves ?? new Set(),
-      giftDay: this.giftDay, replays: this.replays,
+      giftDay: this.giftDay, replays: this.replays, dailyDone: this.dailyDone, daily, dailyDay: daily ? this.dailyDay : null,
     };
   }
 
@@ -392,7 +414,11 @@ export class GameApp {
       this.emit({ type: 'session_start', platform: this.platform.name, coins: this.wallet.coins });
       // A tab left open overnight on the island: the new day's gift shows now. On a board it waits for
       // the island to open (welcomeBack runs in showHome), where it can be seen.
-      if (this.homeScreen.isOpen) this.welcomeBack();
+      if (this.homeScreen.isOpen) {
+        this.welcomeBack();
+        // A new day may bring a new daily garden (or end a finished one's "done for today").
+        this.homeScreen.setDaily(this.dailyState());
+      }
       this.scheduleSave();
     } else {
       this.visibleSince = Date.now();
@@ -455,10 +481,23 @@ export class GameApp {
   private startReplay(id: string): void {
     if (!this.journal.isOpen || !this.session.isSolved(id) || this.adShowing || this.settingsSheet.isOpen) return;
     this.journal.close();
+    this.setAsideWaiting();
+    this.attempt = this.session.attempt(id);
+    this.show({ id, reason: 'replay' }, new Play(this.catalog.board(id), this.catalog.solution(id), this.clock, {}, this.rules(id)));
+    this.emit({ type: 'level_start', level: id, reason: 'replay', attempt: this.attempt });
+    this.screen.focusMap();
+    this.scheduleSave();
+  }
+
+  /**
+   * Before a garden off the path (a replay or the daily) takes the board: whatever was waiting is set
+   * aside, so the path brings it back as it was.
+   */
+  private setAsideWaiting(): void {
     // A board left waiting behind the island (untouched this sitting, but maybe a retry with its
     // fireflies and used hints) is parked, not recorded as a quit: the player didn't give up on it.
     const play = this.play, cur = this.current;
-    if (play && cur && !play.solved && cur.reason !== 'replay') {
+    if (play && cur && !play.solved && cur.reason !== 'daily') {
       play.pause();
       this.platform.gameplayStop();
       this.emit({
@@ -467,8 +506,8 @@ export class GameApp {
       });
       // An empty board needn't wait: the path serves it fresh again. One holding anything comes back as it was.
       const b = boardOf(play);
-      const holds = b.placed.length + b.locked.length + b.marks.length + b.crossed.length + b.priorHints + b.hints > 0;
-      if (holds && this.catalog.mainIds.has(cur.id)) this.park({ levelId: cur.id, key: this.catalog.levelKey(cur.id), reason: cur.reason, ...b });
+      // A replay is never parked (it is outside the path), only ended.
+      if (holds(b) && cur.reason !== 'replay' && this.catalog.mainIds.has(cur.id)) this.park({ levelId: cur.id, key: this.catalog.levelKey(cur.id), reason: cur.reason, ...b });
       this.play = null;
       this.current = null;
     }
@@ -479,11 +518,67 @@ export class GameApp {
       this.park(saved);
       this.launchSave = null;
     }
-    this.attempt = this.session.attempt(id);
-    this.show({ id, reason: 'replay' }, new Play(this.catalog.board(id), this.catalog.solution(id), this.clock, {}, this.rules(id)));
-    this.emit({ type: 'level_start', level: id, reason: 'replay', attempt: this.attempt });
+  }
+
+  // ---------------------------------------------------------------- the daily garden
+
+  /**
+   * The last daily solved, as far as today is concerned: a day saved over `MAX_DAYS_AHEAD` ahead is
+   * a broken clock (as for the gift), so it counts as none.
+   */
+  private dailyDoneBy(today: Day): Day | null {
+    const d = this.dailyDone;
+    return d !== null && d <= addDays(today, MAX_DAYS_AHEAD) ? d : null;
+  }
+
+  /**
+   * What the island offers for the day's garden (return-coins plan, 3): nothing before chapter 1 is
+   * finished, on a broken clock, or once today's is solved; else a new garden or the one left mid-play.
+   */
+  private dailyState(): DailyOffer {
+    const today = localDay(this.wallClock.now());
+    const first = this.catalog.chapters[0];
+    if (!isDay(today) || !first || !first.levels.every((id) => this.session.isSolved(id))) return null;
+    if (!isLater(today, this.dailyDoneBy(today))) return null;
+    return this.dailyWaiting(today) ? 'resume' : 'new';
+  }
+
+  /** A daily board set aside today, for today's garden (an older one is that day's, and is dropped). */
+  private dailyWaiting(today: Day): boolean {
+    return this.dailyBoard !== null && this.dailyDay === today && this.dailyBoard.levelId === this.catalog.dailyFor(today);
+  }
+
+  /** Today's garden, from the island's button: the board left mid-play today, or a fresh one. */
+  private startDaily(): void {
+    if (!this.homeScreen.isOpen || this.journal.isOpen || this.settingsSheet.isOpen || this.adShowing || this.chapterCard.isOpen) return;
+    if (this.dailyState() === null) return;
+    const today = localDay(this.wallClock.now());
+    const id = this.catalog.dailyFor(today);
+    this.setAsideWaiting();
+    // A board from an earlier day is that day's garden: today's is served instead.
+    const saved = this.dailyWaiting(today) ? this.dailyBoard : null;
+    this.dailyBoard = null;
+    this.dailyDay = today;
+    if (!(saved && this.resume(saved))) {
+      this.attempt = this.session.attempt(id);
+      this.show({ id, reason: 'daily' }, new Play(this.catalog.board(id), this.catalog.solution(id), this.clock, {}, this.rules(id)));
+    }
+    this.emit({ type: 'level_start', level: id, reason: 'daily', attempt: this.attempt });
     this.screen.focusMap();
     this.scheduleSave();
+  }
+
+  /** The daily just solved: `economy.daily`, once for the day it was opened for. Returns the pay. */
+  private payDaily(): number {
+    const day = this.dailyDay;
+    if (day === null || !isDay(day) || !isLater(day, this.dailyDoneBy(day))) return 0;
+    this.dailyDone = day;
+    return this.wallet.creditDaily();
+  }
+
+  /** The daily slot of a save, with its day. */
+  private dailyOf(d: SaveData): Pick<SaveData, 'daily' | 'dailyDay'> {
+    return { daily: d.daily, dailyDay: d.dailyDay };
   }
 
   /** Keep a board to come back to (newest wins, at most `MAX_PARKED`). */
@@ -533,7 +628,9 @@ export class GameApp {
 
   private async checkCode(text: string): Promise<CodeCheck> {
     this.pendingCode = null;
-    const device = { install: this.install, session: this.log.session, settings: this.settings, giftDay: this.giftDay, replays: this.replays };
+    const device = {
+      install: this.install, session: this.log.session, settings: this.settings, giftDay: this.giftDay, replays: this.replays, dailyDone: this.dailyDone,
+    };
     const r = await readGardenCode(text, this.catalog, Date.now(), device, browserCodec);
     if (!r.ok) return { ok: false, message: CODE_MESSAGES[r.why] };
     // Problems mean parts of the code were dropped (a level this build doesn't have); the rest is safe to use.
@@ -558,7 +655,8 @@ export class GameApp {
     this.saveTimer = null;
     const load = (key: string) => this.platform.load(key).catch(() => null);
     // The gift's day is this device's now, not the one captured when the code was checked (maybe yesterday).
-    const raw = serializeSave({ ...save, giftDay: this.giftDay, replays: this.replays }, this.catalog);
+    // Likewise the day's replay count, the daily solved and a daily left mid-play: all this device's.
+    const raw = serializeSave({ ...save, giftDay: this.giftDay, replays: this.replays, dailyDone: this.dailyDone, ...this.dailyOf(this.snapshot()) }, this.catalog);
     // A player's garden is never silently lost: this one goes to the backup slot first (the same
     // slot a save from another version is kept in), so a wrong code can still be recovered.
     await this.platform.save(`${SAVE_KEY}-backup`, serializeSave(this.snapshot(), this.catalog)).catch(() => undefined);
@@ -688,6 +786,24 @@ export class GameApp {
     cancelFlights();
     this.cancelCues();
     const play = this.play, cur = this.current;
+    // A daily left unsolved goes to its own slot (the island's daily button brings it back today);
+    // it never waits behind the island, where the path's button would resume it.
+    if (play && cur && !play.solved && cur.reason === 'daily') {
+      play.pause();
+      this.platform.gameplayStop();
+      this.emit({
+        type: 'level_end', level: cur.id, reason: cur.reason, attempt: this.attempt, outcome: 'quit', seconds: play.seconds,
+        placements: play.placements, undos: play.undos, restarts: play.restarts, hints: play.hints,
+      });
+      this.emit({ type: 'daily', level: cur.id, outcome: 'quit' });
+      const b = boardOf(play);
+      this.dailyBoard = holds(b) ? { levelId: cur.id, key: this.catalog.levelKey(cur.id), reason: 'daily', ...b } : null;
+      this.play = null;
+      this.current = null;
+      this.showHome();
+      this.flushSave();
+      return;
+    }
     // Peeking at the island from an untouched board is not a quit: the board waits, unchanged.
     const untouched = play !== null && play.placements === 0 && play.undos === 0 && play.hints === 0 && play.restarts === 0;
     if (play && cur && !play.solved && untouched) {
@@ -945,6 +1061,7 @@ export class GameApp {
       // Until planting ships, every finished chapter grows its own spots (island home plan, assumption 11).
       planted: grownSpots(ROSE_BED, ROSE_BED_ISLAND, new Set(views.flatMap((v, i) => (v.state === 'lit' ? [i + 1] : [])))),
       finished: start.kind === 'finished',
+      daily: this.dailyState(),
       flyFrom: flyFrom !== null && flyFrom >= 0 ? flyFrom : null,
     };
   }
@@ -1016,15 +1133,19 @@ export class GameApp {
 
     const place = this.catalog.place(next.id);
     const chapter = place?.chapter ?? this.chapterForProgress();
-    const dots = chapter.levels.map((id, i): 'done' | 'now' | 'todo' =>
-      place && i === place.index ? 'now' : this.session.isSolved(id) ? 'done' : 'todo');
-    // "3 of 10" beside the difficulty (screen readers hear "Garden 3 of 10"): the row is narrow on phones.
-    const label = place
-      ? `${place.index + 1} of ${chapter.levels.length}`
-      : 'Bonus garden';
     const level = this.catalog.levels.get(next.id);
-    this.screen.setChapter(label, `The ${chapter.area}`, dots, level ? difficultyOf(level.tier) : undefined,
-      place ? `Garden ${label}` : label);
+    const difficulty = level ? difficultyOf(level.tier) : undefined;
+    if (next.reason === 'daily') {
+      // The day's garden belongs to no chapter: no progress track (the title keeps the area's name,
+      // which the moon is placed beside).
+      this.screen.setChapter('Daily', `The ${chapter.area}`, [], difficulty, "Today's garden");
+    } else {
+      const dots = chapter.levels.map((id, i): 'done' | 'now' | 'todo' =>
+        place && i === place.index ? 'now' : this.session.isSolved(id) ? 'done' : 'todo');
+      // "3 of 10" beside the difficulty (screen readers hear "Garden 3 of 10"): the row is narrow on phones.
+      const label = place ? `${place.index + 1} of ${chapter.levels.length}` : 'Bonus garden';
+      this.screen.setChapter(label, `The ${chapter.area}`, dots, difficulty, place ? `Garden ${label}` : label);
+    }
     this.refresh(true);
     this.resumeClock();
     this.platform.gameplayStart();
@@ -1214,8 +1335,9 @@ export class GameApp {
     const chapter = chapterFinishedBy(this.catalog.chapters, cur.id, (id) => this.session.isSolved(id));
     const firstMainSolve = this.catalog.mainIds.has(cur.id) && !this.session.isSolved(cur.id);
     this.solveRun++;
-    const replay = cur.reason === 'replay';
-    const leaf = this.session.earnLeaf(cur.id, play.boardHints);
+    const replay = cur.reason === 'replay', daily = cur.reason === 'daily';
+    // A daily never earns a leaf: the model prices it at `economy.daily`, flat.
+    const leaf = !daily && this.session.earnLeaf(cur.id, play.boardHints);
     // Paid by difficulty, plus the no-hint leaf the first time this garden is solved without a hint.
     // A replay pays today's replay allowance instead (and can still earn the leaf).
     let replayPaid = false;
@@ -1228,6 +1350,9 @@ export class GameApp {
       if (r) this.replays = r.count;
       replayPaid = (r?.pay ?? 0) > 0;
       paid = this.wallet.creditReplay(r?.pay ?? 0, leaf);
+    } else if (daily) {
+      paid = { pay: this.payDaily(), leaf: 0 };
+      this.dailyBoard = null;
     } else {
       paid = this.wallet.creditSolve(this.catalog.levels.get(cur.id)?.tier, leaf);
     }
@@ -1236,8 +1361,8 @@ export class GameApp {
     // The chapter bonus is credited (and saved) now, so a reload can't lose it; the chapter card shows it.
     if (chapter !== null) this.wallet.creditChapter();
     this.chapterMoment = chapter;
-    // A replay stays out of the policy's history: it is played outside the path.
-    if (!replay) this.session.record({ levelId: cur.id, reason: cur.reason, solved: true, seconds: play.seconds, hints: play.hints, endedAt: Date.now() });
+    // A replay or a daily stays out of the policy's history: each is played outside the path.
+    if (!replay && !daily) this.session.record({ levelId: cur.id, reason: cur.reason, solved: true, seconds: play.seconds, hints: play.hints, endedAt: Date.now() });
     // Every garden of the chapter with its leaf: the clean-chapter bonus, once (a chapter finishes once).
     if (chapter !== null && this.chapterClean(chapter)) this.wallet.creditClean();
     this.gardenOffered = firstMainSolve && this.offersGardenDoubler();
@@ -1245,9 +1370,11 @@ export class GameApp {
       type: 'level_end', level: cur.id, reason: cur.reason, attempt: this.attempt, outcome: 'solved', seconds: play.seconds,
       placements: play.placements, undos: play.undos, restarts: play.restarts, hints: play.hints,
     });
+    if (daily) this.emit({ type: 'daily', level: cur.id, outcome: 'solved' });
     this.refresh();
     this.flushSave();
-    const sub = this.solvedLine(cur.id, play.seconds, play.hints, replay ? { paid: replayPaid } : undefined);
+    const sub = daily ? completeLine({ kind: 'daily' }, play.seconds, play.hints)
+      : this.solvedLine(cur.id, play.seconds, play.hints, replay ? { paid: replayPaid } : undefined);
     const coins = garden;
     // The policy is pure: peek whether another garden follows (none after the last one). A chapter's
     // end always offers its card, the build's last chapter included.
@@ -1582,7 +1709,7 @@ export class GameApp {
    * bonus once more. Only a finished ad pays; a cancelled one leaves the offer up. Once per card.
    */
   private async doubleChapterBonus(): Promise<void> {
-    if (!this.chapterCard.isOpen || !this.platform.rewardedAds || this.adShowing) return;
+    if (!this.chapterCard.isOpen || !this.chapterCard.doublerOffered || !this.platform.rewardedAds || this.adShowing) return;
     const run = this.chapterRun;
     if (this.chapterWatchedRun !== run) this.emit({ type: 'offer', kind: 'chapter-doubler', choice: 'watch' });
     this.chapterWatchedRun = run;

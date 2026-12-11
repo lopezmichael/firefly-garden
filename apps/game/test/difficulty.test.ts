@@ -7,7 +7,7 @@ import { difficultyOf } from '../src/state/difficulty.ts';
 
 const LEVELS = join(import.meta.dirname, '../../../levels');
 const read = (f: string): unknown => JSON.parse(readFileSync(join(LEVELS, f), 'utf8'));
-const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), manifest: read('manifest.json') }, PLAYED_CHAPTERS);
+const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') }, PLAYED_CHAPTERS);
 
 describe('difficulty labels', () => {
   it('maps each tier to a word and leaves', () => {

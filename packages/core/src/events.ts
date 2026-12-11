@@ -57,6 +57,8 @@ export type AnalyticsEvent =
   | (Base & { readonly type: 'coins'; readonly delta: number; readonly balance: number; readonly why: CoinWhy })
   /** An optional ad was offered and the player chose: `watch` (the `ad` event says if it finished) or `decline`. */
   | (Base & { readonly type: 'offer'; readonly kind: OfferKind; readonly choice: 'watch' | 'decline' })
+  /** The day's garden was solved, or left unsolved for the island (it can come back the same day). */
+  | (Base & { readonly type: 'daily'; readonly level: string; readonly outcome: 'solved' | 'quit' })
   | (Base & {
       /** The player moves on from a solved garden: whether they lingered or rushed. */
       readonly type: 'continue';
@@ -70,7 +72,7 @@ export type EventType = AnalyticsEvent['type'];
 
 // Typed against NextReason so the two lists cannot drift apart.
 const REASON_FLAGS = {
-  main: true, retry: true, 'warm-up': true, 'breather-after-quit': true, 'breather-after-long': true, 'breather-after-hints': true, replay: true,
+  main: true, retry: true, 'warm-up': true, 'breather-after-quit': true, 'breather-after-long': true, 'breather-after-hints': true, replay: true, daily: true,
 } as const satisfies Record<NextReason, true>;
 const REASONS = new Set<string>(Object.keys(REASON_FLAGS));
 const isCount = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 1e9;
@@ -92,6 +94,7 @@ const FIELDS: Readonly<Record<string, readonly string[]>> = {
   coins: ['delta', 'balance', 'why'],
   continue: ['level', 'choice', 'seconds'],
   offer: ['kind', 'choice'],
+  daily: ['level', 'outcome'],
 };
 const BASE_FIELDS = ['v', 'install', 'at', 'session', 'type'];
 const isText = (v: unknown, max = 64) => typeof v === 'string' && v.length > 0 && v.length <= max;
@@ -163,6 +166,10 @@ export function validateEvent(e: unknown, options: { readonly levels?: ReadonlyS
     case 'offer':
       need('kind', (v) => typeof v === 'string' && (OFFER_KINDS as readonly string[]).includes(v), 'a known offer');
       need('choice', (v) => v === 'watch' || v === 'decline', '"watch" or "decline"');
+      break;
+    case 'daily':
+      need('level', isText, 'a level id');
+      need('outcome', (v) => v === 'solved' || v === 'quit', '"solved" or "quit"');
       break;
     case 'continue':
       need('level', isText, 'a level id');

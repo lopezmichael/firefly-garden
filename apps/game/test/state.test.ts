@@ -10,7 +10,7 @@ import { MAX_BANKED_HINTS, Wallet } from '../src/state/wallet.ts';
 
 const LEVELS = join(import.meta.dirname, '../../../levels');
 const read = (f: string): unknown => JSON.parse(readFileSync(join(LEVELS, f), 'utf8'));
-const DATA = { launch: read('launch.json'), reserve: read('reserve.json'), manifest: read('manifest.json') };
+const DATA = { launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') };
 const CHAPTERS = PLAYED_CHAPTERS;
 const catalog = createCatalog(DATA, CHAPTERS);
 
@@ -51,6 +51,22 @@ describe('catalog', () => {
     expect(() => createCatalog(DATA, ['c999'])).toThrow(CatalogError);
     expect(() => createCatalog({ ...DATA, manifest: { chapters: [{ id: 'c1' }] } }, ['c1'])).toThrow(CatalogError);
     expect(() => createCatalog({ ...DATA, launch: {} }, ['c1'])).toThrow(CatalogError);
+    expect(() => createCatalog({ ...DATA, daily: {} }, ['c1'])).toThrow(CatalogError);
+    expect(() => createCatalog({ ...DATA, daily: { levels: [] } }, ['c1'])).toThrow(CatalogError);
+    // A daily may not reuse a reserve garden's id.
+    expect(() => createCatalog({ ...DATA, daily: DATA.reserve }, ['c1'])).toThrow(CatalogError);
+  });
+
+  it('serves one daily garden a day from the daily pack, outside the path and the reserve', () => {
+    expect(catalog.dailyIds.size).toBe(366);
+    expect(catalog.dailyFor('2026-01-01')).toBe('d-000');
+    expect(catalog.dailyFor('2026-12-11')).toBe('d-344');
+    expect(catalog.dailyFor('2027-01-02')).toBe('d-000');
+    for (const id of catalog.dailyIds) {
+      expect(catalog.mainIds.has(id) || catalog.reserveIds.has(id)).toBe(false);
+      expect(catalog.place(id)).toBeUndefined();
+      expect(catalog.levels.get(id)?.tier).toBeLessThanOrEqual(3);
+    }
   });
 
   it('reads each chapter\'s intro, and refuses one too long for the status card', () => {

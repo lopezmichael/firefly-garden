@@ -13,7 +13,7 @@ import { MAX_BANKED_HINTS } from '../src/state/wallet.ts';
 
 const LEVELS = join(import.meta.dirname, '../../../levels');
 const read = (f: string): unknown => JSON.parse(readFileSync(join(LEVELS, f), 'utf8'));
-const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), manifest: read('manifest.json') }, PLAYED_CHAPTERS);
+const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') }, PLAYED_CHAPTERS);
 const NOW = Date.UTC(2026, 10, 12, 18);
 const INSTALL = '0123456789abcdef0123456789abcdef';
 const id = catalog.mainPath[4]!;
@@ -24,6 +24,8 @@ const wrong = board.paths.find((c) => !catalog.solution(id).has(c))!;
 /** Non-answer path tiles (hint X candidates) and a bush, for the X mark checks. */
 const outside = board.paths.filter((c) => !catalog.solution(id).has(c) && !board.lantern[c]);
 const bush = board.numbered[0]!;
+
+const daily = catalog.dailyFor('2026-12-10');
 
 function good(): SaveData {
   return {
@@ -43,6 +45,10 @@ function good(): SaveData {
     leaves: new Set(catalog.mainPath.slice(0, 2)),
     giftDay: '2026-12-10',
     replays: { day: '2026-12-10', count: 4 },
+    dailyDone: '2026-12-09',
+    daily: { levelId: daily, key: catalog.levelKey(daily), reason: 'daily', placed: [catalog.board(daily).paths.find((c) => catalog.solution(daily).has(c) && !catalog.board(daily).lantern[c])!],
+      locked: [], crossed: [], marks: [], seconds: 40, placements: 2, undos: 0, restarts: 0, hints: 0, priorHints: 0 },
+    dailyDay: '2026-12-10',
   };
 }
 
@@ -108,7 +114,7 @@ describe('save validation (rules.md)', () => {
     const launch = read('launch.json') as { levels: { id: string; twists?: { lanterns?: unknown[] } }[] };
     const lanternLevel = launch.levels.find((l) => (l.twists?.lanterns?.length ?? 0) > 0)!;
     const chapter = manifest.chapters.find((c) => c.levels.includes(lanternLevel.id))!;
-    const cat = createCatalog({ launch, reserve: read('reserve.json'), manifest }, ['c1', chapter.id]);
+    const cat = createCatalog({ launch, reserve: read('reserve.json'), daily: read('daily.json'), manifest }, ['c1', chapter.id]);
     const withLantern = lanternLevel.id;
     const b = cat.board(withLantern);
     const lantern = b.lanterns[0]!;
@@ -234,6 +240,43 @@ describe('map seen chapters (the unlock flight plays once)', () => {
     expect(parseSave(JSON.stringify(raw), catalog, NOW, fresh).data!.leaves.size).toBe(0);
     delete raw.leaves;
     expect(parseSave(JSON.stringify(raw), catalog, NOW, fresh).data!.leaves.size).toBe(0);
+  });
+
+  it('keeps the daily: its last solved day, and a daily board only in its own slot', () => {
+    const back = parseSave(serializeSave(good(), catalog), catalog, NOW, fresh).data!;
+    expect(back.dailyDone).toBe('2026-12-09');
+    expect(back.daily).toEqual(good().daily);
+    expect(back.dailyDay).toBe('2026-12-10');
+    // Undated, a daily board can't be told from the same garden a year on: it is dropped.
+    for (const bad of [undefined, '2026-02-30', 7]) {
+      const undated = parseSave(tamper((o) => { if (bad === undefined) delete o.dailyDay; else o.dailyDay = bad; }), catalog, NOW, fresh);
+      expect(undated.data!.daily).toBeNull();
+      expect(undated.data!.dailyDay).toBeNull();
+    }
+    for (const bad of ['2026-02-30', 20261209, null, {}]) {
+      const odd = parseSave(tamper((o) => { o.dailyDone = bad; }), catalog, NOW, fresh);
+      expect(odd.data!.dailyDone).toBeNull();
+    }
+    // A daily slot holds only a daily, played as one.
+    const asMain = parseSave(tamper((o) => { (o.daily as Record<string, unknown>).reason = 'main'; }), catalog, NOW, fresh);
+    expect(asMain.data!.daily).toBeNull();
+    expect(asMain.problems.some((p) => p.startsWith('daily'))).toBe(true);
+    const pathInDaily = parseSave(tamper((o) => { o.daily = { ...(o.current as object), reason: 'daily' }; }), catalog, NOW, fresh);
+    expect(pathInDaily.data!.daily).toBeNull();
+    // And no daily ever stands in for a path garden: not as the current board, parked, solved or in history.
+    const dailyAsCurrent = parseSave(tamper((o) => { o.current = { ...(o.daily as object), reason: 'main' }; }), catalog, NOW, fresh);
+    expect(dailyAsCurrent.data!.current).toBeNull();
+    const dailyCurrent = parseSave(tamper((o) => { o.current = o.daily; }), catalog, NOW, fresh);
+    expect(dailyCurrent.data!.current).toBeNull();
+    const dailyParked = parseSave(tamper((o) => { o.parked = [{ ...(o.daily as object), reason: 'retry' }]; }), catalog, NOW, fresh);
+    expect(dailyParked.data!.parked).toEqual([]);
+    const dailySolved = parseSave(tamper((o) => { o.solved = [...(o.solved as string[]), daily]; }), catalog, NOW, fresh);
+    expect(dailySolved.data!.solved.has(daily)).toBe(false);
+    const dailyHistory = parseSave(tamper((o) => {
+      o.history = [...(o.history as object[]), { levelId: daily, reason: 'main', solved: true, seconds: 10, hints: 0, endedAt: NOW - 10 }];
+    }), catalog, NOW, fresh);
+    expect(dailyHistory.data!.history.some((h) => h.levelId === daily)).toBe(false);
+    expect(parseSave(tamper((o) => { delete o.dailyDone; delete o.daily; }), catalog, NOW, fresh).data!.daily).toBeNull();
   });
 
   it('keeps the day\'s replay count only when it is a real day and a small whole count', () => {

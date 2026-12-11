@@ -46,7 +46,7 @@ describe('the "light can cross" tip', () => {
   it('fires in a real chapter 1 garden: some first-crossing move exists on the opening levels', () => {
     const LEVELS = join(import.meta.dirname, '../../../levels');
     const read = (f: string): unknown => JSON.parse(readFileSync(join(LEVELS, f), 'utf8'));
-    const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), manifest: read('manifest.json') }, ['c1']);
+    const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') }, ['c1']);
     let gardensWithTip = 0;
     for (const id of catalog.mainPath) {
       const p = new Play(catalog.board(id), catalog.solution(id), { now: () => 0 });

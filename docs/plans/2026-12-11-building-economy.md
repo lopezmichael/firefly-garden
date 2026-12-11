@@ -351,7 +351,8 @@ prices and rates come from the simulation and the Rose Bed mock.
 - [x] The events to measure it, planned in `docs/references/analytics.md` (2026-12-11).
 - [x] The fast-player question: they lag one island by design, and a clean-chapter bonus of 100 (Michael, 2026-12-11).
 - [x] Price the Rose Bed's catalog piece by piece: 23 spots, 1,515 coins (`apps/game/src/state/island/catalog.ts`,
-      2026-12-11). The model checks it: 49% on time, first purchase within 3 gardens. The method and
+      2026-12-11). The model checks it: 47% on time (49% before the model's daily garden waited for
+      chapter 1, as the game offers it), first purchase within 3 gardens. The method and
       the lessons for later worlds are in `docs/design/world-economy.md`.
 - [ ] Price the other launch islands the same way (`docs/design/world-economy.md`, section 9).
 - [x] Extend the simulation. The targets hold at today's amounts and are in

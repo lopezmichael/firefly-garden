@@ -6,6 +6,7 @@ import { PLAYER_CONFIG, solvePay, validateEvent } from '@firefly/core';
 import type { E2EHooks } from '../src/ui/app.ts';
 import { everyStatus } from '../test/status-samples.ts';
 import { displayCell } from '../src/view/layout.ts';
+import { dailyIndex } from '../src/state/days.ts';
 
 /**
  * Smoke test for the friends build (Phase 2 plan, I): the game loads, a garden
@@ -508,6 +509,123 @@ test('replays pay up to the day\'s cap, then the card says they pay again tomorr
     .toEqual(['solved', 'solved', 'quit']);
 });
 
+
+const dailyOn = (day: string) => `d-${String(dailyIndex(day, 366)).padStart(3, '0')}`;
+
+test('the daily garden: offered once chapter 1 glows, kept mid-play in its own slot, paid once a day, and Next carries on the path', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
+  await open(page);
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  const daily = page.locator('.ff-home-daily');
+  // Not before chapter 1 is finished. A path board with a firefly is left waiting.
+  await page.evaluate(({ ids, id }) => {
+    window.__ff.markSolved(ids);
+    window.__ff.openLevel(id);
+  }, { ids: chapters[0]!.slice(0, -1), id: chapters[0]!.at(-1)! });
+  await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
+  await expect(page.locator('.ff-island')).toBeVisible();
+  await expect(daily).toBeHidden();
+  await page.locator('.ff-home-go').click();
+  await page.evaluate((ids) => window.__ff.markSolved(ids), chapters[0]!);
+  await page.evaluate((id) => window.__ff.openLevel(id), chapters[1]![0]!);
+  await expect.poll(async () => (await level(page)).id).toBe(chapters[1]![0]);
+  await page.evaluate(() => document.fonts.ready);
+  await tapCell(page, (await level(page)).answer[0]!);
+  // Saved as the current board; the island opens over it after a reload.
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(daily).toBeVisible();
+  await expect(daily).toHaveAccessibleName("Today's garden");
+
+  // Today's garden: a firefly, then back to the island. It waits in its own slot, through a reload.
+  await daily.click();
+  await expect.poll(async () => (await level(page)).id).toBe(dailyOn('2026-12-11'));
+  await expect(page.locator('.ff-chapter-label')).toContainText('Daily');
+  await tapCell(page, (await level(page)).answer[0]!);
+  await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
+  await expect(daily).toHaveAccessibleName("Back to today's garden");
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(daily).toHaveAccessibleName("Back to today's garden");
+  await daily.click();
+  await expect.poll(async () => (await level(page)).id).toBe(dailyOn('2026-12-11'));
+  expect((await level(page)).placed).toHaveLength(1);
+  // A reload while it is on the board keeps it too.
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(daily).toHaveAccessibleName("Back to today's garden");
+  await daily.click();
+  await expect.poll(async () => (await level(page)).placed.length).toBe(1);
+  await page.evaluate(() => document.fonts.ready);
+
+  // Solved: the day's coins, flat (no leaf, no doubler), and the policy never hears of it.
+  const before = (await page.evaluate(() => window.__ff.wallet())).coins;
+  await solveByTaps(page);
+  await expect(page.locator('.ff-complete')).toBeVisible();
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(before + economy.daily!);
+  await expect(page.locator('.ff-complete-sub')).toHaveText(/^Today's garden is glowing\. Solved in \d+:\d\d\.$/);
+  await expect(page.locator('.ff-complete-double')).toBeHidden();
+  const events = await page.evaluate(() => window.__ff.events());
+  expect(events.filter((e) => e.type === 'daily').map((e) => e.outcome)).toEqual(['quit', 'solved']);
+  expect(events.filter((e) => e.type === 'coins').at(-1)).toEqual(expect.objectContaining({ why: 'daily', delta: economy.daily }));
+  expect(events.filter((e) => e.type === 'level_start').at(-1)).toEqual(expect.objectContaining({ reason: 'daily' }));
+  expect(await page.evaluate((id) => window.__ff.isSolved(id), dailyOn('2026-12-11'))).toBe(false);
+  // Next carries on the path: the board left for the island comes back with its firefly.
+  await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  await page.locator('.ff-complete-next').click();
+  await expect.poll(async () => (await level(page)).id).toBe(chapters[1]![0]);
+  expect((await level(page)).placed).toHaveLength(1);
+
+  // Done for today: no button, even after a reload. Tomorrow brings the next garden, paid again.
+  await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
+  await expect(page.locator('.ff-island')).toBeVisible();
+  await expect(daily).toBeHidden();
+  await page.reload();
+  await expect(page.locator('.ff-island')).toBeVisible();
+  await expect(daily).toBeHidden();
+  await page.clock.setFixedTime(new Date(2026, 11, 12, 9, 0));
+  await page.reload();
+  await daily.click();
+  await expect.poll(async () => (await level(page)).id).toBe(dailyOn('2026-12-12'));
+  await page.evaluate(() => document.fonts.ready);
+  const next = (await page.evaluate(() => window.__ff.wallet())).coins;
+  await solveByTaps(page);
+  await expect(page.locator('.ff-complete')).toBeVisible();
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(next + economy.daily!);
+});
+
+test('a daily left from yesterday gives way to today\'s, and a clock moved back pays no second daily', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 11, 23, 0));
+  await open(page);
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  await page.evaluate((ids) => window.__ff.markSolved(ids), chapters[0]!);
+  await page.reload();
+  const daily = page.locator('.ff-home-daily');
+  await daily.click();
+  await expect.poll(async () => (await level(page)).id).toBe(dailyOn('2026-12-11'));
+  await page.evaluate(() => document.fonts.ready);
+  await tapCell(page, (await level(page)).answer[0]!);
+  await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
+  await page.waitForTimeout(400);
+  // After midnight yesterday's board is gone: today's garden starts fresh.
+  await page.clock.setFixedTime(new Date(2026, 11, 12, 8, 0));
+  await page.reload();
+  await expect(daily).toHaveAccessibleName("Today's garden");
+  await daily.click();
+  await expect.poll(async () => (await level(page)).id).toBe(dailyOn('2026-12-12'));
+  expect((await level(page)).placed).toHaveLength(0);
+  await page.evaluate(() => document.fonts.ready);
+  await solveByTaps(page);
+  await expect(page.locator('.ff-complete')).toBeVisible();
+  await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  await page.locator('.ff-complete-next').click();
+  // The clock moved back a day: nothing is offered until the day already paid has passed.
+  await page.clock.setFixedTime(new Date(2026, 11, 11, 12, 0));
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(daily).toBeHidden();
+});
+
 test('three free one-tap hints per garden, then a video: a cancelled ad credits nothing and is silent; a finished one credits hints; coins never pay', async ({ page }) => {
   await open(page);
   // The last garden of the build: big enough that three hints and a few fireflies leave it unsolved.
@@ -989,7 +1107,8 @@ test('the build\'s last chapter ends on the ending card, then the finished islan
   expect(await page.locator('.ff-island-flier').count()).toBe(0);
   await expect(page.locator('.ff-home-go')).toBeDisabled();
   await expect(page.locator('.ff-home-go')).toContainText('Every garden glows');
-  await expect(page.locator('.ff-island').getByRole('button', { name: 'Settings' })).toBeFocused();
+  // Every path garden glows: today's garden is what is left to play, so it takes focus.
+  await expect(page.locator('.ff-home-daily')).toBeFocused();
   await expect(page.locator('.ff-island-stone-item[data-state="lit"]')).toHaveCount(chapters.length);
 });
 
@@ -1449,6 +1568,11 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
     await page.setViewportSize(size);
     await page.goto('/');
     await expect(page.locator('.ff-home')).toBeVisible();
+    // Chapter 1 finished, so today's garden takes its row above the big button too.
+    await page.waitForFunction(() => window.__ff != null);
+    await page.evaluate(() => window.__ff.markSolved(window.__ff.chapters()[0]!));
+    await page.reload();
+    await expect(page.locator('.ff-home-daily')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     // The longest words the home screen can say.
     await page.evaluate(() => {
@@ -1469,6 +1593,9 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
     });
     expect(fits).toEqual({ caption: true, label: true, sub: true });
     const [title, say, actions, coins] = [await box('.ff-home-title'), await box('.ff-home-say'), await box('.ff-home-actions'), await box('.ff-home-coins')];
+    const daily = await box('.ff-home-daily'), go = await box('.ff-home-go');
+    expect(daily.b).toBeLessThanOrEqual(go.t);
+    expect(daily.l).toBeGreaterThanOrEqual(actions.l - 0.5);
     for (const r of [say, actions, coins]) {
       expect(r.l).toBeGreaterThanOrEqual(0);
       expect(r.r).toBeLessThanOrEqual(size.width);

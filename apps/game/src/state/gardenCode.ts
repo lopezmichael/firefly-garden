@@ -48,6 +48,8 @@ export interface DeviceFields {
   readonly giftDay: Day | null;
   /** This device's replays paid today, kept for the same reason. */
   readonly replays: ReplayCount | null;
+  /** This device's last daily solved, kept for the same reason. (A daily board mid-play isn't in a code; the game keeps its own.) */
+  readonly dailyDone: Day | null;
 }
 
 /** The player-facing line for each problem (plain, never blaming). */
@@ -76,8 +78,12 @@ export async function writeGardenCode(d: SaveData, catalog: Catalog, codec: Code
   delete json.install;
   delete json.session;
   delete json.settings;
-  delete json.giftDay; // the day's gift and replay count stay with the device
+  // The day's gift, replay count and daily (solved, or left mid-play) stay with the device.
+  delete json.giftDay;
   delete json.replays;
+  delete json.dailyDone;
+  delete json.daily;
+  delete json.dailyDay;
   // A code may be posted publicly: when each garden was played is kept only to the day.
   if (Array.isArray(json.history)) {
     for (const h of json.history as Record<string, unknown>[]) if (typeof h.endedAt === 'number') h.endedAt = h.endedAt - (h.endedAt % DAY_MS);
@@ -122,12 +128,13 @@ export async function readGardenCode(text: string, catalog: Catalog, now: number
   // copies own data properties (a "__proto__" key stays a plain key), and parseSave reads own keys only.
   let merged: string;
   try {
-    const { giftDay: _gift, replays: _replays, ...theirs } = json as Record<string, unknown>;
+    const { giftDay: _gift, replays: _replays, dailyDone: _dailyDone, daily: _daily, dailyDay: _dailyDay, ...theirs } = json as Record<string, unknown>;
     merged = JSON.stringify({
       ...theirs, install: device.install, session: device.session,
       settings: { sound: device.settings.sound, motion: device.settings.motion },
       ...(device.giftDay !== null ? { giftDay: device.giftDay } : {}),
       ...(device.replays !== null ? { replays: device.replays } : {}),
+      ...(device.dailyDone !== null ? { dailyDone: device.dailyDone } : {}),
     });
   } catch {
     // JSON nested deep enough to overflow the stack (it parses, but won't stringify back).

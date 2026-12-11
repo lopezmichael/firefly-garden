@@ -32,11 +32,12 @@ far, so the last one per session counts. A level resumed after a reload logs no 
 | --- | --- | --- |
 | `session_start` | App opened or returned to after a break | platform, coins |
 | `session_end` | App hidden or closed | seconds |
-| `level_start` | A level is shown | level, reason (`main`, `retry`, `warm-up`, `breather-*`), attempt |
+| `level_start` | A level is shown | level, reason (`main`, `retry`, `warm-up`, `breather-*`, `replay`, `daily`), attempt |
 | `level_end` | Solved or abandoned | outcome, active seconds, placements, undos, restarts, hints |
 | `hint` | A hint is used | source (`free` from the garden's allowance, `ad`, `bank`; `coins` in logs from before 2026-11-28), step (which grader step it revealed) |
 | `ad` | An ad finishes or fails | kind (`midgame`, `rewarded`), completed, seconds |
-| `coins` | Balance changes | delta, balance, why (`solve`, `hint`, `doubler`, `start`, `chapter`, `leaf`, `clean`, `welcome`, `replay`, `garden-doubler`; schema also allows `daily` and `build` as those land) |
+| `coins` | Balance changes | delta, balance, why (`solve`, `hint`, `doubler`, `start`, `chapter`, `leaf`, `clean`, `welcome`, `replay`, `daily`, `garden-doubler`; schema also allows `build` as planting lands) |
+| `daily` | The day's garden is solved, or left unsolved for the island (it can come back the same day) | level, outcome (`solved`, `quit`) |
 | `continue` | The player moves on from a solved garden | level, choice (`next`, `map`: to the garden home, its name kept from the old map), seconds from the solve to the tap |
 
 ## Planned for the building economy (not built yet)
@@ -49,11 +50,11 @@ so the economy model's guessed habits can be refit. Each goes through `validateE
 | `coins.why` gains `leaf`, `clean` (the clean-chapter bonus), `daily`, `welcome`, `replay`, `garden-doubler` and `build` (a negative delta) | Balance changes from the new sources, and spending | as today | Where coins come from, and how fast they're spent |
 | `offer` (live) | An optional ad is offered: `garden-doubler` (declined when the player moves on), `chapter-doubler` (declined on Start), `hint-video` (declined on Not now or closing the sheet) | kind, choice (`watch`, `decline`) | Ad take for each offer (the `ad` event says whether it finished) |
 | `build` (new) | A piece is planted, or a spot changed | island, spot, piece, price, balance | What players buy and in what order, and how long they save for wonders |
-| `daily` (new) | The daily garden is solved or abandoned | outcome, streak | How often players do the daily garden |
 | `session_start.online` (new field) | App opened | whether the device was online | How much play happens offline (see the plan's offline note) |
 
 Days played per week already comes from `session_start`, and replays from `level_start` and
-`level_end` with the `replay` reason (live: a garden played again from the journal).
+`level_end` with the `replay` reason (live: a garden played again from the journal). The `daily`
+event is live without a streak: the streak comes with the gentle streak itself (rewards plan, Phase 3).
 
 ## What each Phase 1 model is refit from
 
