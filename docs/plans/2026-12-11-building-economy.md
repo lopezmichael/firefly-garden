@@ -273,6 +273,38 @@ check on it.
    drive the prices. They should be refit from the playtest's analytics before launch. Method D
    re-runs in seconds when they change.
 
+## Measuring it
+
+There is no database. The data comes in stages (`docs/references/analytics.md`):
+1. **Playtests:** each player's play log stays in their own browser storage. Playtesters copy it
+   from Settings → Play log and send it back.
+2. **Portal launch:** the same events go to the portal's analytics. Before then, check which
+   custom events each portal's dashboard actually shows, and its consent rules.
+3. **Only if portal dashboards fall short:** a small pipeline of our own.
+
+The model's habits are refit from these events. The events the building economy adds (new coin
+reasons, `offer`, `build`, `daily`, `session_start.online`) are listed in the analytics doc and
+are built with the coin sources.
+
+## Later: players going offline to avoid ads (Michael, 2026-12-11)
+
+To think through before launch. What holds today, and the leanings so far:
+
+- **What going offline does now.** A rewarded ad that fails credits nothing
+  (`docs/references/rules.md`), so offline players simply don't get the doublers or the extra hint
+  video. A midgame ad that fails must let play go on, never freeze it. So going offline only skips
+  midgame ads.
+- **On portals** the game and the ad SDK load from the portal, so a player has to go offline
+  mid-session to dodge ads. It's probably rare; `session_start.online` will tell us.
+- **On iOS** the app works fully offline, so playing ad-free offline is easy.
+- **Options:**
+  - Accept it: those players still see ads whenever they're online, and the genre lives with this.
+  - Point them to the "remove ads" purchase the project plan already has.
+  - Offer the doublers only when an ad can actually load, so an offline player never sees a broken
+    button.
+- **What not to do:** punish offline play (lockouts, coins that won't count). That breaks "cozy,
+  not compulsive", and it would hurt players with poor connections, not only ad dodgers.
+
 ## Questions for Michael
 
 All answered (2026-12-11): pay by difficulty, no gates, no real money, the extra coin sources, the
@@ -288,6 +320,7 @@ prices and rates come from the simulation and the Rose Bed mock.
       Round 2's *A · planting* board is the start.
 - [x] A planning model to compare pricing methods (`scripts/economy-model.ts`, 2026-12-11).
 - [x] Choose the pricing method: D (Michael, 2026-12-11).
+- [x] The events to measure it, planned in `docs/references/analytics.md` (2026-12-11).
 - [ ] Decide the fast-player question (accept that they lag one island, or move value to per-garden coins).
 - [ ] Price the Rose Bed's catalog piece by piece.
 - [ ] Extend the simulation and report. Tune until the targets hold. Add the targets to

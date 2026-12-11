@@ -39,6 +39,22 @@ far, so the last one per session counts. A level resumed after a reload logs no 
 | `coins` | Balance changes | delta, balance, why (`solve`, `hint`, `doubler`, `start`, `chapter`) |
 | `continue` | The player moves on from a solved garden | level, choice (`next`, `map`), seconds from the solve to the tap |
 
+## Planned for the building economy (not built yet)
+
+These are added with the coin sources and island building (`docs/plans/2026-12-11-building-economy.md`),
+so the economy model's guessed habits can be refit. Each goes through `validateEvent` like the rest.
+
+| Change | When | Key fields | Refits |
+| --- | --- | --- | --- |
+| `coins.why` gains `leaf`, `daily`, `welcome`, `replay`, `garden-doubler` and `build` (a negative delta) | Balance changes from the new sources, and spending | as today | Where coins come from, and how fast they're spent |
+| `offer` (new) | An optional ad is offered: the garden doubler, the chapter doubler, the hint video | kind, choice (`watch`, `decline`) | Ad take for each offer (the `ad` event says whether it finished) |
+| `build` (new) | A piece is planted, or a spot changed | island, spot, piece, price, balance | What players buy and in what order, and how long they save for wonders |
+| `daily` (new) | The daily garden is solved or abandoned | outcome, streak | How often players do the daily garden |
+| `session_start.online` (new field) | App opened | whether the device was online | How much play happens offline (see the plan's offline note) |
+
+Days played per week already comes from `session_start`, and replays from `level_start` with a
+replay reason (a new `reason` value, `replay`).
+
 ## What each Phase 1 model is refit from
 
 | Model | Assumption today | Measured by |
@@ -50,4 +66,5 @@ far, so the last one per session counts. A level resumed after a reload logs no 
 | Breather effect (policy) | Assumed 30% fewer leave after a quit | Return rate after `breather-after-quit` versus quits with no breather served |
 | Ad pacing | CrazyGames 3-minute cap, 15 s ads | `ad` events per session |
 | Economy | 3 free hints per garden, then 3 per rewarded ad; coins (60 to start, 10 per solve) only plant the map | `coins` and `hint.source` |
+| Building economy habits (`MODEL.habits` in `scripts/economy-model.ts`) | Minutes a day, days a week, daily-garden habit, replays and ad take per player kind | `session_start` and `session_end`, `daily`, `level_start.reason`, `offer` and `ad`, `coins.why` and `build` |
 | Plan targets | Breathers under 5%, peaks 10 to 25% hint use | `level_end.hints` by level role |
