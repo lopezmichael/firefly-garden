@@ -49,6 +49,7 @@ function good(): SaveData {
     daily: { levelId: daily, key: catalog.levelKey(daily), reason: 'daily', placed: [catalog.board(daily).paths.find((c) => catalog.solution(daily).has(c) && !catalog.board(daily).lantern[c])!],
       locked: [], crossed: [], marks: [], seconds: 40, placements: 2, undos: 0, restarts: 0, hints: 0, priorHints: 0 },
     dailyDay: '2026-12-10',
+    planted: new Map([['path', 'gravel'], ['tree-1', 'round']]),
   };
 }
 
@@ -69,6 +70,30 @@ describe('one-time tips', () => {
   it('default to none when missing or malformed (older saves have no tips)', () => {
     expect(parseSave(tamper((o) => { delete o.tips; }), catalog, NOW, fresh).data!.tips.size).toBe(0);
     expect(parseSave(tamper((o) => { o.tips = 'cross'; }), catalog, NOW, fresh).data!.tips.size).toBe(0);
+  });
+});
+
+describe('planted pieces', () => {
+  it('a save from before planting has none (null): the game seeds it, and nothing is a problem', () => {
+    const { data, problems } = parseSave(tamper((o) => { delete o.planted; }), catalog, NOW, fresh);
+    expect(problems).toEqual([]);
+    expect(data!.planted).toBeNull();
+    // Written back, a null planting stays absent.
+    expect(JSON.parse(serializeSave({ ...good(), planted: null }, catalog))).not.toHaveProperty('planted');
+  });
+
+  it('drops an unknown look and an unknown spot, and keeps a later chapter\'s planting (paid for, never taken back)', () => {
+    // Only four of chapter 1's gardens are solved, yet the chapter 4 tree stays planted.
+    const { data, problems } = parseSave(tamper((o) => { o.planted = { path: 'gravel', 'tree-4': 'round', 'bed-1': 'lava', moat: 'deep' }; }), catalog, NOW, fresh);
+    expect([...data!.planted!]).toEqual([['path', 'gravel'], ['tree-4', 'round']]);
+    expect(problems).toEqual(expect.arrayContaining(['planted.bed-1: not one of its looks; dropped', 'planted: dropped 1 unknown spots']));
+  });
+
+  it('plants nothing (but keeps the rest of the save) when planted is not an object', () => {
+    const { data, problems } = parseSave(tamper((o) => { o.planted = ['path', 'gravel']; }), catalog, NOW, fresh);
+    expect(data!.planted!.size).toBe(0);
+    expect(data!.coins).toBe(70);
+    expect(problems).toContain('planted is not an object');
   });
 });
 

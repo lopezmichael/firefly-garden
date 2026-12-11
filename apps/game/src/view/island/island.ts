@@ -28,6 +28,8 @@ export interface DrawOptions {
   readonly stones?: boolean;
   /** Draw with this palette instead of the island's world's (a silhouette). */
   readonly theme?: Theme;
+  /** Leave out the soil plinth under the tiles (a piece drawn on its own, for the plant sheet). */
+  readonly plinth?: false;
 }
 
 /** A piece's scale when its layout gives none: the boards' sizes. */
@@ -56,6 +58,22 @@ function prop(kit: Kit, ground: Ground, p: Prop, t: Tile): Shape[] {
     // A chapter stone: small, a marker along the path rather than a monument.
     case 'stone': return kit.stone(x, y, s, 15);
   }
+}
+
+/**
+ * Only these pieces, as they stand on the island (the landing drops a newly planted piece in over
+ * the island baked without it). Back to front, as the island orders them.
+ */
+export function drawPieces(r: ResolvedIsland, props: readonly Prop[], opt: DrawOptions = {}): Shape[] {
+  const T: Theme = opt.theme ?? worldTheme(r.island.world);
+  const ground = new Ground(opt.frame ?? ISLAND_FRAME, T);
+  const kit = new Kit(T);
+  return [...props]
+    .sort((p, q) => p.i + p.j + p.sub - (q.i + q.j + q.sub) || p.i - q.i)
+    .flatMap((p) => {
+      const t = r.tiles.get(tileKey(p.i, p.j));
+      return t ? prop(kit, ground, p, t) : [];
+    });
 }
 
 export function drawIsland(r: ResolvedIsland, opt: DrawOptions = {}): Shape[] {
@@ -87,7 +105,7 @@ export function drawIsland(r: ResolvedIsland, opt: DrawOptions = {}): Shape[] {
   items.sort((p, q) => p.key[0] - q.key[0] || p.key[1] - q.key[1] || p.key[2] - q.key[2]);
 
   return [
-    ...ground.plinth([...r.tiles.values()].map((t) => [t.i, t.j] as const)),
+    ...(opt.plinth === false ? [] : ground.plinth([...r.tiles.values()].map((t) => [t.i, t.j] as const))),
     ...items.flatMap((x) => x.shapes),
     ...r.waterfalls.flatMap((w) => ground.waterfall(w.i0, w.i1, w.j, w.e, w.drop)),
   ];

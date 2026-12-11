@@ -287,22 +287,38 @@ So the new pay and the simulator's targets land before any price is shown.
 
 ### Slice 4: planting
 
-- [ ] `state/island/planted.ts`: the save's planted pieces (`spot → look`), parsed as untrusted against
-      the island's spots and each spot's looks; unknown entries are dropped with a problem noted,
-      as `save.ts` does for `mapSeen`. Unit tests for good, unknown, duplicate and wrong-type input.
-      The save schema's version goes up, and older saves load with nothing planted. Garden codes
-      (`state/gardenCode.ts`) carry planted pieces too, through the same parser.
-- [ ] Buying: the wallet spends coins (`coins.why: 'build'`), it can never go negative, and a spot
-      is bought once. Free swaps between a spot's looks.
-- [ ] The island draws what is planted. Empty spots stay grass, and glow only when the cheapest
-      open spot is affordable. The coin chip's badge follows the same rule.
-- [ ] The spot sheet (*Planting 2*): the looks that fit, one price, balance and what is left after,
-      "Plant for N" and "Not now"; reopening a planted spot offers free swaps.
-- [ ] The landing (*Planting 3*): the piece drops in with sparkles; reduced motion lands it still.
-- [ ] Analytics: `build` and `offer` events and the new `coins.why` values, as planned in
-      `docs/references/analytics.md`.
-- [ ] `/security-review` (saved progress is touched).
-- [ ] Evidence: the three planting screenshots beside the boards.
+- [x] `state/island/planted.ts`: the save's planted pieces (`spot → look`), parsed as untrusted against
+      the island's spots, the catalog and each spot's looks (only looks the island draws); a spot
+      built on another needs it planted. Unknown entries are dropped with a problem noted. Unit tests
+      for good, unknown, stranded and wrong-type input. A spot's chapter gates *buying* it (spot
+      chapter k opens once chapters 1 to k − 1 glow, the economy model's `chapterStartAt`), never
+      *keeping* it: a planting was paid for, and a later change to a chapter's gardens must not take
+      it back (review finding). **Changed from the plan: no new save
+      version.** A version bump would start every older save fresh; instead an absent `planted`
+      reads as null and the game seeds it with what had grown by chapter (assumption 11). Garden
+      codes carry planted pieces through the same parser.
+- [x] Buying: `Wallet.spend` (`coins.why: 'build'`) refuses anything it can't cover or that isn't a
+      positive whole price, so the balance never goes negative; a spot is bought once (the sheet's
+      answer is checked again against the spots open after it closes; nothing in the game can change
+      them while the modal sheet is open, so that check is defensive and has no test). Free swaps
+      between a spot's looks. Focus returns to the spot (or the chip's sprout, else Continue), and a
+      coin change while the island is open (the welcome gift, the chapter doubler) refreshes which
+      spots glow.
+- [x] The island draws what is planted. Empty spots stay grass under a dashed sprout ring, gold and
+      pulsing when the coins cover them. The coin chip's sprout badge shows when any open spot is
+      affordable and opens the cheapest. Spots whose looks draw nothing yet (the bridge, drawn with
+      the chain; the cottage pots) are not offered.
+- [x] The spot sheet (*Planting 2*): the looks that fit, each drawn alone on its card
+      (`view/island/thumb.ts`), one price, balance and what is left after (or how many more to go),
+      "Plant for N" and "Not now"; reopening a planted spot offers free swaps. Looks have names, not
+      the board's one-line descriptions (none are written yet).
+- [x] The landing (*Planting 3*): the island is baked without the new pieces, which drop in over it
+      (`pcland`: 0.9 s, a bounce) with six pollen motes, then the island is baked with them. A pan, a
+      resize or motion turned off lands it at once; reduced motion lands it still.
+- [x] Analytics: the `build` event and `coins.why: 'build'`, in core's schema and
+      `docs/references/analytics.md` (`offer` shipped with the doublers).
+- [x] `/security-review` (saved progress is touched): no findings; the two reviewers' findings are fixed.
+- [x] Evidence: the three planting screenshots beside the boards.
 
 - [ ] Price the other seven islands with `docs/design/world-economy.md` as their content ships.
 

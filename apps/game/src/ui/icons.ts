@@ -33,6 +33,9 @@ const ICONS = {
   forward: '<path d="M9 6 L15 12 L9 18" stroke-width="2"></path>',
   // Not one of the twelve: the island's daily garden (a calendar page with the day's sun).
   today: '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5" stroke-width="1.9"></rect><path d="M4.5 10 H19.5 M8.5 3.5 V7 M15.5 3.5 V7" stroke-width="1.8"></path><circle class="ff-i-gold" cx="12" cy="15" r="2.4" stroke-width="1.4"></circle>',
+  // Not one of the twelve: an island spot to plant, and the coin chip's badge (the Planting boards' sprout).
+  sprout: '<path d="M12 19 V12" stroke-width="1.5"></path><path class="ff-i-leaf" d="M12 14 C8.7 13.7 7 11 7.7 9.3 C10.3 9.3 12 11.3 12 14 Z" stroke-width="1.2"></path>'
+    + '<path class="ff-i-leaf-hi" d="M12 12.7 C15 11.7 17 9.3 16.7 7.7 C14 7.7 12 9.7 12 12.7 Z" stroke-width="1.2"></path><path d="M8 19.3 H16" stroke-width="1.3" opacity="0.5"></path>',
   // Not one of the twelve: the hint sheet's rewarded-video button.
   video: '<rect x="3" y="5" width="18" height="14" rx="3" stroke-width="1.9"></rect><path class="ff-i-ink" d="M10 9 L15 12 L10 15 Z"></path>',
 } as const;

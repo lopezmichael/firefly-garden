@@ -28,6 +28,7 @@ function garden(): SaveData {
     playedReserve: new Set(), quitMain: new Set(),
     current: { levelId: id, key: catalog.levelKey(id), reason: 'main', placed: [solution[1]!], locked: [solution[0]!], crossed: [], marks: [], seconds: 12, placements: 3, undos: 1, restarts: 0, hints: 1, priorHints: 0 },
     parked: [], settings: { sound: false, motion: 'off' }, tips: new Set(['cross']), mapSeen: new Set(), leaves: new Set(catalog.mainPath.slice(0, 2)), giftDay: '2026-12-10', replays: null, dailyDone: null, daily: null, dailyDay: null,
+    planted: new Map([['bed-1', 'bloom']]),
   };
 }
 
@@ -55,6 +56,8 @@ describe('garden code', () => {
     expect(r.save.install).toBe(device.install);
     expect(r.save.session).toBe(9);
     expect(r.save.settings).toEqual(device.settings);
+    // What was planted travels with the garden, read through the same checks as a save.
+    expect(r.save.planted).toEqual(g.planted);
   });
 
   it('never carries the install id (two devices must not share one)', async () => {

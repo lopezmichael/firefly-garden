@@ -5,6 +5,10 @@ import type { Catalog } from './catalog.ts';
 import { isTechnique } from './play.ts';
 import type { CrossGroup } from './play.ts';
 import { HISTORY_CAP } from './session.ts';
+import { ROSE_BED } from './island/catalog.ts';
+import { openByChapters, parsePlanted, serializePlanted } from './island/planted.ts';
+import { ROSE_BED_ISLAND } from './island/rose-bed.ts';
+import type { Planted } from './island/types.ts';
 import { isTipId, TIP_IDS } from './teach.ts';
 import type { TipId } from './teach.ts';
 import { MAX_BANKED_HINTS, MAX_COINS } from './wallet.ts';
@@ -107,6 +111,13 @@ export interface SaveData {
   readonly daily: CurrentPlay | null;
   /** The day the saved daily board was opened on: without one the board is dropped (it can't be dated). */
   readonly dailyDay: Day | null;
+  /**
+   * The Rose Bed island's planted pieces (spot → look), each checked against the island and its
+   * catalog (`parsePlanted`). null when the save has none: a save from before planting, which the
+   * game seeds with what had grown by chapter so nothing disappears (island home plan,
+   * assumption 11). Absent is not a new schema version, so older saves keep their progress.
+   */
+  readonly planted: Planted | null;
 }
 
 export interface ParsedSave {
@@ -375,6 +386,7 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
     dailyDone: parseDay(own(json, 'dailyDone'), 'dailyDone', problems),
     daily: null,
     dailyDay: null,
+    planted: parseSavedPlanted(own(json, 'planted'), problems),
   };
   // A daily board is only kept with the day it was opened on (the pack repeats after 366 days).
   const dailyDay = parseDay(own(json, 'dailyDay'), 'dailyDay', problems);
@@ -398,6 +410,17 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
     }
   }
   return { data, problems };
+}
+
+/** The Rose Bed's planting: null when absent (a save from before planting), else every entry checked. */
+function parseSavedPlanted(v: unknown, problems: string[]): Planted | null {
+  if (v === undefined) return null;
+  return parsePlanted(v, ROSE_BED_ISLAND, ROSE_BED, problems);
+}
+
+/** Which Rose Bed spots this solved set has opened for buying. */
+export function plantOpen(catalog: Catalog, solved: ReadonlySet<string>) {
+  return openByChapters(catalog.chapters.filter((c) => c.area === ROSE_BED_ISLAND.area).map((c) => c.levels), solved);
 }
 
 /** Chapters the map has shown finished: known chapter ids only, each finished by this save's own solved set. */
@@ -450,6 +473,7 @@ export function serializeSave(d: SaveData, catalog: Catalog): string {
     ...(d.replays !== null ? { replays: { day: d.replays.day, count: d.replays.count } } : {}),
     ...(d.dailyDone !== null ? { dailyDone: d.dailyDone } : {}),
     ...(d.daily !== null && d.dailyDay !== null ? { daily: play(d.daily), dailyDay: d.dailyDay } : {}),
+    ...(d.planted !== null ? { planted: serializePlanted(d.planted, ROSE_BED_ISLAND) } : {}),
   });
 }
 

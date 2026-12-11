@@ -36,8 +36,9 @@ far, so the last one per session counts. A level resumed after a reload logs no 
 | `level_end` | Solved or abandoned | outcome, active seconds, placements, undos, restarts, hints |
 | `hint` | A hint is used | source (`free` from the garden's allowance, `ad`, `bank`; `coins` in logs from before 2026-11-28), step (which grader step it revealed) |
 | `ad` | An ad finishes or fails | kind (`midgame`, `rewarded`), completed, seconds |
-| `coins` | Balance changes | delta, balance, why (`solve`, `hint`, `doubler`, `start`, `chapter`, `leaf`, `clean`, `welcome`, `replay`, `daily`, `garden-doubler`; schema also allows `build` as planting lands) |
+| `coins` | Balance changes | delta, balance, why (`solve`, `hint`, `doubler`, `start`, `chapter`, `leaf`, `clean`, `welcome`, `replay`, `daily`, `garden-doubler`, `build`: a planted piece, a negative delta) |
 | `daily` | The day's garden is solved, or left unsolved for the island (it can come back the same day) | level, outcome (`solved`, `quit`) |
+| `build` | A piece is planted on an island spot (price paid), or a planted spot changes look (price 0) | island, spot, piece (the look's id), price, balance after |
 | `continue` | The player moves on from a solved garden | level, choice (`next`, `map`: to the garden home, its name kept from the old map), seconds from the solve to the tap |
 
 ## Planned for the building economy (not built yet)
@@ -49,7 +50,7 @@ so the economy model's guessed habits can be refit. Each goes through `validateE
 | --- | --- | --- | --- |
 | `coins.why` gains `leaf`, `clean` (the clean-chapter bonus), `daily`, `welcome`, `replay`, `garden-doubler` and `build` (a negative delta) | Balance changes from the new sources, and spending | as today | Where coins come from, and how fast they're spent |
 | `offer` (live) | An optional ad is offered: `garden-doubler` (declined when the player moves on), `chapter-doubler` (declined on Start), `hint-video` (declined on Not now or closing the sheet) | kind, choice (`watch`, `decline`) | Ad take for each offer (the `ad` event says whether it finished) |
-| `build` (new) | A piece is planted, or a spot changed | island, spot, piece, price, balance | What players buy and in what order, and how long they save for wonders |
+| `build` (live) | A piece is planted, or a spot changed | island, spot, piece, price, balance | What players buy and in what order, and how long they save for wonders |
 | `session_start.online` (new field) | App opened | whether the device was online | How much play happens offline (see the plan's offline note) |
 
 Days played per week already comes from `session_start`, and replays from `level_start` and

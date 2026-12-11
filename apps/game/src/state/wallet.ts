@@ -126,6 +126,17 @@ export class Wallet {
     if (bonus > 0) this.change(bonus, 'chapter');
   }
 
+  /**
+   * Plants a piece (island home plan, slice 4): takes `price` coins, logged as `build`. Refused,
+   * changing nothing, when the price isn't a positive whole number or the balance can't cover it,
+   * so the balance never goes below zero.
+   */
+  spend(price: number): boolean {
+    if (!Number.isInteger(price) || price <= 0 || price > this.coinsValue) return false;
+    this.change(-price, 'build');
+    return true;
+  }
+
   private change(delta: number, why: CoinReason): void {
     this.coinsValue = Math.min(MAX_COINS, Math.max(0, this.coinsValue + delta));
     this.listener.coins?.(delta, this.coinsValue, why);

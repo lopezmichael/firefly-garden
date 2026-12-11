@@ -306,6 +306,36 @@
   flex: 1; min-height: 46px; border-radius: 0; border: 0; background: transparent; color: var(--ff-sumi); font-size: 16px;
 }
 .ff-sheet .ff-segment[aria-checked='true'] { background: var(--ff-sumi); color: var(--ff-paper); }
+/* The plant sheet (the Planting 2 board): the spot's name and band, the looks as cards, the money line, "Plant for N". */
+.ff-plant { gap: 10px; }
+.ff-plant-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ff-plant-band { margin: 0; font-size: 12px; font-weight: 700; color: var(--ff-sumi-quiet); white-space: nowrap; }
+.ff-plant-looks { display: flex; gap: 8px; }
+.ff-sheet .ff-plant-look {
+  position: relative; flex: 1 1 0; min-width: 0; min-height: 0; padding: 10px 4px 8px; flex-direction: column; gap: 6px;
+  border: 1.5px solid var(--ff-paper-rule); border-radius: 12px; background: var(--ff-paper-track); color: var(--ff-sumi);
+  font-size: 14px; font-weight: 700;
+}
+.ff-sheet .ff-plant-look[aria-checked='true'] { border: 2.5px solid var(--ff-sumi); background: var(--ff-paper); }
+.ff-plant-look:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
+.ff-plant-thumb { display: block; max-width: 100%; height: auto; }
+.ff-plant-look-name { line-height: 1.2; text-align: center; }
+.ff-plant-tick {
+  position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%;
+  border: 1.5px solid var(--ff-sumi); background: var(--ff-moss-hi); display: none;
+}
+.ff-plant-tick::after {
+  content: ''; position: absolute; left: 6.5px; top: 3.5px; width: 5px; height: 9px;
+  border: solid var(--ff-sumi); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.ff-plant-look[aria-checked='true'] .ff-plant-tick { display: block; }
+.ff-plant-money { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; color: var(--ff-sumi-soft); }
+.ff-plant-money[hidden] { display: none; }
+.ff-plant-money p { margin: 0; display: flex; align-items: center; gap: 6px; }
+.ff-plant-price { display: inline-flex; align-items: center; gap: 4px; }
+.ff-plant-price .ff-coin { width: 15px; height: 15px; }
+.ff-sheet .ff-plant-go { border: 2px solid var(--ff-sumi); background: var(--ff-moss-hi); color: var(--ff-sumi); font-size: 17px; }
+.ff-sheet .ff-plant-go:disabled { opacity: 0.5; cursor: default; }
 
 .ff-gear {
   width: 44px; height: 44px; flex-shrink: 0; box-sizing: border-box; border-radius: 10px; border: 2px solid var(--ff-sumi);
@@ -680,6 +710,47 @@
 @keyframes ff-stone-land { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
 .ff-home[data-motion='reduced'] .ff-island-stone-item[data-landed='true'] .ff-island-stone::after { animation: none; opacity: 0; }
 .ff-island-flier { position: absolute; }
+/* Planting (island home plan, slice 4; the Planting boards). Each spot a button over its tile: an open
+   spot shows a sprout in a dashed ring, gold and pulsing when the coins cover it; a planted spot with
+   other looks is an invisible button over its piece. */
+.ff-island-spots { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.ff-island-spot-item { position: absolute; left: 0; top: 0; }
+.ff-island-spot {
+  position: absolute; width: calc(34px * var(--ff-stone-k, 1)); height: calc(34px * var(--ff-stone-k, 1)); min-width: 28px; min-height: 28px;
+  transform: translate(-50%, -50%); box-sizing: border-box; padding: 0; border-radius: 50%; cursor: pointer; pointer-events: auto;
+  display: flex; align-items: center; justify-content: center; color: var(--ff-sumi);
+  border: 1.5px dashed var(--ff-paper-quiet); background: color-mix(in srgb, var(--ff-paper) 22%, transparent);
+  touch-action: none;
+}
+.ff-island-spot .ff-icon { width: 70%; height: 70%; }
+.ff-island-spot-item[data-afford='true'] .ff-island-spot { border: 2px dashed var(--ff-gold); background: color-mix(in srgb, var(--ff-gold) 22%, transparent); }
+.ff-island-spot-item[data-afford='true'] .ff-island-spot::after {
+  content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid var(--ff-gold); pointer-events: none;
+  animation: ff-spot-pulse 2.2s ease-out infinite;
+}
+@keyframes ff-spot-pulse { from { transform: scale(1); opacity: 0.85; } to { transform: scale(1.45); opacity: 0; } }
+.ff-home[data-motion='reduced'] .ff-island-spot-item[data-afford='true'] .ff-island-spot::after { animation: none; opacity: 0.6; }
+.ff-island-spot-item[data-state='planted'] .ff-island-spot { border: 0; background: transparent; width: calc(40px * var(--ff-stone-k, 1)); height: calc(40px * var(--ff-stone-k, 1)); }
+.ff-island-spot:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
+.ff-i-leaf { fill: var(--ff-leaf); stroke: var(--ff-sumi); }
+.ff-i-leaf-hi { fill: var(--ff-moss-hi); stroke: var(--ff-sumi); }
+/* The coin chip's sprout: a small round badge on its corner when the coins cover a spot; it opens the cheapest. */
+.ff-home-sprout {
+  position: absolute; right: -10px; top: -12px; width: 26px; height: 26px; box-sizing: border-box; padding: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--ff-sumi);
+  border: 2px solid var(--ff-sumi); background: var(--ff-paper-warm);
+}
+.ff-home-sprout[hidden] { display: none; }
+.ff-home-sprout .ff-icon { width: 20px; height: 20px; }
+.ff-home-sprout:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
+/* A planted piece dropping in (only made with motion on), and the pollen bursting round it. */
+.ff-island-piece { position: absolute; pointer-events: none; }
+.ff-island-pollen {
+  position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; pointer-events: none;
+  background: var(--ff-gold); box-shadow: 0 0 6px var(--ff-gold); opacity: 0; animation: ff-pollen 0.9s ease-out forwards;
+}
+@keyframes ff-pollen { 0% { transform: scale(0.4); opacity: 0; } 25% { opacity: 1; } 100% { transform: scale(1.6) translateY(-8px); opacity: 0; } }
+.ff-home[data-motion='reduced'] .ff-island-pollen { animation: none; display: none; }
 /* "N of M glow" and the button that opens the chapter list. */
 .ff-home-count-row { display: flex; justify-content: center; align-items: baseline; gap: 10px; }
 .ff-island-list-btn {

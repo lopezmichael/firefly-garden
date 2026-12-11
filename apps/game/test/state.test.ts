@@ -343,6 +343,20 @@ describe('wallet', () => {
     expect(w.creditClean()).toBe(eco.cleanChapter);
     expect(log.at(-1)).toEqual([eco.cleanChapter, 'clean']);
   });
+
+  it('spends on planting, logged as build, and never below zero', () => {
+    const log: [number, number, string][] = [];
+    const w = new Wallet({ coins: 50, bank: 0 }, { coins: (d, b, why) => log.push([d, b, why]) });
+    expect(w.spend(45)).toBe(true);
+    expect(w.coins).toBe(5);
+    expect(log).toEqual([[-45, 5, 'build']]);
+    // Too dear, or not a real price: refused, nothing changes and nothing is logged.
+    for (const bad of [6, 0, -10, 2.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(w.spend(bad)).toBe(false);
+    expect(w.coins).toBe(5);
+    expect(log).toHaveLength(1);
+    expect(w.spend(5)).toBe(true);
+    expect(w.coins).toBe(0);
+  });
 });
 
 describe('session', () => {

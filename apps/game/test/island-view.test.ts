@@ -6,7 +6,8 @@ import { ROSE_BED_ISLAND } from '../src/state/island/rose-bed.ts';
 import { fullyPlanted, resolveIsland } from '../src/state/island/types.ts';
 import type { Planted } from '../src/state/island/types.ts';
 import { CONTENT, fireflyAnchors, MAX_FIREFLIES, MIN_ZOOM, placeIsland } from '../src/view/island/fit.ts';
-import { drawIsland, ISLAND_FRAME } from '../src/view/island/island.ts';
+import { drawIsland, drawPieces, ISLAND_FRAME } from '../src/view/island/island.ts';
+import { pieceBox, pieceIsland } from '../src/view/island/thumb.ts';
 import { GLOW_STOPS, isGlow, toSvg } from '../src/view/island/paint.ts';
 import type { Shape } from '../src/view/island/paint.ts';
 
@@ -108,5 +109,39 @@ describe('placing the island on screen (view/island/fit)', () => {
     expect(fireflyAnchors(ROSE_BED_ISLAND, ISLAND_FRAME, 12)).toEqual(fireflyAnchors(ROSE_BED_ISLAND, ISLAND_FRAME, 12));
     // A new garden adds a firefly; the others stay where they were.
     expect(fireflyAnchors(ROSE_BED_ISLAND, ISLAND_FRAME, 13).slice(0, 12)).toEqual(fireflyAnchors(ROSE_BED_ISLAND, ISLAND_FRAME, 12));
+  });
+});
+
+describe('a look on its own (the plant sheet cards) and the landing', () => {
+  it('draws only the spot and what the look adds, its lowest tile on the ground', () => {
+    for (const spot of ROSE_BED_ISLAND.spots) {
+      for (const look of spot.looks) {
+        const r = pieceIsland(ROSE_BED_ISLAND, spot, look);
+        expect(Math.min(...[...r.tiles.values()].map((t) => t.e)), `${spot.id}/${look.id}`).toBeLessThanOrEqual(0);
+        expect(r.props).toEqual(look.props ?? []);
+        // Every piece stands on a tile the card draws; a window has its wall.
+        for (const p of r.props) expect(r.tiles.has(`${p.i},${p.j}`), `${spot.id}/${look.id}`).toBe(true);
+        for (const f of r.faces) expect(r.tiles.has(`${f.i},${f.j}`), `${spot.id}/${look.id}`).toBe(true);
+        const box = pieceBox(r);
+        expect(box.w > 0 && box.h > 0 && Number.isFinite(box.x + box.y), `${spot.id}/${look.id}`).toBe(true);
+        // Nothing of the island beside the spot: the cottage never shows on a card.
+        expect(r.props.some((p) => p.kind === 'cottage')).toBe(false);
+      }
+    }
+  });
+
+  it('draws just the given pieces for the landing, the same shapes the island draws for them', () => {
+    const r = resolveIsland(ROSE_BED_ISLAND, fullyPlanted(ROSE_BED_ISLAND));
+    const tree = ROSE_BED_ISLAND.spots.find((s) => s.id === 'tree-1')!.looks[0]!.props!;
+    const pieces = drawPieces(r, tree);
+    expect(pieces.length).toBeGreaterThan(0);
+    const all = new Set(drawIsland(r).map((s) => JSON.stringify(s)));
+    for (const s of pieces) expect(all.has(JSON.stringify(s))).toBe(true);
+    expect(drawPieces(r, [])).toEqual([]);
+  });
+
+  it('leaves out the plinth only when asked', () => {
+    const r = resolveIsland(ROSE_BED_ISLAND, new Map());
+    expect(drawIsland(r, { plinth: false }).length).toBeLessThan(drawIsland(r).length);
   });
 });

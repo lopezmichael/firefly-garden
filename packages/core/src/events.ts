@@ -59,6 +59,8 @@ export type AnalyticsEvent =
   | (Base & { readonly type: 'offer'; readonly kind: OfferKind; readonly choice: 'watch' | 'decline' })
   /** The day's garden was solved, or left unsolved for the island (it can come back the same day). */
   | (Base & { readonly type: 'daily'; readonly level: string; readonly outcome: 'solved' | 'quit' })
+  /** A piece was planted on an island spot (price paid), or a planted spot swapped to another look (price 0). */
+  | (Base & { readonly type: 'build'; readonly island: string; readonly spot: string; readonly piece: string; readonly price: number; readonly balance: number })
   | (Base & {
       /** The player moves on from a solved garden: whether they lingered or rushed. */
       readonly type: 'continue';
@@ -95,6 +97,7 @@ const FIELDS: Readonly<Record<string, readonly string[]>> = {
   continue: ['level', 'choice', 'seconds'],
   offer: ['kind', 'choice'],
   daily: ['level', 'outcome'],
+  build: ['island', 'spot', 'piece', 'price', 'balance'],
 };
 const BASE_FIELDS = ['v', 'install', 'at', 'session', 'type'];
 const isText = (v: unknown, max = 64) => typeof v === 'string' && v.length > 0 && v.length <= max;
@@ -170,6 +173,11 @@ export function validateEvent(e: unknown, options: { readonly levels?: ReadonlyS
     case 'daily':
       need('level', isText, 'a level id');
       need('outcome', (v) => v === 'solved' || v === 'quit', '"solved" or "quit"');
+      break;
+    case 'build':
+      for (const k of ['island', 'spot', 'piece']) need(k, (v) => isText(v, 40) && /^[a-z0-9-]+$/.test(v as string), 'a short id');
+      need('price', isCount, 'a count');
+      need('balance', isCount, 'a count');
       break;
     case 'continue':
       need('level', isText, 'a level id');

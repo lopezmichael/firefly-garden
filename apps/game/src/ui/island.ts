@@ -4,11 +4,11 @@ import type { ChainState } from '../state/island/chain.ts';
 import { ROSE_BED_ISLAND } from '../state/island/rose-bed.ts';
 import { resolveIsland } from '../state/island/types.ts';
 import type { Planted, ResolvedIsland } from '../state/island/types.ts';
-import { readColors } from '../view/island/bake.ts';
+import { paint, readColors } from '../view/island/bake.ts';
 import type { Colors } from '../view/island/bake.ts';
 import { CHAIN_CONTENT, fireflyAnchors, placeIsland, toScreen } from '../view/island/fit.ts';
 import { project } from '../view/island/geo.ts';
-import { drawIsland, ISLAND_FRAME } from '../view/island/island.ts';
+import { drawIsland, drawPieces, ISLAND_FRAME } from '../view/island/island.ts';
 import { bridgeShapes, chainBodies, chainCentre, flightPath } from '../view/island/chain.ts';
 import { IslandScene } from '../view/island/scene.ts';
 import type { Placement, SceneState, StoneState } from '../view/island/scene.ts';
@@ -43,12 +43,24 @@ export interface IslandView {
   readonly total: number;
   readonly chapters: readonly ChapterView[];
   readonly planted: Planted;
+  /** The island's spots a button sits on: open ones to plant, planted ones with looks to swap. */
+  readonly spots: readonly SpotView[];
   /** Every garden glows: Continue is disabled and focus goes to Settings. */
   readonly finished: boolean;
   /** A newly finished chapter (its stone's index) whose firefly flies to the next stone now, or null. */
   readonly flyFrom: number | null;
   /** The day's garden: none (yet, or done for today), a new one, or one left mid-play. */
   readonly daily: DailyOffer;
+}
+
+/** An island spot's button (slice 4): open to plant (glowing when affordable), or planted with other looks to swap to. */
+export interface SpotView {
+  readonly id: string;
+  readonly name: string;
+  readonly state: 'open' | 'planted';
+  readonly price: number;
+  /** Open, and the coins cover it: the spot glows and the coin chip wears its sprout. */
+  readonly afford: boolean;
 }
 
 /** What the island offers for the daily garden (return-coins plan, 3). */
@@ -59,7 +71,12 @@ export interface IslandHandlers {
   journal(): void;
   settings(): void;
   daily(): void;
+  /** A spot's button, or the coin chip's sprout (the cheapest spot the coins cover). */
+  plant(spot: string): void;
 }
+
+/** The landing (the *Planting 3* board): the piece drops in with a bounce while pollen bursts. */
+const LAND_MS = 900;
 
 /** The moves between the board and the island at a chapter's end (the board shrinking in, the zoom). */
 export const MOVE_MS = 900;
@@ -111,6 +128,12 @@ export class IslandHome {
   private readonly coinPill = el('div', 'ff-home-coins');
   /** The welcome-back gift, beside the coins for a moment (return-coins plan, 1). */
   private readonly gift = el('p', 'ff-home-gift');
+  /** The coin chip's sprout: shown when the coins cover an open spot; it opens the cheapest. */
+  private readonly sprout = el('button', 'ff-home-sprout');
+  private readonly spots = el('ol', 'ff-island-spots');
+  private spotList: readonly SpotView[] = [];
+  /** A piece dropping in, and the pollen around it (null when none). */
+  private landing: { canvas: HTMLCanvasElement; anim: Animation; done: () => void } | null = null;
   private readonly stones = el('ol', 'ff-island-stones');
   private readonly actions = el('div', 'ff-home-actions');
   /** Today's garden: a smaller outlined button over the big one, so the path stays the main thing. */
@@ -174,7 +197,15 @@ export class IslandHome {
     this.list.hidden = true;
 
     // The gift hangs off the pill's left edge, so it follows the pill whatever its width.
-    this.coinPill.append(coin(), this.coins, this.gift);
+    this.coinPill.append(coin(), this.coins, this.gift, this.sprout);
+    this.sprout.type = 'button';
+    this.sprout.hidden = true;
+    this.sprout.append(icon('sprout'));
+    this.sprout.addEventListener('click', () => {
+      const first = this.spotList.find((v) => v.afford);
+      if (first) this.handlers.plant(first.id);
+    });
+    this.spots.setAttribute('aria-label', 'Places to plant');
     this.gift.hidden = true;
     this.gift.setAttribute('role', 'status');
     // With motion it rises, rests and fades; under reduced motion it simply stays until the next show.
@@ -197,7 +228,7 @@ export class IslandHome {
     this.banner.setAttribute('role', 'status');
     this.banner.hidden = true;
     this.mystery.setAttribute('aria-hidden', 'true');
-    this.root.append(this.stage, this.mystery, this.stones, this.banner, this.settings, this.coinPill, this.card, this.list, this.actions);
+    this.root.append(this.stage, this.mystery, this.spots, this.stones, this.banner, this.settings, this.coinPill, this.card, this.list, this.actions);
     this.watchDrag();
     // Escape closes the chapter sheet (never the inline panel).
     this.root.addEventListener('keydown', (e) => {
@@ -241,15 +272,16 @@ export class IslandHome {
     this.count.textContent = `${view.glowing} of ${view.total} glow`;
     this.goLabel.textContent = view.words.go;
     this.goSub.textContent = view.words.sub;
-    this.coins.textContent = String(view.coins);
-    this.coinPill.setAttribute('aria-label', `${view.coins} coins`);
+    this.setCoins(view.coins);
     this.stones.replaceChildren(...view.chapters.map((c, i) => this.stone(c, i)));
+    this.setSpots(view.spots);
     this.list.replaceChildren(...view.chapters.map((c) => this.chapterRow(c)));
     this.go.disabled = view.finished;
     this.setDaily(view.daily);
     this.stopFlight();
     this.stopWorld();
     this.stopGlide();
+    this.stopLanding();
     this.zoom?.cancel();
     this.zoom = null;
     this.toggleList(false);
@@ -301,10 +333,162 @@ export class IslandHome {
     if (changed && this.isOpen && this.scene) this.layout();
   }
 
-  /** The coin pill, after a change while the island is open (the chapter card's double). */
-  setCoins(coins: number): void {
+  /**
+   * The coin pill, after a change while the island is open (the welcome gift, the chapter card's
+   * double), with the spots as the new balance leaves them (which glow, the chip's sprout).
+   */
+  setCoins(coins: number, spots?: readonly SpotView[]): void {
     this.coins.textContent = String(coins);
     this.coinPill.setAttribute('aria-label', `${coins} coins`);
+    if (spots) this.setSpots(spots);
+  }
+
+  /** The spot buttons and the coin chip's sprout. Focus on a spot's button stays on it. */
+  private setSpots(spots: readonly SpotView[]): void {
+    this.spotList = spots;
+    const focused = document.activeElement instanceof HTMLElement && this.spots.contains(document.activeElement)
+      ? document.activeElement.closest<HTMLElement>('[data-spot]')?.dataset.spot : undefined;
+    this.spots.replaceChildren(...spots.map((v) => {
+      const li = el('li', 'ff-island-spot-item');
+      li.dataset.spot = v.id;
+      li.dataset.state = v.state;
+      li.dataset.afford = String(v.afford);
+      const b = el('button', 'ff-island-spot');
+      b.type = 'button';
+      b.setAttribute('aria-label', v.state === 'planted' ? `${v.name}: planted. Change its look` : `${v.name}: plant for ${v.price} coins`);
+      if (v.state === 'open') b.append(icon('sprout'));
+      b.addEventListener('click', () => this.handlers.plant(v.id));
+      li.append(b);
+      return li;
+    }));
+    const cheapest = spots.find((v) => v.afford);
+    this.sprout.hidden = !cheapest;
+    this.coinPill.dataset.badge = String(!!cheapest);
+    if (cheapest) this.sprout.setAttribute('aria-label', `Plant: ${cheapest.name}, ${cheapest.price} coins`);
+    this.placeSpots();
+    if (focused) this.spots.querySelector<HTMLElement>(`[data-spot="${CSS.escape(focused)}"] button`)?.focus({ preventScroll: true });
+  }
+
+  /**
+   * A piece planted (or a spot's look changed) while the island is open: the coins and spots
+   * update, and the piece drops in on its spot with a bounce and a burst of pollen, then the
+   * island is baked with it. Without motion it is simply there.
+   */
+  plantLanded(view: IslandView, spotId: string): void {
+    if (!this.isOpen || !this.scene || !this.sceneState) return;
+    this.stopLanding();
+    this.view = view;
+    this.setCoins(view.coins, view.spots);
+    this.keepFocus(spotId);
+    const r = resolveIsland(ROSE_BED_ISLAND, view.planted);
+    this.resolved = r;
+    const full = drawIsland(r, { stones: true });
+    const spot = ROSE_BED_ISLAND.spots.find((s) => s.id === spotId);
+    const look = spot?.looks.find((l) => l.id === view.planted.get(spotId));
+    const at = this.at, pieces = look?.props ?? [];
+    const settle = () => this.setShapes(full);
+    if (!spot || !at || this.root.dataset.motion !== 'full') return settle();
+    this.pollen(spot);
+    if (pieces.length === 0) return settle();
+    // The island without the new pieces (its ground and tiles changed already), the pieces dropping in above.
+    const dropping = new Set(pieces);
+    this.setShapes(drawIsland({ ...r, props: r.props.filter((p) => !dropping.has(p)) }, { stones: true }));
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const canvas = el('canvas', 'ff-island-piece');
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.width = Math.max(1, Math.round(ISLAND_FRAME.w * at.k * dpr));
+    canvas.height = Math.max(1, Math.round(ISLAND_FRAME.h * at.k * dpr));
+    canvas.style.width = `${(ISLAND_FRAME.w * at.k).toFixed(1)}px`;
+    canvas.style.height = `${(ISLAND_FRAME.h * at.k).toFixed(1)}px`;
+    canvas.style.left = `${at.x.toFixed(1)}px`;
+    canvas.style.top = `${at.y.toFixed(1)}px`;
+    const g = canvas.getContext('2d');
+    if (!g) return settle();
+    g.setTransform(at.k * dpr, 0, 0, at.k * dpr, 0, 0);
+    this.colors ??= readColors();
+    paint(g, drawPieces(r, pieces), this.colors);
+    // It drops toward its own spot.
+    const p = this.spotPoint(spot);
+    if (p) canvas.style.transformOrigin = `${(p.x - at.x).toFixed(1)}px ${(p.y - at.y).toFixed(1)}px`;
+    this.stage.after(canvas);
+    const anim = canvas.animate(
+      [{ transform: 'translateY(-16px) scale(0.55)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+      { duration: LAND_MS, easing: 'cubic-bezier(0.3, 1.5, 0.5, 1)', fill: 'forwards' },
+    );
+    const done = () => {
+      if (this.landing?.anim !== anim) return;
+      this.landing = null;
+      settle();
+      canvas.remove();
+    };
+    this.landing = { canvas, anim, done };
+    anim.onfinish = done;
+    anim.oncancel = done;
+  }
+
+  /**
+   * After planting, focus goes back where the sheet was opened from if it is still there (the
+   * spot's button, now a swap, or the chip's sprout), else to Continue: never lost to the page.
+   */
+  private keepFocus(spotId: string): void {
+    const a = document.activeElement;
+    if (a instanceof HTMLElement && a !== document.body && this.root.contains(a) && a.isConnected && !a.closest('[hidden]')) return;
+    const spot = this.spots.querySelector<HTMLElement>(`[data-spot="${CSS.escape(spotId)}"] button`);
+    (spot ?? (!this.sprout.hidden ? this.sprout : null))?.focus({ preventScroll: true });
+    if (!spot && this.sprout.hidden) this.focusContinue();
+  }
+
+  /** Lands a piece in the air at once (shown afresh, hidden, moved, motion turned off). */
+  private stopLanding(): void {
+    this.root.querySelectorAll('.ff-island-pollen').forEach((n) => n.remove());
+    const l = this.landing;
+    if (!l) return;
+    l.anim.cancel();
+    l.done();
+  }
+
+  /** Pollen bursting from a spot as its piece lands: a few gold motes, gone when their animation ends. */
+  private pollen(spot: (typeof ROSE_BED_ISLAND.spots)[number]): void {
+    const p = this.spotPoint(spot);
+    if (!p) return;
+    for (let n = 0; n < 6; n++) {
+      const mote = el('span', 'ff-island-pollen');
+      mote.setAttribute('aria-hidden', 'true');
+      const a = (n / 6) * Math.PI * 2 + 0.4, d = 18 + (n % 2) * 10;
+      mote.style.left = `${(p.x + Math.cos(a) * d).toFixed(1)}px`;
+      mote.style.top = `${(p.y + Math.sin(a) * d * 0.6 - 8).toFixed(1)}px`;
+      mote.style.animationDelay = `${n * 60}ms`;
+      mote.addEventListener('animationend', () => mote.remove());
+      this.root.append(mote);
+    }
+  }
+
+  /** New island shapes into the scene (it bakes them on its next frame). */
+  private setShapes(shapes: SceneState['shapes']): void {
+    if (!this.scene || !this.sceneState) return;
+    this.sceneState = { ...this.sceneState, shapes };
+    this.scene.set(this.sceneState);
+  }
+
+  /** A spot's middle, at its ground's height, in the screen's own pixels. */
+  private spotPoint(spot: (typeof ROSE_BED_ISLAND.spots)[number]): { x: number; y: number } | null {
+    if (!this.at) return null;
+    const e = this.resolved?.tiles.get(`${spot.at.i},${spot.at.j}`)?.e ?? 0;
+    const [fx, fy] = project(ISLAND_FRAME, spot.at.i + spot.size / 2, spot.at.j + spot.size / 2, e);
+    return toScreen(this.at, fx, fy);
+  }
+
+  private placeSpots(): void {
+    if (!this.at) return;
+    const k = this.at.k.toFixed(3);
+    for (const li of this.spots.children) {
+      if (!(li instanceof HTMLElement)) continue;
+      const spot = ROSE_BED_ISLAND.spots.find((s) => s.id === li.dataset.spot);
+      const p = spot && this.spotPoint(spot);
+      if (!p) continue;
+      li.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+      li.style.setProperty('--ff-stone-k', k);
+    }
   }
 
   /** The welcome-back gift: `+N from the fireflies` beside the coin pill, which already counts it. */
@@ -448,6 +632,7 @@ export class IslandHome {
   hide(): void {
     this.root.hidden = true;
     this.clearNote();
+    this.stopLanding();
     this.stopFlight();
     this.stopWorld();
     this.stopGlide();
@@ -465,6 +650,7 @@ export class IslandHome {
     this.root.dataset.motion = on ? 'full' : 'reduced';
     this.scene?.setMotion(on);
     if (on) return;
+    this.stopLanding();
     this.stopFlight();
     // A world flight in the air cuts to its end; a glide lands where it was heading.
     this.scene?.endFlock();
@@ -582,9 +768,13 @@ export class IslandHome {
     if (!this.base || !this.scene) return;
     this.pan = this.clampPan(this.pan);
     const k = this.base.k;
+    const moved = !this.at || this.at.x !== this.base.x + this.pan.x * k || this.at.y !== this.base.y + this.pan.y * k || this.at.k !== k;
     this.at = { ...this.base, x: this.base.x + this.pan.x * k, y: this.base.y + this.pan.y * k };
     this.scene.place(this.at);
+    // A piece in the air was drawn where the island was: a move lands it at once.
+    if (moved) this.stopLanding();
     this.placeStones();
+    this.placeSpots();
     this.placeChrome();
   }
 
@@ -631,7 +821,7 @@ export class IslandHome {
     const r = this.root;
     r.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || !this.base || this.drag || !(e.target instanceof Node)) return;
-      if (!this.stage.contains(e.target) && !this.stones.contains(e.target)) return;
+      if (!this.stage.contains(e.target) && !this.stones.contains(e.target) && !this.spots.contains(e.target)) return;
       this.stopGlide();
       this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, px: this.pan.x, py: this.pan.y, t: performance.now(), vx: 0, vy: 0, moved: false };
     });

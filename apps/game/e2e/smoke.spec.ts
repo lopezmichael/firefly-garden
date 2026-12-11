@@ -626,6 +626,152 @@ test('a daily left from yesterday gives way to today\'s, and a clock moved back 
   await expect(daily).toBeHidden();
 });
 
+test('planting: an affordable spot glows, the sheet plants a look for its price once, it stays after a reload, and a swap is free', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
+  await page.goto('/');
+  await expect(page.locator('.ff-home')).toBeVisible();
+  // A new garden: chapter 1's spots are open and the starting coins cover the path.
+  const path = page.locator('.ff-island-spot-item[data-spot="path"]');
+  await expect(path).toHaveAttribute('data-state', 'open');
+  await expect(path).toHaveAttribute('data-afford', 'true');
+  // Chapter 3's spots are not offered yet; the bridge (drawn with the chain) never is.
+  await expect(page.locator('.ff-island-spot-item[data-spot="lamps"], .ff-island-spot-item[data-spot="bridge"]')).toHaveCount(0);
+  await expect(page.locator('.ff-home-sprout')).toBeVisible();
+  const before = (await page.evaluate(() => window.__ff.wallet())).coins;
+
+  await path.locator('button').click();
+  const sheet = page.locator('.ff-plant');
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator('.ff-sheet-title')).toHaveText('The garden path');
+  await expect(sheet.locator('.ff-plant-look')).toHaveCount(3);
+  await expect(sheet.locator('.ff-plant-after')).toHaveText(`${before - 30} left after`);
+  // Not now plants nothing.
+  await sheet.getByRole('button', { name: 'Not now' }).click();
+  await expect(sheet).toBeHidden();
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(before);
+
+  await path.locator('button').click();
+  await sheet.getByRole('radio', { name: 'Gravel' }).click();
+  await expect(sheet.getByRole('radio', { name: 'Gravel' })).toHaveAttribute('aria-checked', 'true');
+  await sheet.locator('.ff-plant-go').click();
+  await expect(sheet).toBeHidden();
+  // Focus comes back to the spot's button (now a swap), never lost to the page.
+  await expect(path.locator('button')).toBeFocused();
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(before - 30);
+  await expect(page.locator('.ff-home-coins-n')).toHaveText(String(before - 30));
+  await expect(path).toHaveAttribute('data-state', 'planted');
+  const builds = () => page.evaluate(() => window.__ff.events().filter((e) => e.type === 'build' || (e.type === 'coins' && e.why === 'build')));
+  expect(await builds()).toEqual([
+    expect.objectContaining({ type: 'coins', delta: -30, balance: before - 30, why: 'build' }),
+    expect.objectContaining({ type: 'build', island: 'rose-bed', spot: 'path', piece: 'gravel', price: 30, balance: before - 30 }),
+  ]);
+  for (const e of await page.evaluate(() => window.__ff.events())) expect(validateEvent(e)).toEqual([]);
+
+  // Saved: after a reload the path is still planted, and the coins still spent.
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(path).toHaveAttribute('data-state', 'planted');
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(before - 30);
+
+  // A swap: the planted look is chosen, and changing it costs nothing.
+  await path.locator('button').click();
+  await expect(sheet.getByRole('radio', { name: 'Gravel' })).toHaveAttribute('aria-checked', 'true');
+  await expect(sheet.locator('.ff-plant-money')).toBeHidden();
+  await expect(sheet.locator('.ff-plant-go')).toHaveText('Keep this look');
+  await sheet.getByRole('radio', { name: 'Moss steps' }).click();
+  await expect(sheet.locator('.ff-plant-go')).toHaveText('Change it, free');
+  await sheet.locator('.ff-plant-go').click();
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(before - 30);
+  await expect.poll(async () => (await builds()).at(-1)).toEqual(expect.objectContaining({ type: 'build', spot: 'path', piece: 'moss', price: 0 }));
+});
+
+test('planting: the welcome gift landing while the island is open makes a spot glow at once', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
+  await page.goto('/');
+  await page.waitForFunction(() => localStorage.getItem('firefly-garden:progress') !== null);
+  // 25 coins: nothing open is affordable (the path is 30) until the next day's gift of 10.
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('poor')) return;
+    sessionStorage.setItem('poor', '1');
+    const key = 'firefly-garden:progress';
+    const o = JSON.parse(localStorage.getItem(key)!) as Record<string, unknown>;
+    o.coins = 25;
+    localStorage.setItem(key, JSON.stringify(o));
+  });
+  await page.reload();
+  await expect(page.locator('.ff-island-spot-item[data-spot="path"]')).toHaveAttribute('data-afford', 'false');
+  await expect(page.locator('.ff-home-sprout')).toBeHidden();
+  await page.waitForTimeout(400);
+  await page.clock.setFixedTime(new Date(2026, 11, 12, 10, 0));
+  await page.reload();
+  await expect(page.locator('.ff-home-coins-n')).toHaveText(String(25 + economy.welcome!));
+  await expect(page.locator('.ff-island-spot-item[data-spot="path"]')).toHaveAttribute('data-afford', 'true');
+  await expect(page.locator('.ff-home-sprout')).toBeVisible();
+});
+
+test('planting: a spot the coins don\'t cover can\'t be planted, and a piece drops in with motion and lands still without', async ({ page, browser }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
+  await page.goto('/');
+  await page.waitForFunction(() => localStorage.getItem('firefly-garden:progress') !== null);
+  // Set the balance before the game reads its save (a script edit after load would be written over).
+  const setCoins = (coins: number) => page.addInitScript((n) => {
+    if (sessionStorage.getItem(`coins-${n}`)) return;
+    sessionStorage.setItem(`coins-${n}`, '1');
+    const key = 'firefly-garden:progress';
+    const o = JSON.parse(localStorage.getItem(key)!) as Record<string, unknown>;
+    o.coins = n;
+    localStorage.setItem(key, JSON.stringify(o));
+  }, coins);
+  await setCoins(35);
+  await page.reload();
+  // 35 coins: the path (30) glows, the front bed (45) is open but doesn't.
+  await expect(page.locator('.ff-island-spot-item[data-spot="path"]')).toHaveAttribute('data-afford', 'true');
+  const bed = page.locator('.ff-island-spot-item[data-spot="bed-1"]');
+  await expect(bed).toHaveAttribute('data-afford', 'false');
+  await bed.locator('button').click();
+  const sheet = page.locator('.ff-plant');
+  await expect(sheet.locator('.ff-plant-after')).toHaveText('10 more to go');
+  await expect(sheet.locator('.ff-plant-go')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+
+  // With motion, the corner tree drops in over the island, then is baked in.
+  await setCoins(200);
+  await page.reload();
+  await page.locator('.ff-island-spot-item[data-spot="tree-1"] button').click();
+  // Watched rather than polled: on a busy machine the 0.9 s drop can be over before a poll.
+  await page.evaluate(() => {
+    const w = window as unknown as { dropped: number };
+    w.dropped = 0;
+    new MutationObserver((rs) => {
+      for (const r of rs) for (const n of r.addedNodes) if (n instanceof HTMLElement && n.classList.contains('ff-island-piece')) w.dropped++;
+    }).observe(document.querySelector('.ff-home')!, { childList: true });
+  });
+  await sheet.locator('.ff-plant-go').click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { dropped: number }).dropped)).toBe(1);
+  await expect(page.locator('.ff-island-piece')).toHaveCount(0);
+  await expect(page.locator('.ff-island-spot-item[data-spot="tree-1"]')).toHaveAttribute('data-state', 'planted');
+
+  // Without motion it is simply there: nothing drops, no pollen.
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  const still = await ctx.newPage();
+  await still.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
+  await still.goto('/');
+  await still.locator('.ff-island-spot-item[data-spot="tree-1"] button').click();
+  await still.evaluate(() => {
+    const w = window as unknown as { dropped: number };
+    w.dropped = 0;
+    new MutationObserver((rs) => {
+      for (const r of rs) for (const n of r.addedNodes) if (n instanceof HTMLElement && /ff-island-(piece|pollen)/.test(n.className)) w.dropped++;
+    }).observe(document.querySelector('.ff-home')!, { childList: true });
+  });
+  await still.locator('.ff-plant .ff-plant-go').click();
+  await expect(still.locator('.ff-island-spot-item[data-spot="tree-1"]')).toHaveAttribute('data-state', 'planted');
+  await still.waitForTimeout(300);
+  expect(await still.evaluate(() => (window as unknown as { dropped: number }).dropped)).toBe(0);
+  await ctx.close();
+});
+
 test('three free one-tap hints per garden, then a video: a cancelled ad credits nothing and is silent; a finished one credits hints; coins never pay', async ({ page }) => {
   await open(page);
   // The last garden of the build: big enough that three hints and a few fireflies leave it unsolved.
