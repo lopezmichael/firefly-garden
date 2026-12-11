@@ -111,6 +111,13 @@ export interface E2EHooks {
   isSolved(id: string): boolean;
   /** Frames the home screen's garden has drawn (it draws none while still). */
   homeFrames(): number;
+  /**
+   * The home camera: its zoom (1 = fitted), the island nearest the middle, whether a zoom is
+   * mid-gesture, and how many blurred (planned) islands the scene has baked.
+   */
+  homeCamera(): { z: number; near: number; live: boolean; blurBakes: number };
+  /** Chain island `n`'s middle on the home screen (CSS pixels from the home's corner), or null. */
+  homeIslandPoint(n: number): { x: number; y: number } | null;
   /** Play the world flight from chain island `from` alone (the game's own plays it when an island is finished). */
   worldFlight(from: number): Promise<void>;
   /** The open garden's cells that are not garden (a shaped garden's open sky). */
@@ -1777,6 +1784,8 @@ export class GameApp {
       },
       isSolved: (id) => this.session.isSolved(id),
       homeFrames: () => this.homeScreen.frames,
+      homeCamera: () => this.homeScreen.camera,
+      homeIslandPoint: (n) => this.homeScreen.islandPoint(n),
       worldFlight: (from) => this.homeScreen.playWorldFlight(from),
       platform: this.platform as TestPlatform,
     };

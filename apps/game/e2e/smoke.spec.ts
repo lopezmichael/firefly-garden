@@ -1670,6 +1670,168 @@ test('on a touch screen a drag that starts on a stone pans the chain', async ({ 
   await ctx.close();
 });
 
+test('island to island: the arrows and dots fly between islands, the island in play\'s dot is ringed, and Home comes back', async ({ page }) => {
+  await page.goto('/');
+  const home = page.locator('.ff-home'), banner = page.locator('.ff-island-banner');
+  await expect(home).toHaveAttribute('data-scene', 'ready');
+  const camera = () => page.evaluate(() => window.__ff.homeCamera());
+  const dots = page.locator('.ff-island-nav-dot');
+  await expect(dots).toHaveCount(3);
+  await expect(dots.nth(0)).toHaveAttribute('data-home', '');
+  await expect(dots.nth(0)).toHaveAttribute('aria-current', 'true');
+  await expect(dots.nth(0)).toHaveAccessibleName('The Rose Bed · your island');
+  await expect(page.getByRole('button', { name: 'Back down the chain' })).toBeDisabled();
+  await page.getByRole('button', { name: 'On up the chain' }).click();
+  await expect.poll(async () => (await camera()).near).toBe(1);
+  await expect(banner).toHaveText('The Orchard · Planned');
+  await expect(dots.nth(1)).toHaveAttribute('aria-current', 'true');
+  await dots.nth(2).click();
+  await expect.poll(async () => (await camera()).near).toBe(2);
+  await expect(page.getByRole('button', { name: 'On up the chain' })).toBeDisabled();
+  await expect(banner).toHaveText('??? · Not yet designed');
+  // Home, from a nav button that has focus, glides back to the island in play.
+  await page.keyboard.press('Home');
+  await expect.poll(async () => (await camera()).near).toBe(0);
+  await expect(banner).toBeHidden();
+  expect((await camera()).z).toBe(1);
+});
+
+test('the map button shows the whole chain (stones hide), a tap on an island flies there, and the button comes back in', async ({ page }) => {
+  await page.goto('/');
+  const home = page.locator('.ff-home');
+  await expect(home).toHaveAttribute('data-scene', 'ready');
+  const camera = () => page.evaluate(() => window.__ff.homeCamera());
+  const map = page.getByRole('button', { name: 'The whole chain' });
+  await expect(map).toHaveAttribute('aria-pressed', 'false');
+  await map.click();
+  await expect.poll(async () => (await camera()).z).toBeLessThan(0.85);
+  await expect.poll(async () => (await camera()).live).toBe(false);
+  await expect(home).toHaveAttribute('data-zoomed', 'out');
+  await expect(map).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.ff-island-stone').first()).toBeHidden();
+  await expect(page.locator('.ff-island-banner')).toBeHidden();
+  // Every island is on screen, inside the space above the nav row.
+  const nav = (await page.locator('.ff-island-nav').boundingBox())!;
+  for (const n of [0, 1, 2]) {
+    const p = (await page.evaluate((i) => window.__ff.homeIslandPoint(i), n))!;
+    expect(p.x).toBeGreaterThan(0);
+    expect(p.x).toBeLessThan(page.viewportSize()!.width);
+    expect(p.y).toBeLessThan(nav.y);
+  }
+  // A tap on the Orchard flies there, back at the fitted zoom.
+  const orchard = (await page.evaluate(() => window.__ff.homeIslandPoint(1)))!;
+  await page.mouse.click(orchard.x, orchard.y);
+  await expect.poll(async () => (await camera()).z).toBe(1);
+  expect((await camera()).near).toBe(1);
+  await expect(home).toHaveAttribute('data-zoomed', 'in');
+  await expect(page.locator('.ff-island-banner')).toHaveText('The Orchard · Planned');
+  // Out and back in again with the button: it comes back to the island it left.
+  await map.click();
+  await expect.poll(async () => (await camera()).z).toBeLessThan(0.85);
+  await map.click();
+  await expect.poll(async () => (await camera()).z).toBe(1);
+  expect((await camera()).near).toBe(1);
+  // At the fitted zoom a tap on the Rose Bed, at the screen's edge, flies back to it.
+  const rose = (await page.evaluate(() => window.__ff.homeIslandPoint(0)))!;
+  await page.mouse.click(Math.min(Math.max(rose.x, 8), page.viewportSize()!.width - 8), Math.min(rose.y, nav.y - 8));
+  await expect.poll(async () => (await camera()).near).toBe(0);
+});
+
+test('ctrl-scroll zooms out about the cursor and settles; a pinch zooms too; the reduced-motion scene then holds still', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await page.goto('/');
+  await expect(page.locator('.ff-home')).toHaveAttribute('data-scene', 'ready');
+  const camera = () => page.evaluate(() => window.__ff.homeCamera());
+  const frames = () => page.evaluate(() => window.__ff.homeFrames());
+  const blurBakes = (await camera()).blurBakes;
+  expect(blurBakes).toBeGreaterThan(0);
+  await page.mouse.move(195, 450);
+  await page.keyboard.down('Control');
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 60);
+  await page.keyboard.up('Control');
+  // Mid-gesture the bakes are scaled; it settles (and rebakes) once the wheel stops.
+  await expect.poll(async () => (await camera()).live).toBe(false);
+  const out = (await camera()).z;
+  expect(out).toBeLessThan(0.6);
+  // The planned island's blur (seconds to raster on a slow phone) is never baked again for a zoom.
+  expect((await camera()).blurBakes).toBe(blurBakes);
+  // Never below the whole chain, never above the fitted island.
+  await page.keyboard.down('Control');
+  for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 200);
+  for (let i = 0; i < 20; i++) await page.mouse.wheel(0, -200);
+  await page.keyboard.up('Control');
+  await expect.poll(async () => (await camera()).live).toBe(false);
+  expect((await camera()).z).toBe(1);
+  await page.waitForTimeout(200);
+  const still = await frames();
+  await page.waitForTimeout(600);
+  expect(await frames()).toBe(still);
+  // Two fingers moving apart and together: the pinch follows them, and lands at once.
+  const cdp = await ctx.newCDPSession(page);
+  const pinch = (type: 'touchStart' | 'touchMove' | 'touchEnd', d: number) => cdp.send('Input.dispatchTouchEvent', {
+    type, touchPoints: type === 'touchEnd' ? [] : [{ x: 195 - d, y: 450, id: 1 }, { x: 195 + d, y: 450, id: 2 }],
+  });
+  await pinch('touchStart', 120);
+  for (let d = 110; d >= 50; d -= 10) await pinch('touchMove', d);
+  expect((await camera()).live).toBe(true);
+  await pinch('touchEnd', 0);
+  await expect.poll(async () => (await camera()).live).toBe(false);
+  expect((await camera()).z).toBeLessThan(0.7);
+  expect((await camera()).blurBakes).toBe(blurBakes);
+  await expect(page.locator('.ff-home-say-title')).toHaveText("Hello, I'm Pip!");
+  await ctx.close();
+});
+
+test('under reduced motion the map button and the dots cut straight to where they go', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await page.goto('/');
+  await expect(page.locator('.ff-home')).toHaveAttribute('data-scene', 'ready');
+  const camera = () => page.evaluate(() => window.__ff.homeCamera());
+  await page.getByRole('button', { name: 'The whole chain' }).click();
+  expect((await camera()).z).toBeLessThan(0.85);
+  await page.locator('.ff-island-nav-dot').nth(1).click();
+  expect(await camera()).toEqual(expect.objectContaining({ z: 1, near: 1, live: false }));
+  // An arrow that reaches the end of the chain hands its focus to the dot it reached.
+  await page.getByRole('button', { name: 'On up the chain' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'On up the chain' })).toBeDisabled();
+  expect(await page.evaluate(() => document.activeElement === document.querySelectorAll('.ff-island-nav-dot')[2])).toBe(true);
+  await ctx.close();
+});
+
+test('two presses of an arrow mid-glide go two islands on', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.ff-home')).toHaveAttribute('data-scene', 'ready');
+  const next = page.getByRole('button', { name: 'On up the chain' });
+  await next.click();
+  await next.click();
+  await expect.poll(async () => (await page.evaluate(() => window.__ff.homeCamera())).near).toBe(2);
+  await page.waitForTimeout(600);
+  expect((await page.evaluate(() => window.__ff.homeCamera())).near).toBe(2);
+});
+
+for (const [w, h] of [[1920, 1080], [1280, 720]] as const) {
+  test(`at ${w} x ${h} the map button zooms out to the whole chain and back in`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/');
+    const home = page.locator('.ff-home');
+    await expect(home).toHaveAttribute('data-scene', 'ready');
+    const map = page.getByRole('button', { name: 'The whole chain' });
+    const z = async () => (await page.evaluate(() => window.__ff.homeCamera())).z;
+    await map.click();
+    await expect(home).toHaveAttribute('data-zoomed', 'out');
+    await expect(map).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.ff-island-stone').first()).toBeHidden();
+    await expect.poll(z).toBeLessThan(1);
+    await map.click();
+    await expect.poll(z).toBe(1);
+    await expect(home).toHaveAttribute('data-zoomed', 'in');
+    await expect(map).toHaveAttribute('aria-pressed', 'false');
+  });
+}
+
 test('the world flight: the fireflies build the bridge as they cross, it lights, and the camera settles on the next island', async ({ page }) => {
   await page.goto('/');
   const home = page.locator('.ff-home');

@@ -5,7 +5,9 @@ import { resolveIsland } from '../state/island/types.ts';
 import type { Island, Planted, ResolvedIsland } from '../state/island/types.ts';
 import { paint, readColors } from '../view/island/bake.ts';
 import type { Colors } from '../view/island/bake.ts';
-import { chainContent, fireflyAnchors, placeIsland, toScreen } from '../view/island/fit.ts';
+import { chainFit, panBy, viewPlacement, zoomAbout } from '../view/island/camera.ts';
+import type { Pt } from '../view/island/camera.ts';
+import { chainContent, CONTENT, fireflyAnchors, placeIsland, toScreen } from '../view/island/fit.ts';
 import { project } from '../view/island/geo.ts';
 import { drawIsland, drawPieces, ISLAND_FRAME } from '../view/island/island.ts';
 import type { Frame } from '../view/island/island.ts';
@@ -102,6 +104,13 @@ const PAN_SLACK = 60;
 const PAN_STEP = 48;
 /** A press that moves less than this is a tap, not a drag. */
 const DRAG_START = 6;
+/** How far from an island's middle (frame pixels) a tap still means that island. */
+const TAP_REACH = 210;
+/** How long after the last ctrl-scroll tick the zoom settles (and the scene rebakes at its size). */
+const WHEEL_SETTLE_MS = 180;
+/** Glides between islands, and to and from the whole chain (ms). */
+const FLY_MS = 450;
+const MAP_MS = 520;
 
 /** How long a tapped stone's chapter shows in the title card before Pip's words come back. */
 const STONE_NOTE_MS = 3200;
@@ -147,6 +156,12 @@ export class IslandHome {
   private readonly goLabel = el('span', 'ff-home-go-label');
   private readonly goSub = el('span', 'ff-home-go-sub');
   private readonly banner = el('p', 'ff-island-banner');
+  /** Island to island: back down the chain, a dot per island, up it, and the whole chain. */
+  private readonly nav = el('nav', 'ff-island-nav');
+  private readonly navPrev = el('button', 'ff-island-nav-arrow');
+  private readonly navNext = el('button', 'ff-island-nav-arrow');
+  private readonly navDots = el('div', 'ff-island-nav-dots');
+  private readonly mapButton = el('button', 'ff-island-nav-map');
   private readonly mystery = el('div', 'ff-island-pill', '???');
   private readonly handlers: IslandHandlers;
   private colors: Colors | null = null;
@@ -156,12 +171,26 @@ export class IslandHome {
   private base: Placement | null = null;
   private at: Placement | null = null;
   /** How far the player has dragged the chain, in frame pixels (so a resize keeps what is in view). */
-  private pan = { x: 0, y: 0 };
+  private pan: Pt = { x: 0, y: 0 };
+  /** The zoom over the fitted island: 1, down to the whole chain in view (`chainFit`). */
+  private z = 1;
+  /** A pinch, ctrl-scroll or zoom glide still moving: the scene scales its bakes until it settles. */
+  private zoomLive = false;
+  /** The zoom that fits the whole chain in the space (`chainFit`), kept from the last layout. */
+  private wholeZ = 1;
+  /** The island an island-to-island glide is heading for (prev and next step on from it mid-glide). */
+  private flyTarget: number | null = null;
+  private wheelTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The island's space on screen (the fitted island fills it; the whole chain fits in it). */
+  private space: { x: number; y: number; w: number; h: number } | null = null;
+  /** Pointers down on the chain, and the pinch two of them make. */
+  private readonly touches = new Map<number, Pt>();
+  private pinch: { ids: readonly number[]; d: number; z: number; mid: Pt; pan: Pt } | null = null;
   private drag: { id: number; x: number; y: number; px: number; py: number; t: number; vx: number; vy: number; moved: boolean } | null = null;
   private dragged = false;
   private glide = 0;
-  /** Where a glide is heading (null for a fling, or none): motion turned off lands it there. */
-  private glideTo: { x: number; y: number } | null = null;
+  /** Where a glide is heading, pan and zoom (null for a fling, or none): motion turned off lands it there. */
+  private glideTo: { x: number; y: number; z: number } | null = null;
   private worldDone: (() => void) | null = null;
   private sceneState: SceneState | null = null;
   /** The island the chain centres on (the current area's), and islands a world flight has reached since. */
@@ -235,8 +264,11 @@ export class IslandHome {
     this.banner.setAttribute('role', 'status');
     this.banner.hidden = true;
     this.mystery.setAttribute('aria-hidden', 'true');
-    this.root.append(this.stage, this.mystery, this.spots, this.stones, this.banner, this.settings, this.coinPill, this.card, this.list, this.actions);
+    this.buildNav();
+    this.root.append(this.stage, this.mystery, this.spots, this.stones, this.banner, this.nav, this.settings, this.coinPill, this.card, this.list, this.actions);
     this.watchDrag();
+    this.watchWheel();
+    this.watchTap();
     // Escape closes the chapter sheet (never the inline panel).
     this.root.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.root.dataset.list === 'open') {
@@ -287,6 +319,8 @@ export class IslandHome {
     this.setDaily(view.daily);
     this.stopFlight();
     this.stopWorld();
+    // Zoom first: a zoom glide stopped after it would settle (and rebake) at a zoom about to go.
+    this.resetZoom();
     this.stopGlide();
     this.stopLanding();
     this.zoom?.cancel();
@@ -298,6 +332,7 @@ export class IslandHome {
     this.arrived.clear();
     this.builtInto.clear();
     this.pan = { x: 0, y: 0 };
+    this.root.dataset.near = String(this.current);
     this.root.hidden = false;
     this.root.dataset.motion = view.motion ? 'full' : 'reduced';
     if (!this.scene) {
@@ -650,6 +685,7 @@ export class IslandHome {
     this.stopLanding();
     this.stopFlight();
     this.stopWorld();
+    this.resetZoom();
     this.stopGlide();
     this.drag = null;
     delete this.root.dataset.panning;
@@ -672,7 +708,9 @@ export class IslandHome {
     const to = this.glideTo;
     this.stopGlide();
     if (to) {
-      this.pan = to;
+      this.pan = { x: to.x, y: to.y };
+      this.z = to.z;
+      this.zoomLive = false;
       this.applyPan();
     }
   }
@@ -735,11 +773,26 @@ export class IslandHome {
     this.root.dataset.split = String(split);
     const card = this.card.getBoundingClientRect(), acts = this.actions.getBoundingClientRect(), top = this.root.getBoundingClientRect();
     const pad = 8;
+    // The island-to-island row sits under the island's space, which keeps clear of it.
+    const navH = this.nav.offsetHeight + 4;
     const area = split
-      ? { x: pad, y: pad, w: Math.max(1, card.left - top.left - 2 * pad), h: h - 2 * pad }
-      : { x: pad, y: card.bottom - top.top + pad, w: w - 2 * pad, h: Math.max(1, acts.top - card.bottom - 2 * pad) };
+      ? { x: pad, y: pad, w: Math.max(1, card.left - top.left - 2 * pad), h: Math.max(1, h - 2 * pad - navH) }
+      : { x: pad, y: card.bottom - top.top + pad, w: w - 2 * pad, h: Math.max(1, acts.top - card.bottom - 2 * pad - navH) };
+    this.space = area;
+    this.nav.style.left = `${(area.x + area.w / 2).toFixed(0)}px`;
+    this.nav.style.top = `${(area.y + area.h + 2).toFixed(0)}px`;
     // Wide, the chain shows beside the panel: the island, its bridge and the next island's near half.
     this.base = placeIsland(ISLAND_FRAME, area, { w, h }, split ? chainContent(this.nextUp()) : undefined);
+    const wasOut = this.zoomedOut();
+    this.wholeZ = this.chainView().z;
+    // When the whole chain already fits at the fitted zoom, there is nothing to zoom out to.
+    this.mapButton.hidden = this.wholeZ > 0.98;
+    // A resize while zoomed out (a phone turned) frames the whole chain afresh in the new space.
+    if (wasOut && !this.glide && !this.pinch) {
+      const v = this.mapView();
+      this.pan = v.pan;
+      this.z = v.z;
+    } else this.z = this.clampZoom(this.z);
     this.applyPan();
     this.placeList(split && h >= LIST_INLINE_H);
   }
@@ -780,7 +833,7 @@ export class IslandHome {
   private clampPan(p: { x: number; y: number }): { x: number; y: number } {
     const ends = CHAIN.map((_, n) => this.panTo(n));
     const xs = ends.map((e) => e.x), ys = ends.map((e) => e.y);
-    const slack = PAN_SLACK / (this.base?.k ?? 1);
+    const slack = PAN_SLACK / ((this.base?.k ?? 1) * this.z);
     const clamp = (v: number, lo: number, hi: number) => Math.max(lo - slack, Math.min(hi + slack, v));
     return { x: clamp(p.x, Math.min(...xs), Math.max(...xs)), y: clamp(p.y, Math.min(...ys), Math.max(...ys)) };
   }
@@ -789,10 +842,18 @@ export class IslandHome {
   private applyPan(): void {
     if (!this.base || !this.scene) return;
     this.pan = this.clampPan(this.pan);
-    const k = this.base.k;
-    const moved = !this.at || this.at.x !== this.base.x + this.pan.x * k || this.at.y !== this.base.y + this.pan.y * k || this.at.k !== k;
-    this.at = { ...this.base, x: this.base.x + this.pan.x * k, y: this.base.y + this.pan.y * k };
-    this.scene.place(this.at);
+    const at = viewPlacement(this.base, this.pan, this.z, this.mid());
+    const moved = !this.at || this.at.x !== at.x || this.at.y !== at.y || this.at.k !== at.k;
+    this.at = at;
+    this.scene.place(at, { live: this.zoomLive });
+    const zoomed = this.zoomedOut() ? 'out' : 'in';
+    if (this.root.dataset.zoomed !== zoomed) {
+      // The stones and spots hide zoomed out: focus on one moves to the map button, still on screen.
+      if (zoomed === 'out' && document.activeElement instanceof Node && (this.stones.contains(document.activeElement) || this.spots.contains(document.activeElement))) {
+        this.mapButton.focus({ preventScroll: true });
+      }
+      this.root.dataset.zoomed = zoomed;
+    }
     // A piece in the air was drawn where the island was: a move lands it at once.
     if (moved) this.stopLanding();
     this.placeStones();
@@ -813,17 +874,20 @@ export class IslandHome {
       this.mystery.hidden = p.y < (base.skyTop ?? 0) + 52 || p.x < 24 || p.x > (base.skyRight ?? base.w) - 24 || p.y > base.h - 24;
       this.mystery.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
     }
-    // The middle of the island's space: where the current island's centre sits before any pan.
-    const [cx, cy] = chainCentre(this.current, this.frame);
-    const mid = toScreen(base, cx, cy);
+    const mid = this.mid();
     let near = this.current, best = Infinity;
     CHAIN.forEach((_, n) => {
       const [x, y] = chainCentre(n, this.frame), p = toScreen(at, x, y);
       const d = Math.hypot(p.x - mid.x, p.y - mid.y);
       if (d < best) { best = d; near = n; }
     });
-    const show = near !== this.current;
+    // Zoomed out the whole chain is in view, so none is nearest: keep the island looked at last
+    // (the map button comes back to it) and name none.
+    const out = this.zoomedOut();
+    if (out) near = Number(this.root.dataset.near ?? this.current);
+    const show = near !== this.current && !out;
     this.root.dataset.near = String(near);
+    this.placeNav(near);
     if (show) {
       const st = this.chainStates()[near];
       const c = CHAIN[near]!;
@@ -842,12 +906,41 @@ export class IslandHome {
   private watchDrag(): void {
     const r = this.root;
     r.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || !this.base || this.drag || !(e.target instanceof Node)) return;
+      if (e.button !== 0 || !this.base || !(e.target instanceof Node)) return;
       if (!this.stage.contains(e.target) && !this.stones.contains(e.target) && !this.spots.contains(e.target)) return;
+      // Fingers only: a mouse's pointerup outside the window may never come, and it never pinches.
+      if (e.pointerType === 'touch') this.touches.set(e.pointerId, this.local(e));
+      // A second finger down: a pinch takes over from the drag, about the fingers' midpoint.
+      if (this.touches.size === 2 && !this.pinch) {
+        this.stopGlide();
+        const [a, b] = [...this.touches.values()] as [Pt, Pt];
+        this.pinch = { ids: [...this.touches.keys()], d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), z: this.z, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pan: { ...this.pan } };
+        // Both fingers are down now (each leaves `touches` on its pointerup or pointercancel).
+        for (const id of this.touches.keys()) if (!r.hasPointerCapture(id)) r.setPointerCapture(id);
+        this.drag = null;
+        this.root.dataset.panning = 'true';
+        return;
+      }
+      if (this.drag || this.pinch) return;
       this.stopGlide();
       this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, px: this.pan.x, py: this.pan.y, t: performance.now(), vx: 0, vy: 0, moved: false };
     });
     r.addEventListener('pointermove', (e) => {
+      if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId, this.local(e));
+      const pinch = this.pinch;
+      if (pinch && this.base) {
+        const a = this.touches.get(pinch.ids[0]!), b = this.touches.get(pinch.ids[1]!);
+        if (!a || !b) return;
+        const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const z = this.clampZoom(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d);
+        // Zoom about where the pinch began, then follow the midpoint as it moves.
+        const pan = zoomAbout(this.base, pinch.pan, pinch.z, this.mid(), z, pinch.mid);
+        this.pan = panBy(this.base, pan, z, m.x - pinch.mid.x, m.y - pinch.mid.y);
+        this.z = z;
+        this.zoomLive = true;
+        this.applyPan();
+        return;
+      }
       const d = this.drag;
       if (!d || d.id !== e.pointerId) return;
       const dx = e.clientX - d.x, dy = e.clientY - d.y;
@@ -858,7 +951,7 @@ export class IslandHome {
         r.setPointerCapture(e.pointerId);
         this.root.dataset.panning = 'true';
       }
-      const now = performance.now(), dt = Math.max(1, now - d.t), k = this.base?.k ?? 1;
+      const now = performance.now(), dt = Math.max(1, now - d.t), k = (this.base?.k ?? 1) * this.z;
       const nx = d.px + dx / k, ny = d.py + dy / k, prev = this.pan;
       this.pan = { x: nx, y: ny };
       this.applyPan();
@@ -878,6 +971,20 @@ export class IslandHome {
       e.stopPropagation();
     }, true);
     const end = (e: PointerEvent) => {
+      this.touches.delete(e.pointerId);
+      if (this.pinch) {
+        // The pinch ends as one of its two fingers lifts (a third finger's lift changes nothing);
+        // the fingers left down start nothing, no jump to a drag or to a pinch of another pair.
+        if (this.pinch.ids.includes(e.pointerId)) {
+          this.pinch = null;
+          this.zoomLive = false;
+          delete this.root.dataset.panning;
+          this.dragged = true;
+          setTimeout(() => { this.dragged = false; }, 0);
+          this.applyPan();
+        }
+        return;
+      }
       const d = this.drag;
       if (!d || d.id !== e.pointerId) return;
       this.drag = null;
@@ -902,7 +1009,7 @@ export class IslandHome {
     if (v) {
       e.preventDefault();
       this.stopGlide();
-      const step = PAN_STEP / (this.base?.k ?? 1);
+      const step = PAN_STEP / ((this.base?.k ?? 1) * this.z);
       this.pan = { x: this.pan.x + v[0] * step, y: this.pan.y + v[1] * step };
       this.applyPan();
     } else if (e.key === 'Home') {
@@ -911,27 +1018,36 @@ export class IslandHome {
     }
   }
 
-  /** Centres chain island `n`: a short glide with motion, a cut without. */
-  private lookAt(n: number, ms = 450): void {
-    this.panGlide(this.panTo(n), this.root.dataset.motion === 'full' ? ms : 0);
+  /** Centres chain island `n` at the fitted zoom: a short glide with motion, a cut without. */
+  private lookAt(n: number, ms = FLY_MS): void {
+    this.panGlide(this.panTo(n), this.root.dataset.motion === 'full' ? ms : 0, 1);
   }
 
-  /** Eases the pan to `target` over `ms` (0: at once). */
-  private panGlide(target: { x: number; y: number }, ms: number): void {
+  /** Eases the pan to `target`, and the zoom to `z`, over `ms` (0: at once). */
+  private panGlide(target: { x: number; y: number }, ms: number, z = this.z): void {
     this.stopGlide();
-    this.glideTo = target;
+    this.glideTo = { ...target, z };
     if (ms <= 0) {
       this.pan = target;
+      this.z = z;
+      this.zoomLive = false;
       this.applyPan();
+      this.glideTo = null;
       return;
     }
-    const from = { ...this.pan }, t0 = performance.now();
+    const from = { ...this.pan }, z0 = this.z, t0 = performance.now();
     const step = () => {
       const p = Math.min(1, (performance.now() - t0) / ms), e = p * p * (3 - 2 * p);
       this.pan = { x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e };
+      this.z = z0 + (z - z0) * e;
+      // A zoom glide scales the bakes on the way and rebakes once, as it lands.
+      this.zoomLive = z !== z0 && p < 1;
       this.applyPan();
       this.glide = p < 1 ? requestAnimationFrame(step) : 0;
-      if (!this.glide) this.glideTo = null;
+      if (!this.glide) {
+        this.glideTo = null;
+        this.flyTarget = null;
+      }
     };
     this.glide = requestAnimationFrame(step);
   }
@@ -960,6 +1076,12 @@ export class IslandHome {
     if (this.glide) cancelAnimationFrame(this.glide);
     this.glide = 0;
     this.glideTo = null;
+    this.flyTarget = null;
+    // A zoom glide cut short settles where it is (the scene rebakes at that size).
+    if (this.zoomLive && !this.pinch && !this.wheelTimer) {
+      this.zoomLive = false;
+      this.applyPan();
+    }
   }
 
   /**
@@ -1028,6 +1150,200 @@ export class IslandHome {
     if (!this.scene || !this.sceneState) return;
     this.sceneState = { ...this.sceneState, bodies: chainBodies(this.chainStates(), this.current, this.builtInto, this.view?.otherPlanting) };
     this.scene.set(this.sceneState);
+  }
+
+  /** A pointer's place in the home's own pixels. */
+  private local(e: { clientX: number; clientY: number }): Pt {
+    const r = this.root.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  /** Where the current island's middle sits before any pan or zoom: the middle of its space. */
+  private mid(): Pt {
+    const base = this.base;
+    if (!base) return { x: 0, y: 0 };
+    const [cx, cy] = chainCentre(this.current, this.frame);
+    return toScreen(base, cx, cy);
+  }
+
+  /** The zoom that fits the whole chain in the island's space, and the frame point it centres on. */
+  private chainView(): { z: number; centre: Pt } {
+    if (!this.base || !this.space) return { z: 1, centre: { x: 0, y: 0 } };
+    const [mx, my] = chainCentre(this.current, this.frame);
+    const f = this.frame;
+    // Each island's content around its middle, taken from the current island's (they are alike in size).
+    const content = { left: f.ox + CONTENT.left - mx, right: f.ox + CONTENT.right - mx, top: f.oy + CONTENT.top - my, bottom: f.oy + CONTENT.bottom - my };
+    const centres = CHAIN.map((_, n) => {
+      const [x, y] = chainCentre(n, f);
+      return { x, y };
+    });
+    return chainFit(this.base, this.space, centres, content);
+  }
+
+  private clampZoom(z: number): number {
+    return Math.max(this.wholeZ, Math.min(1, z));
+  }
+
+  /**
+   * Whether zoom `z` counts as zoomed out: past half way from the fitted island to the whole
+   * chain, as this screen fits it (on a big screen the whole chain may fit at 0.94). Never when
+   * the whole chain already fits.
+   */
+  private zoomedOut(z = this.z): boolean {
+    return this.wholeZ <= 0.98 && z < (1 + this.wholeZ) / 2;
+  }
+
+  /** The whole chain in view: its zoom, and the pan that puts its middle on the space's middle. */
+  private mapView(): { pan: Pt; z: number } {
+    const whole = this.chainView();
+    const [cx, cy] = chainCentre(this.current, this.frame);
+    if (!this.base || !this.space) return { pan: this.pan, z: whole.z };
+    // Wide, the island rests left of the space's middle: the frame point on `mid` is then the
+    // chain's middle less the gap between the two, at that zoom.
+    const m = this.mid(), kz = this.base.k * whole.z;
+    const sx = this.space.x + this.space.w / 2, sy = this.space.y + this.space.h / 2;
+    const on = { x: whole.centre.x - (sx - m.x) / kz, y: whole.centre.y - (sy - m.y) / kz };
+    return { pan: { x: cx - on.x, y: cy - on.y }, z: whole.z };
+  }
+
+  /** Back to the fitted zoom, with nothing mid-gesture. */
+  private resetZoom(): void {
+    if (this.wheelTimer) clearTimeout(this.wheelTimer);
+    this.wheelTimer = null;
+    this.touches.clear();
+    this.pinch = null;
+    this.z = 1;
+    this.zoomLive = false;
+  }
+
+  /** Flies to chain island `n`: centred, at the fitted zoom. */
+  private flyTo(n: number): void {
+    if (!CHAIN[n] || !this.base) return;
+    this.lookAt(n, FLY_MS);
+    // Set after the glide starts (starting it clears the last one's target); none once it has cut.
+    this.flyTarget = this.glide ? n : null;
+  }
+
+  /** Where prev and next step from: the island a glide is heading for, else the one nearest the middle. */
+  private navFrom(): number {
+    return this.flyTarget ?? Number(this.root.dataset.near ?? this.current);
+  }
+
+  /** The map button: out to the whole chain, or back in to the island nearest the middle. */
+  private toggleMap(): void {
+    if (!this.base) return;
+    const motion = this.root.dataset.motion === 'full';
+    // Pressed mid-glide, it goes by where the glide is heading: out again means back in.
+    if (!this.zoomedOut(this.glideTo?.z ?? this.z)) {
+      const v = this.mapView();
+      this.panGlide(v.pan, motion ? MAP_MS : 0, v.z);
+    } else {
+      this.lookAt(Number(this.root.dataset.near ?? this.current), MAP_MS);
+    }
+  }
+
+  private buildNav(): void {
+    this.nav.setAttribute('aria-label', 'Islands');
+    const button = (b: HTMLButtonElement, name: 'prev' | 'forward' | 'map', label: string, onClick: () => void) => {
+      b.type = 'button';
+      b.append(icon(name));
+      b.setAttribute('aria-label', label);
+      b.addEventListener('click', onClick);
+    };
+    button(this.navPrev, 'prev', 'Back down the chain', () => this.flyTo(this.navFrom() - 1));
+    button(this.navNext, 'forward', 'On up the chain', () => this.flyTo(this.navFrom() + 1));
+    button(this.mapButton, 'map', 'The whole chain', () => this.toggleMap());
+    this.mapButton.setAttribute('aria-pressed', 'false');
+    this.navDots.replaceChildren(...CHAIN.map((c, n) => {
+      const b = el('button', 'ff-island-nav-dot');
+      b.type = 'button';
+      if (c.mystery) b.dataset.mystery = '';
+      b.addEventListener('click', () => this.flyTo(n));
+      return b;
+    }));
+    this.nav.append(this.navPrev, this.navDots, this.navNext, this.mapButton);
+  }
+
+  /** The dots follow the island nearest the middle; the island in play's dot is ringed. */
+  private placeNav(near: number): void {
+    const states = this.chainStates();
+    [...this.navDots.children].forEach((b, n) => {
+      if (!(b instanceof HTMLButtonElement)) return;
+      const c = CHAIN[n]!, st = states[n];
+      const words = n === this.current ? 'your island' : st === 'planned' ? 'Planned' : st === 'mystery' ? 'Not yet designed' : 'Reached';
+      const label = `${c.mystery ? '???' : `The ${c.island.area}`} · ${words}`;
+      if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
+      b.toggleAttribute('data-home', n === this.current);
+      if (n === near) b.setAttribute('aria-current', 'true');
+      else b.removeAttribute('aria-current');
+    });
+    const from = this.flyTarget ?? near;
+    for (const [b, off] of [[this.navPrev, from <= 0], [this.navNext, from >= CHAIN.length - 1]] as const) {
+      // An arrow that has just reached the end hands its focus to the dot it reached.
+      if (off && document.activeElement === b) (this.navDots.children[from] as HTMLElement | undefined)?.focus({ preventScroll: true });
+      b.disabled = off;
+    }
+    const out = String(this.zoomedOut());
+    if (this.mapButton.getAttribute('aria-pressed') !== out) this.mapButton.setAttribute('aria-pressed', out);
+  }
+
+  /** Ctrl-scroll (and a trackpad's pinch) zooms about the cursor; a plain scroll pans. */
+  private watchWheel(): void {
+    this.root.addEventListener('wheel', (e) => {
+      if (!this.base || !(e.target instanceof Node)) return;
+      if (!this.stage.contains(e.target) && !this.stones.contains(e.target) && !this.spots.contains(e.target)) return;
+      e.preventDefault();
+      const line = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.root.clientHeight : 1;
+      const dx = e.deltaX * line, dy = e.deltaY * line;
+      if (!e.ctrlKey) {
+        this.stopGlide();
+        this.pan = panBy(this.base, this.pan, this.z, -dx, -dy);
+        this.applyPan();
+        return;
+      }
+      if (this.wheelTimer) clearTimeout(this.wheelTimer);
+      // Set first, so stopping a glide here doesn't settle a zoom this wheel carries on.
+      this.wheelTimer = setTimeout(() => {
+        this.wheelTimer = null;
+        this.zoomLive = false;
+        this.applyPan();
+      }, WHEEL_SETTLE_MS);
+      this.stopGlide();
+      const z = this.clampZoom(this.z * Math.exp(-dy * 0.004));
+      this.pan = zoomAbout(this.base, this.pan, this.z, this.mid(), z, this.local(e));
+      this.z = z;
+      this.zoomLive = true;
+      this.applyPan();
+    }, { passive: false });
+  }
+
+  /** A tap on an island (not a stone or a spot) flies there, unless it is already centred and close. */
+  private watchTap(): void {
+    this.root.addEventListener('click', (e) => {
+      const at = this.at;
+      if (!at || !(e.target instanceof Node) || !this.stage.contains(e.target)) return;
+      const p = this.local(e), fx = (p.x - at.x) / at.k, fy = (p.y - at.y) / at.k;
+      let best = -1, dist = Infinity;
+      CHAIN.forEach((_, n) => {
+        const [x, y] = chainCentre(n, this.frame), d = Math.hypot(fx - x, fy - y);
+        if (d < dist) { dist = d; best = n; }
+      });
+      if (best < 0 || dist > TAP_REACH) return;
+      if (best === Number(this.root.dataset.near) && !this.zoomedOut()) return;
+      this.flyTo(best);
+    });
+  }
+
+  /** Chain island `n`'s middle in the home's pixels, or null before the island is placed (for tests). */
+  islandPoint(n: number): Pt | null {
+    if (!this.at || !CHAIN[n]) return null;
+    const [x, y] = chainCentre(n, this.frame);
+    return toScreen(this.at, x, y);
+  }
+
+  /** The camera's zoom, the island nearest the middle, and the scene's blurred bakes so far (for tests). */
+  get camera(): { z: number; near: number; live: boolean; blurBakes: number } {
+    return { z: this.z, near: Number(this.root.dataset.near ?? this.current), live: this.zoomLive, blurBakes: this.scene?.blurBakes ?? 0 };
   }
 
   private placeStones(): void {

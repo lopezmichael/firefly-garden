@@ -62,17 +62,24 @@ export class IslandScene {
   private readonly baked = document.createElement('canvas');
   private readonly sky = document.createElement('canvas');
   private bodyBakes: HTMLCanvasElement[] = [];
+  /** The zoom each body was baked at: a blurred body keeps its bake through a zoom out (`ensureBakes`). */
+  private bodyK: number[] = [];
   private flock: Flock | null = null;
   private readonly colors: Colors;
   private state: SceneState | null = null;
   private at: Placement | null = null;
   private dpr = 1;
   private bakedFor = '';
+  /** The zoom the island and bodies were baked at (`at.k`): a live zoom draws them scaled from it. */
+  private bakedK = 1;
+  /** Mid-gesture: keep the bakes and scale them, rebaking once the gesture settles (`place` without live). */
+  private live = false;
   private motion = true;
   private visible = true;
   private raf = 0;
   private readonly t0 = performance.now();
   private drawn = 0;
+  private blurred = 0;
 
   constructor(host: HTMLElement, colors: Colors = readColors()) {
     this.colors = colors;
@@ -87,16 +94,29 @@ export class IslandScene {
     return this.drawn;
   }
 
+  /** Blurred bodies baked so far: the costliest bake, which a zoom never repeats (for tests). */
+  get blurBakes(): number {
+    return this.blurred;
+  }
+
   set(state: SceneState): void {
+    // New shapes or bodies rebake everything at the zoom of the moment, even mid-zoom (a world
+    // flight or a planting landing): rare, since those run at the fitted zoom.
     this.state = state;
     this.bakedFor = '';
     this.kick();
   }
 
-  place(at: Placement): void {
+  /**
+   * Where the island sits. `live` (a pinch, a ctrl-scroll or a zoom glide still moving) draws the
+   * bakes scaled to the new zoom; the next placement without it rebakes them at that size.
+   */
+  place(at: Placement, opts: { readonly live?: boolean } = {}): void {
+    const live = opts.live ?? false;
     // A layout that lands where the scene already is (a resize observer's first call) draws nothing new.
-    if (this.at && samePlacement(this.at, at)) return;
+    if (this.at && samePlacement(this.at, at) && live === this.live) return;
     this.at = at;
+    this.live = live;
     this.kick();
   }
 
@@ -138,6 +158,7 @@ export class IslandScene {
     this.baked.width = this.baked.height = this.sky.width = this.sky.height = 0;
     for (const c of this.bodyBakes) c.width = c.height = 0;
     this.bodyBakes = [];
+    this.bodyK = [];
   }
 
   /** Draws now, and keeps drawing while anything moves. */
@@ -162,21 +183,40 @@ export class IslandScene {
 
   private ensureBakes(st: SceneState, at: Placement): void {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const key = `${at.w}x${at.h}@${at.k.toFixed(3)}x${dpr}:${at.skyTop ?? 0}`;
+    const size = `${at.w}x${at.h}x${dpr}:${at.skyTop ?? 0}:${at.skyRight ?? 0}`;
+    const key = `${size}@${at.k.toFixed(3)}`;
     if (key === this.bakedFor) return;
+    // Mid-zoom, bakes for this screen size are scaled rather than redrawn every frame.
+    if (this.live && this.bakedFor.startsWith(`${size}@`)) return;
+    // Same screen and the same bodies (`set` clears `bakedFor`): only the zoom changed.
+    const rezoom = this.bakedFor.startsWith(`${size}@`);
     this.bakedFor = key;
+    this.bakedK = at.k;
     this.dpr = dpr;
-    this.canvas.width = Math.round(at.w * dpr);
-    this.canvas.height = Math.round(at.h * dpr);
+    if (!rezoom) {
+      this.canvas.width = Math.round(at.w * dpr);
+      this.canvas.height = Math.round(at.h * dpr);
+      this.bakeSky(at, dpr);
+    }
     bake(this.baked, st.shapes, st.frame, at.k * dpr, this.colors);
     const bodies = st.bodies ?? [];
     for (const c of this.bodyBakes.slice(bodies.length)) c.width = c.height = 0;
+    const was = this.bodyK;
+    this.bodyK = [];
     this.bodyBakes = bodies.map((b, k) => {
-      const c = this.bodyBakes[k] ?? document.createElement('canvas');
+      const old = this.bodyBakes[k], wasK = was[k] ?? 0;
+      // A blurred body scaled down loses nothing, and its blur is the costliest thing to bake:
+      // a zoom out keeps it, rebaking only to grow past the size it was baked at.
+      if (rezoom && old && (b.blur ?? 0) > 0 && wasK >= at.k) {
+        this.bodyK.push(wasK);
+        return old;
+      }
+      const c = old ?? document.createElement('canvas');
       bake(c, b.shapes, b.frame, at.k * dpr, this.colors, b.blur ?? 0);
+      if ((b.blur ?? 0) > 0) this.blurred++;
+      this.bodyK.push(at.k);
       return c;
     });
-    this.bakeSky(at, dpr);
   }
 
   /** Stars, the moon and a soft haze behind the island; the gradient itself is the screen's CSS. */
@@ -212,15 +252,22 @@ export class IslandScene {
     g.clearRect(0, 0, this.canvas.width, this.canvas.height);
     g.drawImage(this.sky, 0, 0);
     // The chain behind the island, the island, then the chain nearer the viewer (islands lower down).
+    // Scale 1 once settled; mid-zoom (or a blurred body kept through a zoom out), the bake is
+    // scaled from the zoom it was made at.
+    const blit = (c: HTMLCanvasElement, x: number, y: number, bakedAt: number) => {
+      const s = at.k / bakedAt;
+      if (s === 1) g.drawImage(c, Math.round(x * dpr), Math.round(y * dpr));
+      else g.drawImage(c, x * dpr, y * dpr, c.width * s, c.height * s);
+    };
     const bodies = (front: boolean) => (st.bodies ?? []).forEach((b, k) => {
       const c = this.bodyBakes[k];
       if (!c || !!b.front !== front) return;
       g.globalAlpha = b.alpha ?? 1;
-      g.drawImage(c, Math.round((at.x + b.dx * at.k) * dpr), Math.round((at.y + b.dy * at.k) * dpr));
+      blit(c, at.x + b.dx * at.k, at.y + b.dy * at.k, this.bodyK[k] ?? this.bakedK);
       g.globalAlpha = 1;
     });
     bodies(false);
-    g.drawImage(this.baked, Math.round(at.x * dpr), Math.round(at.y * dpr));
+    blit(this.baked, at.x, at.y, this.bakedK);
     bodies(true);
     g.setTransform(dpr * at.k, 0, 0, dpr * at.k, dpr * at.x, dpr * at.y);
     if (this.flock?.build) paint(g, this.flock.build(Math.min(1, (now - this.flock.start) / this.flock.ms)), this.colors, false);

@@ -625,6 +625,30 @@
   font: 700 13px / 1.2 var(--ff-font-body); letter-spacing: 0.1em;
 }
 .ff-island-canvas { display: block; width: 100%; height: 100%; }
+/* Island to island (Orchard plan, A4): a paper pill under the island's space, which keeps clear of it. */
+.ff-island-nav {
+  position: absolute; left: 0; top: 0; transform: translateX(-50%); height: 38px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 19px; border: 2px solid var(--ff-sumi);
+  background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper); color: var(--ff-sumi);
+}
+.ff-island-nav button {
+  width: 34px; height: 30px; padding: 0; border: 0; border-radius: 15px; background: transparent; color: inherit; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font: 700 14px / 1 var(--ff-font-body);
+}
+.ff-island-nav button:disabled { opacity: 0.3; cursor: default; }
+.ff-island-nav .ff-icon { width: 18px; height: 18px; }
+.ff-island-nav-dots { display: flex; }
+.ff-island-nav .ff-island-nav-dot { width: 24px; }
+.ff-island-nav-dot::before { content: ''; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--ff-sumi); }
+.ff-island-nav-dot[aria-current='true']::before { background: var(--ff-sumi); }
+/* The island in play: a gold ring, so the way home is always marked. */
+.ff-island-nav-dot[data-home]::before { box-shadow: 0 0 0 2px var(--ff-gold); }
+.ff-island-nav-dot[data-mystery]::before { content: '?'; width: auto; height: auto; border: 0; border-radius: 0; background: none; }
+.ff-island-nav-dot[data-mystery][aria-current='true'] { text-decoration: underline 2px; text-underline-offset: 3px; }
+.ff-island-nav .ff-island-nav-map { margin-left: 2px; border-left: 1.5px solid var(--ff-sumi-quiet); border-radius: 0 15px 15px 0; }
+.ff-island-nav-map[aria-pressed='true'] { background: color-mix(in srgb, var(--ff-gold) 30%, transparent); }
+/* Zoomed out to the chain, the stones and spots hide: a tap on an island flies there. */
+.ff-home[data-zoomed='out'] .ff-island-stones, .ff-home[data-zoomed='out'] .ff-island-spots { visibility: hidden; }
 .ff-home .ff-island-gear { position: absolute; left: 16px; top: max(16px, env(safe-area-inset-top)); width: 44px; height: 44px; }
 .ff-home-coins {
   position: absolute; right: 18px; top: max(20px, env(safe-area-inset-top)); height: 34px; box-sizing: border-box;
