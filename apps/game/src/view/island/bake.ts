@@ -106,14 +106,35 @@ export const still = (shapes: readonly Shape[]): Shape[] => shapes.filter((s) =>
 
 /**
  * Draws the still shapes into a canvas `scale` times the frame's size (scale = on-screen zoom ×
- * devicePixelRatio). The canvas is the caller's: it is resized and cleared.
+ * devicePixelRatio), softened by `blur` frame pixels. The canvas is the caller's: it is resized
+ * and cleared.
  */
-export function bake(canvas: HTMLCanvasElement, shapes: readonly Shape[], frame: Frame, scale: number, color: Colors): void {
+export function bake(canvas: HTMLCanvasElement, shapes: readonly Shape[], frame: Frame, scale: number, color: Colors, blur = 0): void {
   canvas.width = Math.max(1, Math.round(frame.w * scale));
   canvas.height = Math.max(1, Math.round(frame.h * scale));
   const g = canvas.getContext('2d');
   if (!g) return;
   g.setTransform(scale, 0, 0, scale, 0, 0);
   g.clearRect(0, 0, frame.w, frame.h);
+  if (blur > 0 && typeof g.filter !== 'string') {
+    // No canvas filter (Safari before 18): draw small, then scale up smoothly, for a like softness.
+    const small = document.createElement('canvas');
+    const f = 1 / (1 + blur);
+    small.width = Math.max(1, Math.round(canvas.width * f));
+    small.height = Math.max(1, Math.round(canvas.height * f));
+    const sg = small.getContext('2d');
+    if (!sg) return;
+    sg.setTransform(scale * f, 0, 0, scale * f, 0, 0);
+    paint(sg, still(shapes), color);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(small, 0, 0, canvas.width, canvas.height);
+    small.width = small.height = 0;
+    return;
+  }
+  // A planned island is drawn soft: the blur is baked here once, never a live filter on screen.
+  if (blur > 0) g.filter = `blur(${(blur * scale).toFixed(2)}px)`;
   paint(g, still(shapes), color);
+  g.filter = 'none';
 }

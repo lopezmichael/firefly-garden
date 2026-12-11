@@ -9,9 +9,11 @@
 
 import { bake, paint, readColors } from './bake.ts';
 import type { Colors } from './bake.ts';
+import { along } from './chain.ts';
+import type { Body } from './chain.ts';
 import type { Frame } from './island.ts';
 import { circleD, crescentD, ellipseD, isGlow } from './paint.ts';
-import type { Motive, Shape } from './paint.ts';
+import type { Motive, Pt, Shape } from './paint.ts';
 import type { Placement, StoneState } from './fit.ts';
 
 export type { Placement, StoneState };
@@ -25,7 +27,21 @@ export interface SceneState {
   readonly fireflies: readonly { readonly x: number; readonly y: number }[];
   /** Where Pip hovers, in frame pixels. */
   readonly pip: { readonly x: number; readonly y: number };
+  /** The rest of the chain (other islands, bridges), baked once and drawn behind the island, back to front. */
+  readonly bodies?: readonly Body[];
 }
+
+/** A world flight's flock: fireflies along a path, in frame pixels. */
+interface Flock {
+  readonly path: readonly Pt[];
+  readonly count: number;
+  readonly ms: number;
+  readonly start: number;
+  readonly done: () => void;
+  /** What the flock builds as it flies (the bridge so far, in frame pixels), at progress 0 to 1. */
+  readonly build?: (p: number) => readonly Shape[];
+}
+
 
 const TAU = Math.PI * 2;
 /** A small seeded random, so the stars and the fireflies' paths are the same on every launch. */
@@ -45,6 +61,8 @@ export class IslandScene {
   private readonly g: CanvasRenderingContext2D | null;
   private readonly baked = document.createElement('canvas');
   private readonly sky = document.createElement('canvas');
+  private bodyBakes: HTMLCanvasElement[] = [];
+  private flock: Flock | null = null;
   private readonly colors: Colors;
   private state: SceneState | null = null;
   private at: Placement | null = null;
@@ -85,6 +103,24 @@ export class IslandScene {
     this.kick();
   }
 
+  /**
+   * Flies `count` fireflies along `path` (frame pixels) over `ms`, then calls `done`; `build` draws
+ * what they build on the way, under them and the island's sprites. The caller
+   * skips this under reduced motion; a scene hidden or destroyed meanwhile still calls `done`.
+   */
+  flyFlock(path: readonly Pt[], count: number, ms: number, done: () => void, build?: (p: number) => readonly Shape[]): void {
+    this.endFlock();
+    this.flock = { path, count, ms, start: performance.now(), done, ...(build ? { build } : {}) };
+    this.kick();
+  }
+
+  /** Ends a flock in the air now (landing its state). */
+  endFlock(): void {
+    const f = this.flock;
+    this.flock = null;
+    f?.done();
+  }
+
   setVisible(on: boolean): void {
     this.visible = on;
     this.kick();
@@ -93,10 +129,13 @@ export class IslandScene {
   destroy(): void {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    this.endFlock();
     this.state = null;
     this.canvas.remove();
     // Let the bitmaps go now rather than with the next collection.
     this.baked.width = this.baked.height = this.sky.width = this.sky.height = 0;
+    for (const c of this.bodyBakes) c.width = c.height = 0;
+    this.bodyBakes = [];
   }
 
   /** Draws now, and keeps drawing while anything moves. */
@@ -107,9 +146,16 @@ export class IslandScene {
 
   private tick(): void {
     this.raf = 0;
-    if (!this.state || !this.at || !this.visible) return;
-    this.draw((performance.now() - this.t0) / 1000);
-    if (this.motion) this.raf = requestAnimationFrame(() => this.tick());
+    if (!this.state || !this.at || !this.visible) {
+      // Nothing is drawn while hidden; a flock in the air lands rather than waits.
+      this.endFlock();
+      return;
+    }
+    const now = performance.now();
+    this.draw((now - this.t0) / 1000, now);
+    if (this.flock && now - this.flock.start >= this.flock.ms) this.endFlock();
+    // Landing a flock can kick a frame of its own: never run two loops.
+    if (!this.raf && (this.motion || this.flock)) this.raf = requestAnimationFrame(() => this.tick());
   }
 
   private ensureBakes(st: SceneState, at: Placement): void {
@@ -121,6 +167,13 @@ export class IslandScene {
     this.canvas.width = Math.round(at.w * dpr);
     this.canvas.height = Math.round(at.h * dpr);
     bake(this.baked, st.shapes, st.frame, at.k * dpr, this.colors);
+    const bodies = st.bodies ?? [];
+    for (const c of this.bodyBakes.slice(bodies.length)) c.width = c.height = 0;
+    this.bodyBakes = bodies.map((b, k) => {
+      const c = this.bodyBakes[k] ?? document.createElement('canvas');
+      bake(c, b.shapes, b.frame, at.k * dpr, this.colors, b.blur ?? 0);
+      return c;
+    });
     this.bakeSky(at, dpr);
   }
 
@@ -147,7 +200,7 @@ export class IslandScene {
     paint(g, shapes, this.colors);
   }
 
-  private draw(t: number): void {
+  private draw(t: number, now: number): void {
     const st = this.state!, at = this.at!, g = this.g;
     if (!g) return;
     this.ensureBakes(st, at);
@@ -156,14 +209,37 @@ export class IslandScene {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, this.canvas.width, this.canvas.height);
     g.drawImage(this.sky, 0, 0);
+    (st.bodies ?? []).forEach((b, k) => {
+      const c = this.bodyBakes[k];
+      if (!c) return;
+      g.globalAlpha = b.alpha ?? 1;
+      g.drawImage(c, Math.round((at.x + b.dx * at.k) * dpr), Math.round((at.y + b.dy * at.k) * dpr));
+      g.globalAlpha = 1;
+    });
     g.drawImage(this.baked, Math.round(at.x * dpr), Math.round(at.y * dpr));
     g.setTransform(dpr * at.k, 0, 0, dpr * at.k, dpr * at.x, dpr * at.y);
+    if (this.flock?.build) paint(g, this.flock.build(Math.min(1, (now - this.flock.start) / this.flock.ms)), this.colors, false);
     const moving = this.motion;
     const time = moving ? t : 0;
     for (const s of st.shapes) if (s.motion) this.paintMoving(g, s, s.motion, time, moving);
     this.paintStones(g, st, time);
     this.paintFireflies(g, st, time, moving);
     this.paintPip(g, st.pip.x, st.pip.y, time, moving);
+    if (this.flock) this.paintFlock(g, this.flock, now);
+  }
+
+  /** The world flight: a trailing line of fireflies along the path, each a little behind the last. */
+  private paintFlock(g: CanvasRenderingContext2D, f: Flock, now: number): void {
+    const p = (now - f.start) / f.ms;
+    const shapes: Shape[] = [];
+    for (let k = 0; k < f.count; k++) {
+      const q = p * (1 + 0.06 * f.count) - 0.06 * k;
+      if (q <= 0 || q >= 1) continue;
+      const [x, y] = along(f.path, q * q * (3 - 2 * q));
+      const wob = Math.sin(now / 160 + k * 1.9) * 3;
+      shapes.push({ glow: 'mote', cx: x, cy: y + wob, rx: 10, ry: 10 }, { d: circleD(x, y + wob, 2), fill: 'isle-mote' });
+    }
+    paint(g, shapes, this.colors, false);
   }
 
   private paintMoving(g: CanvasRenderingContext2D, s: Shape, m: Motive, t: number, moving: boolean): void {

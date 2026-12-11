@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { MYSTERY_ISLET, ORCHARD_ISLAND } from '../src/state/island/orchard.ts';
 import { ROSE_BED_ISLAND } from '../src/state/island/rose-bed.ts';
 import { checkIsland, checkLayout } from '../src/state/island/rules.ts';
 import { fullyPlanted, resolveIsland } from '../src/state/island/types.ts';
 import type { Island, Planted } from '../src/state/island/types.ts';
 
-const ISLANDS: readonly Island[] = [ROSE_BED_ISLAND];
+const ISLANDS: readonly Island[] = [ROSE_BED_ISLAND, ORCHARD_ISLAND, MYSTERY_ISLET];
 
 /** Every state worth checking: nothing planted, everything planted, and each look of each spot on the full island. */
 function states(island: Island): [string, Planted][] {

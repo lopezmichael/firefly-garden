@@ -930,6 +930,115 @@ test('the home garden holds still under reduced motion', async ({ browser }) => 
   await ctx.close();
 });
 
+test('the chain: a drag looks up it (from open sky or a stone) and the banner names the island; arrows pan, Home comes back', async ({ page }) => {
+  await page.goto('/');
+  const home = page.locator('.ff-home'), banner = page.locator('.ff-island-banner');
+  await expect(home).toHaveAttribute('data-scene', 'ready');
+  await expect(banner).toBeHidden();
+  const stone = page.locator('.ff-island-stone').first();
+  const before = await stone.boundingBox();
+  const b = before!;
+  // A drag that wanders off a stone and back onto it is still a drag, not a tap.
+  const c = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 4; i++) await page.mouse.move(c.x + 15 * i, c.y);
+  for (let i = 3; i >= 0; i--) await page.mouse.move(c.x + 15 * i, c.y);
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  await expect(page.locator('.ff-home-say-title')).toHaveText("Hello, I'm Pip!");
+  // A drag that starts on a stone pans the chain and opens no chapter note.
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(b.x + b.width / 2 - 30 * i, b.y + b.height / 2 + 40 * i);
+  await page.mouse.up();
+  await expect(page.locator('.ff-home-say-title')).toHaveText("Hello, I'm Pip!");
+  const after = (await stone.boundingBox())!;
+  expect(after.x).toBeLessThan(b.x - 100);
+  expect(after.y).toBeGreaterThan(b.y + 100);
+  await expect(banner).toBeVisible();
+  await expect(banner).toHaveText(/^(The Orchard · Planned|\?\?\? · Not yet designed)$/);
+  // Home looks back at the Rose Bed; the stones come back where they were.
+  await page.locator('.ff-home-go').focus();
+  await page.keyboard.press('Home');
+  await expect(banner).toBeHidden();
+  await expect.poll(async () => Math.round((await stone.boundingBox())!.x)).toBe(Math.round(b.x));
+  // Arrow keys pan a step at a time, and a tap on a stone still shows its chapter.
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await stone.boundingBox())!.x).toBeLessThan(b.x - 40);
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(async () => Math.round((await stone.boundingBox())!.x)).toBe(Math.round(b.x));
+  await stone.click();
+  await expect(page.locator('.ff-home-say-title')).toHaveText('Chapter 1');
+  // Looking up the chain by keys alone reaches the Orchard's name.
+  await page.locator('.ff-home-go').focus();
+  for (let i = 0; i < 6; i++) { await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowUp'); }
+  await expect(banner).toHaveText('The Orchard · Planned');
+});
+
+test('on a touch screen a drag that starts on a stone pans the chain', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await page.goto('/');
+  await expect(page.locator('.ff-home')).toHaveAttribute('data-scene', 'ready');
+  const stone = page.locator('.ff-island-stone').first();
+  const b = (await stone.boundingBox())!;
+  const x = b.x + b.width / 2, y = b.y + b.height / 2;
+  const cdp = await ctx.newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', px: number, py: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }] });
+  await touch('touchStart', x, y);
+  for (let i = 1; i <= 10; i++) await touch('touchMove', x - 12 * i, y + 16 * i);
+  await touch('touchEnd', 0, 0);
+  await expect.poll(async () => (await stone.boundingBox())!.y).toBeGreaterThan(b.y + 80);
+  await expect(page.locator('.ff-home-say-title')).toHaveText("Hello, I'm Pip!");
+  await ctx.close();
+});
+
+test('the world flight: the fireflies build the bridge as they cross, it lights, and the camera settles on the next island', async ({ page }) => {
+  await page.goto('/');
+  const home = page.locator('.ff-home');
+  await expect(home).toHaveAttribute('data-scene', 'ready');
+  const done = page.evaluate(() => window.__ff.worldFlight(0));
+  await expect(home).toHaveAttribute('data-world-flight', 'flying');
+  await expect(home).toHaveAttribute('data-bridge', 'building');
+  await done;
+  await expect(home).toHaveAttribute('data-bridge', 'built');
+  await expect(home).toHaveAttribute('data-world-flight', 'landed');
+  await expect(home).toHaveAttribute('data-near', '1');
+  await expect(page.locator('.ff-island-banner')).toHaveText('The Orchard · Reached');
+  // The flight leaves one drawing loop behind it, as before (never a second).
+  const rate = async () => { const f0 = await page.evaluate(() => window.__ff.homeFrames()); await page.waitForTimeout(1000); return (await page.evaluate(() => window.__ff.homeFrames())) - f0; };
+  const after = await rate();
+  await page.reload();
+  await expect(home).toHaveAttribute('data-scene', 'ready');
+  await page.waitForTimeout(300);
+  const before = await rate();
+  expect(after).toBeLessThan(before * 1.4);
+  // A resize keeps the island the camera settled on in view.
+  await page.evaluate(() => window.__ff.worldFlight(0));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(home).toHaveAttribute('data-split', 'true');
+  await expect(home).toHaveAttribute('data-near', '1');
+});
+
+test('under reduced motion the world flight cuts to its end', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await page.goto('/');
+  const home = page.locator('.ff-home');
+  await expect(home).toHaveAttribute('data-scene', 'ready');
+  const t = await page.evaluate(async () => { const t0 = performance.now(); await window.__ff.worldFlight(0); return performance.now() - t0; });
+  expect(t).toBeLessThan(100);
+  await expect(home).toHaveAttribute('data-world-flight', 'landed');
+  await expect(home).toHaveAttribute('data-bridge', 'built');
+  await expect(home).toHaveAttribute('data-near', '1');
+  await page.waitForTimeout(300);
+  const still = await page.evaluate(() => window.__ff.homeFrames());
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => window.__ff.homeFrames())).toBe(still);
+  await ctx.close();
+});
+
 for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1280, height: 720 }, { width: 844, height: 390 }, { width: 640, height: 360 }, { width: 800, height: 450 }]) {
   test(`the home screen fits at ${size.width} × ${size.height}: caption and buttons whole, on screen, apart`, async ({ page }) => {
     await page.setViewportSize(size);

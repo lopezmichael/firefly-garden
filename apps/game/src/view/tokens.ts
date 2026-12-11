@@ -24,6 +24,7 @@ export const ISLE_TOKENS = [
   'shadow', 'glow', 'glow-edge', 'door-line', 'wall', 'wall-lo', 'chimney', 'cap', 'cap-lo', 'cap-spot', 'smoke',
   'cat', 'cat-lo', 'cat-ear', 'pad', 'frog', 'frog-eye', 'shell', 'shell-line', 'snail', 'mote',
   'lantern-1', 'lantern-2', 'lantern-3', 'lantern-4', 'lantern-5', 'lantern-glow', 'ink', 'light', 'rose-swirl',
+  'silhouette', 'silhouette-lo', 'silhouette-line', 'plank', 'plank-lo', 'rope',
 ] as const;
 
 /** One world's palette (`--ff-world-<world>-<key>`): docs/design/garden-worlds.md section 6. */
@@ -34,7 +35,7 @@ export const WORLD_KEYS = [
 ] as const;
 
 /** The worlds whose palettes are in theme.css. A world is added here when its island is drawn. */
-export const WORLDS = ['rose'] as const;
+export const WORLDS = ['rose', 'orchard'] as const;
 
 export type IsleToken = (typeof ISLE_TOKENS)[number];
 export type WorldKey = (typeof WORLD_KEYS)[number];

@@ -32,6 +32,14 @@ export const MAX_ZOOM = 1.7;
 /** The part of the frame the island fills (frame pixels, relative to its origin): the waterfall's tail may fall outside. */
 export const CONTENT = { left: -160, right: 160, top: -90, bottom: 220 } as const;
 
+/**
+ * The wide layout's content (round 3: the chain on the left): the island, its bridge and the near
+ * half of the next island up the chain, so the chain reads at a glance beside the panel.
+ */
+export const CHAIN_CONTENT = { left: -160, right: 330, top: -170, bottom: 220 } as const;
+
+export type Content = { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number };
+
 export interface Area {
   readonly x: number;
   readonly y: number;
@@ -39,14 +47,14 @@ export interface Area {
   readonly h: number;
 }
 
-/** The island's zoom and position so its content fills `area` (centred), within sensible zooms. */
-export function placeIsland(frame: Frame, area: Area, screen: { readonly w: number; readonly h: number }): Placement {
-  const cw = CONTENT.right - CONTENT.left, ch = CONTENT.bottom - CONTENT.top;
+/** The island's zoom and position so `content` (by default the island alone) fills `area` (centred), within sensible zooms. */
+export function placeIsland(frame: Frame, area: Area, screen: { readonly w: number; readonly h: number }, content: Content = CONTENT): Placement {
+  const cw = content.right - content.left, ch = content.bottom - content.top;
   const want = Math.min(MAX_ZOOM, area.w / cw, area.h / ch);
   const k = Math.max(MIN_ZOOM, want);
   const cx = area.x + area.w / 2, cy = area.y + area.h / 2;
   // The content's centre, in frame pixels.
-  const fx = frame.ox + (CONTENT.left + CONTENT.right) / 2, fy = frame.oy + (CONTENT.top + CONTENT.bottom) / 2;
+  const fx = frame.ox + (content.left + content.right) / 2, fy = frame.oy + (content.top + content.bottom) / 2;
   return { x: cx - fx * k, y: cy - fy * k, k, w: screen.w, h: screen.h, skyTop: area.y, skyRight: area.x + area.w, fits: want >= MIN_ZOOM };
 }
 

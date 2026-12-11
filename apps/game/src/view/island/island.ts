@@ -26,6 +26,8 @@ export interface DrawOptions {
   readonly frame?: Frame;
   /** Draw the chapter stones (the comparison with the boards leaves them out: the boards had none). */
   readonly stones?: boolean;
+  /** Draw with this palette instead of the island's world's (a silhouette). */
+  readonly theme?: Theme;
 }
 
 /** A piece's scale when its layout gives none: the boards' sizes. */
@@ -58,7 +60,7 @@ function prop(kit: Kit, ground: Ground, p: Prop, t: Tile): Shape[] {
 
 export function drawIsland(r: ResolvedIsland, opt: DrawOptions = {}): Shape[] {
   const frame = opt.frame ?? ISLAND_FRAME;
-  const T: Theme = worldTheme(r.island.world);
+  const T: Theme = opt.theme ?? worldTheme(r.island.world);
   const ground = new Ground(frame, T);
   const kit = new Kit(T);
   const at = (i: number, j: number) => r.tiles.get(tileKey(i, j));

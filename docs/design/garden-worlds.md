@@ -44,8 +44,10 @@ art must follow and the steps to add a world.
 - **Bridges.**
   - A plank bridge joins each island to the next. It starts on a terrace of one island and lands
     on a terrace of the next, never on a cliff face.
-  - A bridge is lit (lamps on its posts, flags) once the island it leads to is reached. Until then
-    it is dark.
+  - A bridge stands, lit (lamps on its posts, flags), once the island it leads to is reached.
+    Until then it is a dotted ghost line: finishing the world before it is what builds it. The
+    world's fireflies lay it plank by plank as they fly across (Michael, 2026-12-11; plan
+    assumption 10).
   - The bridge to a "???" island is a dotted ghost of a bridge.
 - **Island states:**
 

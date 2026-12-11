@@ -117,6 +117,12 @@
   --ff-isle-ink: #2a211b;  /* outlines on the small pieces (frog, snail, lanterns) */
   --ff-isle-light: #ffffff;  /* lit rims, ripples, falling water (always drawn faint) */
   --ff-isle-rose-swirl: #a8324f;  /* the swirl in a rose */
+  --ff-isle-silhouette: #241f45;  /* an island not designed yet: its lit faces */
+  --ff-isle-silhouette-lo: #1a1636;  /* its shaded faces */
+  --ff-isle-silhouette-line: #3a3466;  /* its outline */
+  --ff-isle-plank: #c49573;  /* a bridge's planks, lit */
+  --ff-isle-plank-lo: #8a5f52;  /* a bridge's planks, shaded; its posts */
+  --ff-isle-rope: #5a4038;  /* a bridge's ropes */
   /* The Rose Bed's palette (spec section 6): read by name as --ff-world-<world>-<key>. */
   --ff-world-rose-sky-top: #17163a;
   --ff-world-rose-sky-mid: #2a2552;
@@ -147,6 +153,37 @@
   --ff-world-rose-plinth-3-lo: #5b4061;
   --ff-world-rose-plinth-4: #634a66;
   --ff-world-rose-plinth-4-lo: #463357;
+
+  /* The Orchard's palette (spec section 6, the prototype's THEMES): drawn blurred until it is reached. */
+  --ff-world-orchard-sky-top: #241a38;
+  --ff-world-orchard-sky-mid: #5a3a58;
+  --ff-world-orchard-sky-low: #b2675c;
+  --ff-world-orchard-line: #4a2a36;
+  --ff-world-orchard-grass: #a9c78b;
+  --ff-world-orchard-grass-alt: #9fbf82;
+  --ff-world-orchard-cap: #7c9a63;
+  --ff-world-orchard-cap-lo: #677f52;
+  --ff-world-orchard-side: #f2c79c;
+  --ff-world-orchard-side-lo: #bb8166;
+  --ff-world-orchard-path: #f6e6c8;
+  --ff-world-orchard-kerb: #e9b98a;
+  --ff-world-orchard-kerb-lo: #a9704f;
+  --ff-world-orchard-soil: #6a4636;
+  --ff-world-orchard-water: #86c6c4;
+  --ff-world-orchard-leaf: #9cc77f;
+  --ff-world-orchard-leaf-lo: #6f9a5e;
+  --ff-world-orchard-bloom-1: #ef8a6f;
+  --ff-world-orchard-bloom-2: #f3c55e;
+  --ff-world-orchard-bloom-3: #e66a5a;
+  --ff-world-orchard-arch: #7a4a46;
+  --ff-world-orchard-plinth-1: #d29a7c;
+  --ff-world-orchard-plinth-1-lo: #995e5c;
+  --ff-world-orchard-plinth-2: #b07a6e;
+  --ff-world-orchard-plinth-2-lo: #7c4c56;
+  --ff-world-orchard-plinth-3: #8a5e64;
+  --ff-world-orchard-plinth-3-lo: #5f3f52;
+  --ff-world-orchard-plinth-4: #6a4a5c;
+  --ff-world-orchard-plinth-4-lo: #48334a;
 
   --ff-font-display: 'Young Serif', Georgia, serif;
   --ff-font-body: 'Figtree', system-ui, sans-serif;

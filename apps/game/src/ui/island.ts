@@ -1,14 +1,17 @@
 import type { HomeWords } from '../state/home.ts';
+import { BRIDGES, CHAIN, chainStates } from '../state/island/chain.ts';
+import type { ChainState } from '../state/island/chain.ts';
 import { ROSE_BED_ISLAND } from '../state/island/rose-bed.ts';
 import { resolveIsland } from '../state/island/types.ts';
 import type { Planted, ResolvedIsland } from '../state/island/types.ts';
 import { readColors } from '../view/island/bake.ts';
 import type { Colors } from '../view/island/bake.ts';
-import { fireflyAnchors, placeIsland, toScreen } from '../view/island/fit.ts';
+import { CHAIN_CONTENT, fireflyAnchors, placeIsland, toScreen } from '../view/island/fit.ts';
 import { project } from '../view/island/geo.ts';
 import { drawIsland, ISLAND_FRAME } from '../view/island/island.ts';
+import { bridgeShapes, chainBodies, chainCentre, flightPath } from '../view/island/chain.ts';
 import { IslandScene } from '../view/island/scene.ts';
-import type { Placement, StoneState } from '../view/island/scene.ts';
+import type { Placement, SceneState, StoneState } from '../view/island/scene.ts';
 import { FIREFLY_SVG } from './flight.ts';
 import { coin, icon } from './icons.ts';
 
@@ -61,6 +64,17 @@ const FLIGHT_ASKED = { delay: 150, travel: 1500, land: 900 } as const;
 /** Split screens at least this tall show the chapter list in the panel; others open it as a sheet. */
 const LIST_INLINE_H = 600;
 
+/** The world flight: the flock's trip over the bridge, and the camera settling on the island it reached. */
+export const WORLD_FLIGHT = { travel: 3400, settle: 900 } as const;
+/** The part of the world flight the bridge is built in: the flock lays its planks between these. */
+const BUILD = { from: 0.18, to: 0.78 } as const;
+/** How far the camera may look past the first and last islands, in screen pixels. */
+const PAN_SLACK = 60;
+/** An arrow key's step, in screen pixels. */
+const PAN_STEP = 48;
+/** A press that moves less than this is a tap, not a drag. */
+const DRAG_START = 6;
+
 /** How long a tapped stone's chapter shows in the title card before Pip's words come back. */
 const STONE_NOTE_MS = 3200;
 /** Where Pip hovers: by the cottage door, in frame pixels. */
@@ -94,11 +108,30 @@ export class IslandHome {
   private readonly go = el('button', 'ff-home-go');
   private readonly goLabel = el('span', 'ff-home-go-label');
   private readonly goSub = el('span', 'ff-home-go-sub');
+  private readonly banner = el('p', 'ff-island-banner');
+  private readonly mystery = el('div', 'ff-island-pill', '???');
   private readonly handlers: IslandHandlers;
   private colors: Colors | null = null;
   private scene: IslandScene | null = null;
   private view: IslandView | null = null;
+  /** Where the island sits fitted to its space, and where it sits once the player has looked around. */
+  private base: Placement | null = null;
   private at: Placement | null = null;
+  /** How far the player has dragged the chain, in frame pixels (so a resize keeps what is in view). */
+  private pan = { x: 0, y: 0 };
+  private drag: { id: number; x: number; y: number; px: number; py: number; t: number; vx: number; vy: number; moved: boolean } | null = null;
+  private dragged = false;
+  private glide = 0;
+  /** Where a glide is heading (null for a fling, or none): motion turned off lands it there. */
+  private glideTo: { x: number; y: number } | null = null;
+  private worldDone: (() => void) | null = null;
+  private sceneState: SceneState | null = null;
+  /** The island the chain centres on (the current area's), and islands a world flight has reached since. */
+  private current = 0;
+  private readonly arrived = new Set<number>();
+  private readonly builtInto = new Set<number>();
+  private world = 0;
+  private worldTimer: ReturnType<typeof setTimeout> | null = null;
   private resolved: ResolvedIsland | null = null;
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private flightTimer: ReturnType<typeof setTimeout> | null = null;
@@ -138,14 +171,20 @@ export class IslandHome {
     this.settings = this.iconButton('ff-home-icon ff-island-gear', 'settings', 'Settings', () => this.handlers.settings());
     this.actions.append(this.go, journal);
     this.stones.setAttribute('aria-label', 'Chapter stones');
-    this.root.append(this.stage, this.stones, this.settings, this.coinPill, this.card, this.list, this.actions);
+    this.banner.setAttribute('role', 'status');
+    this.banner.hidden = true;
+    this.mystery.setAttribute('aria-hidden', 'true');
+    this.root.append(this.stage, this.mystery, this.stones, this.banner, this.settings, this.coinPill, this.card, this.list, this.actions);
+    this.watchDrag();
     // Escape closes the chapter sheet (never the inline panel).
     this.root.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.root.dataset.list === 'open') {
         e.stopPropagation();
         this.toggleList(false);
         this.listButton.focus({ preventScroll: true });
+        return;
       }
+      this.key(e);
     });
 
     new ResizeObserver(() => { if (this.isOpen) this.layout(); }).observe(this.root);
@@ -184,9 +223,15 @@ export class IslandHome {
     this.list.replaceChildren(...view.chapters.map((c) => this.chapterRow(c)));
     this.go.disabled = view.finished;
     this.stopFlight();
+    this.stopWorld();
+    this.stopGlide();
     this.zoom?.cancel();
     this.zoom = null;
     this.toggleList(false);
+    // The camera opens on the current island.
+    this.arrived.clear();
+    this.builtInto.clear();
+    this.pan = { x: 0, y: 0 };
     this.root.hidden = false;
     this.root.dataset.motion = view.motion ? 'full' : 'reduced';
     if (!this.scene) {
@@ -197,7 +242,7 @@ export class IslandHome {
     this.scene.setMotion(view.motion);
     const r = resolveIsland(ROSE_BED_ISLAND, view.planted);
     this.resolved = r;
-    this.scene.set({
+    this.sceneState = {
       frame: ISLAND_FRAME,
       shapes: drawIsland(r, { stones: true }),
       stones: ROSE_BED_ISLAND.stones.map((s, i) => {
@@ -207,8 +252,11 @@ export class IslandHome {
       }),
       fireflies: fireflyAnchors(ROSE_BED_ISLAND, ISLAND_FRAME, view.glowing),
       pip: PIP,
-    });
+      bodies: chainBodies(this.chainStates(), this.current, this.builtInto),
+    };
+    this.scene.set(this.sceneState);
     this.root.dataset.scene = 'ready';
+    delete this.root.dataset.worldFlight;
     this.layout();
     this.focusContinue();
     // A chapter finished since the island last showed it: its firefly flies on to the next stone.
@@ -356,6 +404,10 @@ export class IslandHome {
     this.root.hidden = true;
     this.clearNote();
     this.stopFlight();
+    this.stopWorld();
+    this.stopGlide();
+    this.drag = null;
+    delete this.root.dataset.panning;
     this.zoom?.cancel();
     this.zoom = null;
     delete this.root.dataset.scene;
@@ -367,7 +419,16 @@ export class IslandHome {
   setMotion(on: boolean): void {
     this.root.dataset.motion = on ? 'full' : 'reduced';
     this.scene?.setMotion(on);
-    if (!on) this.stopFlight();
+    if (on) return;
+    this.stopFlight();
+    // A world flight in the air cuts to its end; a glide lands where it was heading.
+    this.scene?.endFlock();
+    const to = this.glideTo;
+    this.stopGlide();
+    if (to) {
+      this.pan = to;
+      this.applyPan();
+    }
   }
 
   private showWords(): void {
@@ -431,10 +492,9 @@ export class IslandHome {
     const area = split
       ? { x: pad, y: pad, w: Math.max(1, card.left - top.left - 2 * pad), h: h - 2 * pad }
       : { x: pad, y: card.bottom - top.top + pad, w: w - 2 * pad, h: Math.max(1, acts.top - card.bottom - 2 * pad) };
-    const at = placeIsland(ISLAND_FRAME, area, { w, h });
-    this.at = at;
-    this.scene.place(at);
-    this.placeStones();
+    // Wide, the chain shows beside the panel: the island, its bridge and the next island's near half.
+    this.base = placeIsland(ISLAND_FRAME, area, { w, h }, split ? CHAIN_CONTENT : undefined);
+    this.applyPan();
     this.placeList(split && h >= LIST_INLINE_H);
   }
 
@@ -450,6 +510,267 @@ export class IslandHome {
     this.list.style.top = `${y.toFixed(0)}px`;
     this.list.style.width = `${card.width.toFixed(0)}px`;
     this.list.style.maxHeight = `${Math.max(80, acts.top - top.top - 10 - y).toFixed(0)}px`;
+  }
+
+  /** The chain's states, with islands a world flight has reached since the island opened. */
+  private chainStates(): ChainState[] {
+    return chainStates(this.current).map((st, n) => (this.arrived.has(n) && st === 'planned' ? 'reached' : st));
+  }
+
+  /** The pan that centres chain island `n` (frame pixels). */
+  private panTo(n: number): { x: number; y: number } {
+    const [x0, y0] = chainCentre(this.current), [x, y] = chainCentre(n);
+    return { x: x0 - x, y: y0 - y };
+  }
+
+  /** The pan, kept between the chain's first and last islands (plus a little). */
+  private clampPan(p: { x: number; y: number }): { x: number; y: number } {
+    const ends = CHAIN.map((_, n) => this.panTo(n));
+    const xs = ends.map((e) => e.x), ys = ends.map((e) => e.y);
+    const slack = PAN_SLACK / (this.base?.k ?? 1);
+    const clamp = (v: number, lo: number, hi: number) => Math.max(lo - slack, Math.min(hi + slack, v));
+    return { x: clamp(p.x, Math.min(...xs), Math.max(...xs)), y: clamp(p.y, Math.min(...ys), Math.max(...ys)) };
+  }
+
+  /** Moves the chain by the pan: the canvas, the stones, the "???" pill and the banner follow. */
+  private applyPan(): void {
+    if (!this.base || !this.scene) return;
+    this.pan = this.clampPan(this.pan);
+    const k = this.base.k;
+    this.at = { ...this.base, x: this.base.x + this.pan.x * k, y: this.base.y + this.pan.y * k };
+    this.scene.place(this.at);
+    this.placeStones();
+    this.placeChrome();
+  }
+
+  /** The "???" pill over the mystery islet, and the banner naming the island nearest the middle when it isn't the current one. */
+  private placeChrome(): void {
+    const at = this.at, base = this.base;
+    if (!at || !base) return;
+    const m = CHAIN.findIndex((c) => c.mystery);
+    if (m >= 0) {
+      const c = CHAIN[m]!;
+      const [fx, fy] = project(ISLAND_FRAME, c.at.i + 1.5, c.at.j + 1.5, c.at.z + 44);
+      const p = toScreen(at, fx, fy);
+      // Only inside the island's space, below the banner: never over the title card, the coins or a side panel.
+      this.mystery.hidden = p.y < (base.skyTop ?? 0) + 52 || p.x < 24 || p.x > (base.skyRight ?? base.w) - 24 || p.y > base.h - 24;
+      this.mystery.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
+    }
+    // The middle of the island's space: where the current island's centre sits before any pan.
+    const [cx, cy] = chainCentre(this.current);
+    const mid = toScreen(base, cx, cy);
+    let near = this.current, best = Infinity;
+    CHAIN.forEach((_, n) => {
+      const [x, y] = chainCentre(n), p = toScreen(at, x, y);
+      const d = Math.hypot(p.x - mid.x, p.y - mid.y);
+      if (d < best) { best = d; near = n; }
+    });
+    const show = near !== this.current;
+    this.root.dataset.near = String(near);
+    if (show) {
+      const st = this.chainStates()[near];
+      const c = CHAIN[near]!;
+      const name = c.mystery ? '???' : `The ${c.island.area}`;
+      const words = st === 'planned' ? 'Planned' : st === 'mystery' ? 'Not yet designed' : 'Reached';
+      const text = `${name} · ${words}`;
+      if (this.banner.textContent !== text) this.banner.textContent = text;
+    }
+    this.banner.hidden = !show;
+    // Centred over the island's space (left of a side panel), just under its top.
+    this.banner.style.left = `${((base.skyRight ?? base.w) / 2).toFixed(0)}px`;
+    this.banner.style.top = `${((base.skyTop ?? 0) + 8).toFixed(0)}px`;
+  }
+
+  /** Drag the chain to look around, from open sky or from a stone; it glides on after a fling when motion is on. */
+  private watchDrag(): void {
+    const r = this.root;
+    r.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !this.base || this.drag || !(e.target instanceof Node)) return;
+      if (!this.stage.contains(e.target) && !this.stones.contains(e.target)) return;
+      this.stopGlide();
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, px: this.pan.x, py: this.pan.y, t: performance.now(), vx: 0, vy: 0, moved: false };
+    });
+    r.addEventListener('pointermove', (e) => {
+      const d = this.drag;
+      if (!d || d.id !== e.pointerId) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (!d.moved) {
+        if (Math.hypot(dx, dy) < DRAG_START) return;
+        d.moved = true;
+        // From here it is a drag: the root keeps the pointer, and the stone it began on gets no click.
+        r.setPointerCapture(e.pointerId);
+        this.root.dataset.panning = 'true';
+      }
+      const now = performance.now(), dt = Math.max(1, now - d.t), k = this.base?.k ?? 1;
+      const nx = d.px + dx / k, ny = d.py + dy / k, prev = this.pan;
+      this.pan = { x: nx, y: ny };
+      this.applyPan();
+      // Past an end the pan holds: move the drag's anchor with it, so turning back moves at once.
+      d.px += this.pan.x - nx;
+      d.py += this.pan.y - ny;
+      // A smoothed velocity of what actually moved, in frame pixels per millisecond, for the glide.
+      d.vx = d.vx * 0.6 + ((this.pan.x - prev.x) / dt) * 0.4;
+      d.vy = d.vy * 0.6 + ((this.pan.y - prev.y) / dt) * 0.4;
+      d.t = now;
+    });
+    // A drag that began on a stone ends in a click on it: swallow that one click.
+    r.addEventListener('click', (e) => {
+      if (!this.dragged) return;
+      this.dragged = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+    const end = (e: PointerEvent) => {
+      const d = this.drag;
+      if (!d || d.id !== e.pointerId) return;
+      this.drag = null;
+      delete this.root.dataset.panning;
+      // The click that follows a drag (if any comes) lands in the same task; forget it after.
+      if (d.moved) {
+        this.dragged = true;
+        setTimeout(() => { this.dragged = false; }, 0);
+      }
+      if (d.moved && this.root.dataset.motion === 'full' && performance.now() - d.t < 80) this.fling(d.vx, d.vy);
+    };
+    r.addEventListener('pointerup', end);
+    r.addEventListener('pointercancel', end);
+  }
+
+  /** Arrow keys look around the chain; Home looks back at the current island. */
+  private key(e: KeyboardEvent): void {
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
+    if (e.target instanceof Node && this.list.contains(e.target)) return;
+    const step: Record<string, [number, number]> = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+    const v = step[e.key];
+    if (v) {
+      e.preventDefault();
+      this.stopGlide();
+      const step = PAN_STEP / (this.base?.k ?? 1);
+      this.pan = { x: this.pan.x + v[0] * step, y: this.pan.y + v[1] * step };
+      this.applyPan();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      this.lookAt(this.current);
+    }
+  }
+
+  /** Centres chain island `n`: a short glide with motion, a cut without. */
+  private lookAt(n: number, ms = 450): void {
+    this.panGlide(this.panTo(n), this.root.dataset.motion === 'full' ? ms : 0);
+  }
+
+  /** Eases the pan to `target` over `ms` (0: at once). */
+  private panGlide(target: { x: number; y: number }, ms: number): void {
+    this.stopGlide();
+    this.glideTo = target;
+    if (ms <= 0) {
+      this.pan = target;
+      this.applyPan();
+      return;
+    }
+    const from = { ...this.pan }, t0 = performance.now();
+    const step = () => {
+      const p = Math.min(1, (performance.now() - t0) / ms), e = p * p * (3 - 2 * p);
+      this.pan = { x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e };
+      this.applyPan();
+      this.glide = p < 1 ? requestAnimationFrame(step) : 0;
+      if (!this.glide) this.glideTo = null;
+    };
+    this.glide = requestAnimationFrame(step);
+  }
+
+  /** The glide after a fling: the velocity fades until it stops. */
+  private fling(vx: number, vy: number): void {
+    this.stopGlide();
+    let t = performance.now();
+    const step = () => {
+      const now = performance.now(), dt = Math.min(48, now - t);
+      t = now;
+      const before = this.pan;
+      this.pan = { x: before.x + vx * dt, y: before.y + vy * dt };
+      this.applyPan();
+      const decay = Math.pow(0.9, dt / 16);
+      vx *= decay;
+      vy *= decay;
+      // Stop at rest, or against the chain's ends.
+      const stuck = this.pan.x === before.x && this.pan.y === before.y;
+      this.glide = Math.hypot(vx, vy) > 0.02 && !stuck ? requestAnimationFrame(step) : 0;
+    };
+    this.glide = requestAnimationFrame(step);
+  }
+
+  private stopGlide(): void {
+    if (this.glide) cancelAnimationFrame(this.glide);
+    this.glide = 0;
+    this.glideTo = null;
+  }
+
+  /**
+   * The world flight (assumption 10): the fireflies of island `from` rise and build the bridge to
+   * the next island plank by plank as they stream across; it lights, the next island sharpens as
+   * they land, and the camera settles on it. Resolves once settled; under reduced motion it cuts to that end at once.
+   */
+  playWorldFlight(from: number): Promise<void> {
+    const to = from + 1, next = CHAIN[to], scene = this.scene;
+    if (!scene || !this.base || this.root.hidden || !next || next.mystery) return Promise.resolve();
+    this.stopFlight();
+    this.stopWorld();
+    const token = ++this.world;
+    this.root.dataset.worldFlight = 'flying';
+    return new Promise((done) => {
+      // Kept so a flight ended early (hidden, shown afresh, replaced) still resolves.
+      this.worldDone = done;
+      const resolve = () => {
+        if (this.worldDone === done) this.worldDone = null;
+        done();
+      };
+      const land = () => {
+        if (token !== this.world || !this.scene) return resolve();
+        if (this.worldTimer) clearTimeout(this.worldTimer);
+        this.worldTimer = null;
+        this.builtInto.add(to);
+        this.arrived.add(to);
+        this.root.dataset.bridge = 'built';
+        this.setBodies();
+        const motion = this.root.dataset.motion === 'full';
+        this.panGlide(this.panTo(to), motion ? WORLD_FLIGHT.settle : 0);
+        this.root.dataset.worldFlight = 'landed';
+        if (!motion) return resolve();
+        this.worldTimer = setTimeout(() => { this.worldTimer = null; resolve(); }, WORLD_FLIGHT.settle);
+      };
+      if (this.root.dataset.motion !== 'full') return land();
+      // The camera follows the flock to the bridge's middle as it crosses.
+      const path = flightPath(from);
+      const mid = path[Math.floor(path.length / 2)];
+      if (mid) {
+        const [cx, cy] = chainCentre(this.current);
+        this.panGlide({ x: cx - mid[0], y: cy - mid[1] }, WORLD_FLIGHT.travel);
+      }
+      // The bridge is built as they cross: the baked ghost line stays under the planks laid so far.
+      const bridge = BRIDGES.find((x) => x.from === from && x.to === to);
+      const build = bridge ? (p: number) => bridgeShapes(ISLAND_FRAME, bridge, (p - BUILD.from) / (BUILD.to - BUILD.from)) : undefined;
+      this.root.dataset.bridge = 'building';
+      const count = Math.max(6, Math.min(14, this.view?.glowing ?? 6));
+      scene.flyFlock(path, count, WORLD_FLIGHT.travel, land, build);
+    });
+  }
+
+  /** Ends a world flight in the air without landing it (the island is shown afresh or hidden). */
+  private stopWorld(): void {
+    this.world++;
+    if (this.worldTimer) clearTimeout(this.worldTimer);
+    this.worldTimer = null;
+    this.scene?.endFlock();
+    const done = this.worldDone;
+    this.worldDone = null;
+    done?.();
+    delete this.root.dataset.bridge;
+  }
+
+  private setBodies(): void {
+    if (!this.scene || !this.sceneState) return;
+    this.sceneState = { ...this.sceneState, bodies: chainBodies(this.chainStates(), this.current, this.builtInto) };
+    this.scene.set(this.sceneState);
   }
 
   private placeStones(): void {

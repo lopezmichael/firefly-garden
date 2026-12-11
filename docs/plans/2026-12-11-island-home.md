@@ -73,8 +73,9 @@ Assumed here (Michael can overrule any of these; each is cheap to change before 
    sprites over the bake, capped on screen for frame time, and hold still under reduced motion.
 10. **Finishing a world flies its fireflies to the next** (Michael, 2026-12-11). When an area's
    last chapter is finished, its fireflies rise from the island and stream across the bridge to
-   the next island. The bridge lights as they cross, and the island sharpens from blurred to lit
-   as they land. Then the camera settles there and Continue opens its first garden. This is the
+   the next island. **They build the bridge as they cross** (Michael, 2026-12-11): until then it
+   is only a dotted ghost line, and the flock lays it plank by plank, each plank glowing as it is
+   set down, then its posts, ropes and lamps. The island sharpens from blurred to lit as they land. Then the camera settles there and Continue opens its first garden. This is the
    chapter-end flight at world scale and follows its rules: it plays once (saved like
    `mapSeen`), a reload never replays it, arriving home with it unseen plays it, a resize keeps
    its state, and reduced motion cuts to the end state. Until the Orchard is playable, finishing
@@ -210,22 +211,29 @@ Landed in two commits. **2a** (done): the island does the map's job (the ticked 
 chapter-end moment without the camera, which needs panning). **2b**: the chain, panning and the
 camera, the world flight, the wide layout with the chain.
 
-- [ ] The chain: the Rose Bed, a dark plank bridge (it lights once the Orchard is reached), the
-      Orchard blurred (its layout as data, baked once with blur), and one "???" islet behind a
-      dotted ghost bridge.
-- [ ] Drag to pan with a glide on release; the banner names the nearest island; the camera opens
-      on the current island. Keyboard: arrow keys pan, and Tab reaches every button.
+- [x] The chain: the Rose Bed, the bridge to the Orchard (a dotted ghost line until the world
+      flight builds it; it was to be a dark plank bridge, changed with assumption 10), the
+      Orchard blurred (its layout as data, `state/island/orchard.ts`, baked once with blur), and
+      one "???" islet behind a dotted ghost bridge (`state/island/chain.ts`, `view/island/chain.ts`).
+- [x] Drag to pan (from open sky or a stone) with a glide on release; the banner names the
+      nearest island; the camera opens on the current island. Keyboard: arrow keys pan, Home
+      comes back, and Tab reaches every button.
 - [x] The chapter list: a panel on wide screens and a sheet on phones, each chapter with its
       count and "a garden is waiting".
-- [ ] The chapter-end moment on the island (2a: the board shrinks into the stone, the card settles,
-      the stone flight and zoom; 2b: the camera framing the stone): the camera frames the stone, the board shrinks into
+- [x] The chapter-end moment on the island (2a: the board shrinks into the stone, the card settles,
+      the stone flight and zoom; 2b: the camera framing the stone, which `show` does by opening
+      on the current island, where the fit keeps every stone on screen): the camera frames the stone, the board shrinks into
       it, the card settles, and Start chapter N flies a firefly to the next stone, zooms and opens
       the garden. Reduced motion: cuts. `mapSeen` keeps the once-only rule. Waits on the bake are
       capped (see Architecture).
-- [ ] The world flight (assumption 10): when an area's last chapter finishes, its fireflies stream
-      across the bridge, the bridge lights, and the next island sharpens as they land. It plays
-      once, survives a reload or resize, and cuts under reduced motion. Tested with a test-only
-      second island; the Rose Bed keeps the ending card until the Orchard ships.
+- [x] The world flight (assumption 10): when an area's last chapter finishes, its fireflies stream
+      across and build the bridge, it lights, and the next island sharpens as they land; the
+      camera settles there. Cuts under reduced motion; a resize keeps its state. Driven in e2e
+      through a test hook (`worldFlight`), since the Orchard has no gardens yet; the Rose Bed
+      keeps the ending card until the Orchard ships.
+- [ ] Wiring the world flight to the game when the Orchard's gardens ship: the app calls
+      `playWorldFlight` after an area's last chapter, saved once like `mapSeen` so a reload never
+      replays it and arriving home with it unseen plays it. Moved to the Orchard's content work.
 - [x] Arriving home with an unseen flight plays it (assumption 7), and the finished case disables
       Continue and focuses Settings.
 - [x] The "waiting" case in `HomeStart` and `homeWords` (assumption 7), with unit tests. Moved from
@@ -236,8 +244,14 @@ camera, the world flight, the wide layout with the chain.
       e2e checks for each.
 - [x] Remove `ui/map.ts` and its CSS; retarget the map e2e tests (chapter end, reload on the
       card, waiting note, focus).
-- [ ] Wide layout: the chain on the left, the panel on the right (round 3).
-- [ ] Evidence: screenshots of the chain, the chapter-end moment, and the wide layout.
+- [x] Wide layout: the chain on the left, the panel on the right (round 3): wide, the fit frames
+      the island, its bridge and the next island's near half (`CHAIN_CONTENT`).
+- [x] Evidence: screenshots of the chain, the world flight building the bridge, and the wide layout.
+- Review notes (2b): the pan is kept in frame pixels, so a resize keeps the same island in view;
+  a drag past the chain's end holds and turns back at once; stones take `touch-action: none` so a
+  touch drag can start on one; turning motion off mid-flight cuts it to its end. The planned
+  island's blur uses canvas `ctx.filter`; where that is missing (Safari before 18) the bake draws
+  small and scales up instead, for a similar softness.
 
 ### Slice 3: the economy goes live
 

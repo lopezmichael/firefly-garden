@@ -101,6 +101,8 @@ export interface E2EHooks {
   isSolved(id: string): boolean;
   /** Frames the home screen's garden has drawn (it draws none while still). */
   homeFrames(): number;
+  /** Play the world flight from chain island `from` (the Orchard isn't playable yet, so nothing else plays it). */
+  worldFlight(from: number): Promise<void>;
   platform: TestPlatform;
 }
 
@@ -1359,6 +1361,7 @@ export class GameApp {
       },
       isSolved: (id) => this.session.isSolved(id),
       homeFrames: () => this.homeScreen.frames,
+      worldFlight: (from) => this.homeScreen.playWorldFlight(from),
       platform: this.platform as TestPlatform,
     };
   }
