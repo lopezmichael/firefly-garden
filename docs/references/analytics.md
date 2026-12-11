@@ -36,7 +36,7 @@ far, so the last one per session counts. A level resumed after a reload logs no 
 | `level_end` | Solved or abandoned | outcome, active seconds, placements, undos, restarts, hints |
 | `hint` | A hint is used | source (`free` from the garden's allowance, `ad`, `bank`; `coins` in logs from before 2026-11-28), step (which grader step it revealed) |
 | `ad` | An ad finishes or fails | kind (`midgame`, `rewarded`), completed, seconds |
-| `coins` | Balance changes | delta, balance, why (`solve`, `hint`, `doubler`, `start`, `chapter`, `leaf`, `clean`; schema also allows `daily`, `welcome`, `replay`, `garden-doubler`, `build` as those land) |
+| `coins` | Balance changes | delta, balance, why (`solve`, `hint`, `doubler`, `start`, `chapter`, `leaf`, `clean`, `welcome`, `replay`, `garden-doubler`; schema also allows `daily` and `build` as those land) |
 | `continue` | The player moves on from a solved garden | level, choice (`next`, `map`: to the garden home, its name kept from the old map), seconds from the solve to the tap |
 
 ## Planned for the building economy (not built yet)
@@ -52,8 +52,8 @@ so the economy model's guessed habits can be refit. Each goes through `validateE
 | `daily` (new) | The daily garden is solved or abandoned | outcome, streak | How often players do the daily garden |
 | `session_start.online` (new field) | App opened | whether the device was online | How much play happens offline (see the plan's offline note) |
 
-Days played per week already comes from `session_start`, and replays from `level_start` with a
-replay reason (a new `reason` value, `replay`).
+Days played per week already comes from `session_start`, and replays from `level_start` and
+`level_end` with the `replay` reason (live: a garden played again from the journal).
 
 ## What each Phase 1 model is refit from
 

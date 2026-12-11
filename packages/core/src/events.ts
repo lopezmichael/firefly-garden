@@ -70,7 +70,7 @@ export type EventType = AnalyticsEvent['type'];
 
 // Typed against NextReason so the two lists cannot drift apart.
 const REASON_FLAGS = {
-  main: true, retry: true, 'warm-up': true, 'breather-after-quit': true, 'breather-after-long': true, 'breather-after-hints': true,
+  main: true, retry: true, 'warm-up': true, 'breather-after-quit': true, 'breather-after-long': true, 'breather-after-hints': true, replay: true,
 } as const satisfies Record<NextReason, true>;
 const REASONS = new Set<string>(Object.keys(REASON_FLAGS));
 const isCount = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 1e9;

@@ -356,6 +356,158 @@ test('the welcome-back gift on a small phone with a big balance stays clear of t
   expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'coins' && e.why === 'welcome')).toHaveLength(1);
 });
 
+/** From a board, open the island home and its journal. */
+async function openJournalFromBoard(page: Page): Promise<void> {
+  await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
+  await expect(page.locator('.ff-island')).toBeVisible();
+  await page.getByRole('button', { name: 'Garden journal' }).click();
+  await expect(page.locator('.ff-journal-layer')).toBeVisible();
+}
+
+test('replays: a pressed garden in the journal plays again for a few coins, outside the path, and Next carries on the path', async ({ page }) => {
+  await open(page);
+  const ch1 = (await page.evaluate(() => window.__ff.chapters()))[0]!;
+  await page.evaluate(({ ids, id }) => {
+    window.__ff.markSolved(ids);
+    window.__ff.openLevel(id);
+  }, { ids: ch1.slice(0, 3), id: ch1[3]! });
+  await expect.poll(async () => (await level(page)).id).toBe(ch1[3]);
+  await openJournalFromBoard(page);
+  // Only grown gardens are buttons.
+  await expect(page.locator('.ff-journal-play')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Play garden 2 again' }).click();
+  await expect(page.locator('.ff-journal-layer')).toBeHidden();
+  await expect.poll(async () => (await level(page)).id).toBe(ch1[1]);
+  const before = (await page.evaluate(() => window.__ff.wallet())).coins;
+  await solveByTaps(page);
+  await expect(page.locator('.ff-complete')).toBeVisible();
+  // Its leaf was earned the first time: only the replay's coins now, and no doubler.
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(before + economy.replay!);
+  await expect(page.locator('.ff-complete-sub')).toHaveText(/^Garden 2 of 10, played again\. Solved in \d+:\d\d\.$/);
+  await expect(page.locator('.ff-complete-double')).toBeHidden();
+  const events = await page.evaluate(() => window.__ff.events());
+  expect(events.filter((e) => e.type === 'level_start').at(-1)).toEqual(expect.objectContaining({ level: ch1[1], reason: 'replay' }));
+  expect(events.filter((e) => e.type === 'coins').at(-1)).toEqual(expect.objectContaining({ why: 'replay', delta: economy.replay }));
+  // Next carries on the path (the board left for the island comes back, the replay is not history).
+  await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  await page.locator('.ff-complete-next').click();
+  await expect.poll(async () => (await level(page)).id).toBe(ch1[3]);
+});
+
+test('a board saved from last time waits through a replay and comes back as it was left', async ({ page }) => {
+  await open(page);
+  const ch1 = (await page.evaluate(() => window.__ff.chapters()))[0]!;
+  await page.evaluate(({ ids, id }) => {
+    window.__ff.markSolved(ids);
+    window.__ff.openLevel(id);
+  }, { ids: ch1.slice(0, 2), id: ch1[2]! });
+  await expect.poll(async () => (await level(page)).id).toBe(ch1[2]);
+  await tapCell(page, (await level(page)).answer[0]!);
+  await page.waitForTimeout(400);
+  await page.reload();
+  // The home opens over the saved board; the journal's replay comes first.
+  await page.getByRole('button', { name: 'Garden journal' }).click();
+  await page.getByRole('button', { name: 'Play garden 1 again' }).click();
+  await expect.poll(async () => (await level(page))?.id).toBe(ch1[0]);
+  await page.evaluate(() => document.fonts.ready);
+  await solveByTaps(page);
+  await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  await page.locator('.ff-complete-next').click();
+  await expect.poll(async () => (await level(page)).id).toBe(ch1[2]);
+  expect((await level(page)).placed).toHaveLength(1);
+});
+
+test('a retry left waiting behind the island keeps its fireflies through a replay', async ({ page }) => {
+  await open(page);
+  const ch1 = (await page.evaluate(() => window.__ff.chapters()))[0]!;
+  await page.evaluate(({ ids, id }) => {
+    window.__ff.markSolved(ids);
+    window.__ff.openLevel(id);
+  }, { ids: ch1.slice(0, 2), id: ch1[2]! });
+  await expect.poll(async () => (await level(page)).id).toBe(ch1[2]);
+  await tapCell(page, (await level(page)).answer[0]!);
+  await expect.poll(async () => (await level(page)).placed.length).toBe(1);
+  // Left with a firefly on it: parked. The path serves a breather, then the retry, fireflies and all.
+  await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
+  await expect(page.locator('.ff-island')).toBeVisible();
+  await page.locator('.ff-home-go').click();
+  await page.waitForFunction(() => window.__ff?.level() != null);
+  for (let i = 0; i < 3 && (await level(page)).id !== ch1[2]; i++) {
+    await solveByTaps(page);
+    await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+    await page.locator('.ff-complete-next').click();
+    await expect.poll(async () => (await level(page)).solved).toBe(false);
+  }
+  expect((await level(page)).id).toBe(ch1[2]);
+  expect((await level(page)).placed).toHaveLength(1);
+  // Untouched this time, it waits behind the island while garden 1 is played again.
+  await openJournalFromBoard(page);
+  await page.getByRole('button', { name: 'Play garden 1 again' }).click();
+  await expect.poll(async () => (await level(page)).id).toBe(ch1[0]);
+  await solveByTaps(page);
+  await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  await page.locator('.ff-complete-next').click();
+  await expect.poll(async () => (await level(page)).id).toBe(ch1[2]);
+  expect((await level(page)).placed).toHaveLength(1);
+  // Every garden put on the board was taken off it: each level_start has its level_end.
+  const ev = await page.evaluate(() => window.__ff.events());
+  expect(ev.filter((e) => e.type === 'level_start').length).toBe(ev.filter((e) => e.type === 'level_end').length + 1);
+});
+
+test('replays pay up to the day\'s cap, then the card says they pay again tomorrow; a quit replay leaves nothing behind', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
+  // Nine replays already paid today (written as the load starts).
+  await page.addInitScript(() => {
+    const key = 'firefly-garden:progress';
+    const raw = localStorage.getItem(key);
+    if (!raw || sessionStorage.getItem('nine')) return;
+    sessionStorage.setItem('nine', '1');
+    const o = JSON.parse(raw) as Record<string, unknown>;
+    o.replays = { day: '2026-12-11', count: 9 };
+    localStorage.setItem(key, JSON.stringify(o));
+  });
+  await page.goto('/');
+  await pastHome(page);
+  const ch1 = (await page.evaluate(() => window.__ff.chapters()))[0]!;
+  await page.evaluate((ids) => window.__ff.markSolved(ids), ch1.slice(0, 2));
+  await page.waitForTimeout(400);
+  await page.reload(); // the init script writes the count into the saved garden
+  await pastHome(page);
+  await page.evaluate(() => document.fonts.ready);
+
+  // The tenth replay pays; the eleventh doesn't, and says so.
+  for (const [n, pays] of [[1, true], [2, false]] as const) {
+    await openJournalFromBoard(page);
+    await page.getByRole('button', { name: `Play garden ${n} again` }).click();
+    await expect.poll(async () => (await level(page)).id).toBe(ch1[n - 1]);
+    const before = (await page.evaluate(() => window.__ff.wallet())).coins;
+    await solveByTaps(page);
+    await expect(page.locator('.ff-complete')).toBeVisible();
+    expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(before + (pays ? economy.replay! : 0));
+    await expect(page.locator('.ff-complete-sub')).toHaveText(pays ? /played again\. Solved in/ : `Garden ${n} of 10, played again. Replays pay again tomorrow.`);
+    await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+    await page.locator('.ff-complete-next').click();
+    await expect.poll(async () => (await level(page)).solved).toBe(false);
+  }
+
+  // A replay left with a firefly on it: no retry, nothing waiting, and the path's garden after a reload.
+  const pathGarden = (await level(page)).id;
+  await openJournalFromBoard(page);
+  await page.getByRole('button', { name: 'Play garden 1 again' }).click();
+  await expect.poll(async () => (await level(page)).id).toBe(ch1[0]);
+  await tapCell(page, (await level(page)).answer[0]!);
+  await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
+  await expect(page.locator('.ff-island')).toBeVisible();
+  // Nothing waits: the replay is never parked, and the path's board was left untouched.
+  await expect(page.locator('.ff-island-chapter[data-waiting="true"]')).toHaveCount(0);
+  await page.waitForTimeout(400);
+  await page.reload();
+  await pastHome(page);
+  expect((await level(page)).id).toBe(pathGarden);
+  expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'level_end' && e.reason === 'replay').map((e) => e.outcome))
+    .toEqual(['solved', 'solved', 'quit']);
+});
+
 test('three free one-tap hints per garden, then a video: a cancelled ad credits nothing and is silent; a finished one credits hints; coins never pay', async ({ page }) => {
   await open(page);
   // The last garden of the build: big enough that three hints and a few fireflies leave it unsolved.

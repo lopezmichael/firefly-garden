@@ -1,4 +1,4 @@
-import { isDay, type Day } from './days.ts';
+import { isDay, type Day, type ReplayCount } from './days.ts';
 import { cellCoord, cellIndex, canPlace, HINT_CROSS_MAX } from '@firefly/core';
 import type { Board, Coord, NextReason, PlayRecord } from '@firefly/core';
 import type { Catalog } from './catalog.ts';
@@ -95,6 +95,8 @@ export interface SaveData {
   readonly leaves: ReadonlySet<string>;
   /** The day of the last welcome-back gift (or of a new save's first sitting); null when absent or broken. */
   readonly giftDay: Day | null;
+  /** Replays paid today (return-coins plan, 2); null when absent or broken. */
+  readonly replays: ReplayCount | null;
 }
 
 export interface ParsedSave {
@@ -351,6 +353,7 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
     // A leaf is only for a solved garden: a save can't grant one for a garden it never finished.
     leaves: idSet(own(json, 'leaves'), solved, solved.size, 'leaves', problems),
     giftDay: parseDay(own(json, 'giftDay'), 'giftDay', problems),
+    replays: parseReplays(own(json, 'replays'), problems),
   };
   const rawParked = own(json, 'parked');
   if (rawParked !== undefined) {
@@ -418,6 +421,7 @@ export function serializeSave(d: SaveData, catalog: Catalog): string {
     mapSeen: [...d.mapSeen],
     leaves: [...d.leaves],
     ...(d.giftDay !== null ? { giftDay: d.giftDay } : {}),
+    ...(d.replays !== null ? { replays: { day: d.replays.day, count: d.replays.count } } : {}),
   });
 }
 
@@ -426,6 +430,20 @@ function parseDay(v: unknown, field: string, problems: string[]): Day | null {
   if (v === undefined) return null;
   if (isDay(v)) return v;
   problems.push(`${field} is not a day; dropped`);
+  return null;
+}
+
+/** The most replays a day the save will hold (well above any cap the economy sets). */
+export const MAX_REPLAYS_A_DAY = 1000;
+
+/** Replays paid on a day: `{ day, count }`, both checked; anything else is dropped with a problem. */
+function parseReplays(v: unknown, problems: string[]): ReplayCount | null {
+  if (v === undefined) return null;
+  if (isObject(v)) {
+    const day = own(v, 'day'), count = own(v, 'count');
+    if (isDay(day) && isCount(count, MAX_REPLAYS_A_DAY)) return { day, count };
+  }
+  problems.push('replays is not a day and a count; dropped');
   return null;
 }
 

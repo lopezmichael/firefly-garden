@@ -68,6 +68,8 @@ describe('level-complete line', () => {
     expect(completeLine(main, 48, 0)).toBe('Garden 6 of 10 in the Rose Bed. Solved in 0:48.');
     expect(completeLine(main, 125, 1)).toBe('Garden 6 of 10 in the Rose Bed. Solved in 2:05 with 1 hint.');
     expect(completeLine({ kind: 'bonus', area: 'Rose Bed' }, 61, 3)).toBe('A bonus garden in the Rose Bed. Solved in 1:01 with 3 hints.');
+    expect(completeLine(main, 48, 2, { paid: true })).toBe('Garden 6 of 10, played again. Solved in 0:48.');
+    expect(completeLine(main, 48, 0, { paid: false })).toBe('Garden 6 of 10, played again. Replays pay again tomorrow.');
   });
 
   it('formats the clock as m:ss, whole seconds, never negative', () => {

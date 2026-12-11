@@ -1,4 +1,4 @@
-import type { Day } from './days.ts';
+import type { Day, ReplayCount } from './days.ts';
 import type { Catalog } from './catalog.ts';
 import { MAX_SAVE_CHARS, parseSave, serializeSave } from './save.ts';
 import type { SaveData, Settings } from './save.ts';
@@ -46,6 +46,8 @@ export interface DeviceFields {
   readonly settings: Settings;
   /** This device's welcome-gift day: a code never brings its own, so importing one can't re-gift. */
   readonly giftDay: Day | null;
+  /** This device's replays paid today, kept for the same reason. */
+  readonly replays: ReplayCount | null;
 }
 
 /** The player-facing line for each problem (plain, never blaming). */
@@ -74,7 +76,8 @@ export async function writeGardenCode(d: SaveData, catalog: Catalog, codec: Code
   delete json.install;
   delete json.session;
   delete json.settings;
-  delete json.giftDay; // the welcome gift's day stays with the device
+  delete json.giftDay; // the day's gift and replay count stay with the device
+  delete json.replays;
   // A code may be posted publicly: when each garden was played is kept only to the day.
   if (Array.isArray(json.history)) {
     for (const h of json.history as Record<string, unknown>[]) if (typeof h.endedAt === 'number') h.endedAt = h.endedAt - (h.endedAt % DAY_MS);
@@ -119,11 +122,12 @@ export async function readGardenCode(text: string, catalog: Catalog, now: number
   // copies own data properties (a "__proto__" key stays a plain key), and parseSave reads own keys only.
   let merged: string;
   try {
-    const { giftDay: _theirs, ...theirs } = json as Record<string, unknown>;
+    const { giftDay: _gift, replays: _replays, ...theirs } = json as Record<string, unknown>;
     merged = JSON.stringify({
       ...theirs, install: device.install, session: device.session,
       settings: { sound: device.settings.sound, motion: device.settings.motion },
       ...(device.giftDay !== null ? { giftDay: device.giftDay } : {}),
+      ...(device.replays !== null ? { replays: device.replays } : {}),
     });
   } catch {
     // JSON nested deep enough to overflow the stack (it parses, but won't stringify back).

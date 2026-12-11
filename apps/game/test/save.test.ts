@@ -42,6 +42,7 @@ function good(): SaveData {
     mapSeen: new Set(),
     leaves: new Set(catalog.mainPath.slice(0, 2)),
     giftDay: '2026-12-10',
+    replays: { day: '2026-12-10', count: 4 },
   };
 }
 
@@ -233,6 +234,17 @@ describe('map seen chapters (the unlock flight plays once)', () => {
     expect(parseSave(JSON.stringify(raw), catalog, NOW, fresh).data!.leaves.size).toBe(0);
     delete raw.leaves;
     expect(parseSave(JSON.stringify(raw), catalog, NOW, fresh).data!.leaves.size).toBe(0);
+  });
+
+  it('keeps the day\'s replay count only when it is a real day and a small whole count', () => {
+    expect(parseSave(serializeSave(good(), catalog), catalog, NOW, fresh).data!.replays).toEqual({ day: '2026-12-10', count: 4 });
+    for (const bad of [{ day: '2026-02-30', count: 1 }, { day: '2026-12-10', count: -1 }, { day: '2026-12-10', count: 1.5 }, { day: '2026-12-10', count: 1e9 },
+      { day: '2026-12-10' }, '2026-12-10', 4, [], null]) {
+      const odd = parseSave(tamper((o) => { o.replays = bad; }), catalog, NOW, fresh);
+      expect(odd.data!.replays).toBeNull();
+      expect(odd.problems.some((p) => p.startsWith('replays'))).toBe(true);
+    }
+    expect(parseSave(tamper((o) => { delete o.replays; }), catalog, NOW, fresh).data!.replays).toBeNull();
   });
 
   it('keeps the welcome gift\'s day only when it is a real day; an older save has none', () => {

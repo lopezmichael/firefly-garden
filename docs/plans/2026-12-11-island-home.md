@@ -280,8 +280,8 @@ So the new pay and the simulator's targets land before any price is shown.
 - [x] The no-hint leaf and the clean-chapter bonus on the complete and chapter cards. Leaves are
       saved (`leaves`, only solved gardens) and travel in garden codes (3a).
 - [ ] The daily garden, the welcome-back gift and replay coins, each with its own short spec first
-      ([`2026-12-11-return-coins.md`](2026-12-11-return-coins.md): the gift is built; replays and
-      the daily garden follow).
+      ([`2026-12-11-return-coins.md`](2026-12-11-return-coins.md): the gift and replays are built;
+      the daily garden follows).
 - [ ] `/security-review` (the doubler calls the rewarded-ad path; new saved fields for the daily
       garden and gifts).
 

@@ -43,16 +43,19 @@ Built in this order, smallest first, each as its own commit with reviews.
 
 ## 2. Replay coins
 
-- **How to replay:** each pressed garden in the journal can be tapped. It opens the garden fresh,
-  as a replay (a new `NextReason`, `replay`). Replays sit outside the path: a quit replay is not
-  parked, and after a solve, Next continues the path as before.
+- **How to replay:** each pressed garden in the journal can be tapped ("Play garden N again"). It
+  opens the garden fresh, as a replay (a new `NextReason`, `replay`). Replays sit outside the path:
+  a quit replay is not parked, and after a solve, Next continues the path as before.
 - **Pay:** `economy.replay` (3) for solving it, for at most `economy.replayCap` (10) replays a day.
-  After that a replay pays nothing, and the complete card says replays pay again tomorrow. A
+  After that a replay pays nothing, and the complete card says replays pay again tomorrow
+  ("Garden 3 of 10, played again. Replays pay again tomorrow.": shorter than a first solve's line,
+  so the card keeps its height). A
   replay never pays tier pay, the doubler or any chapter bonus.
 - **Leaves:** a replay solved without a hint earns the garden's leaf if it doesn't have one yet,
   as the leaf rule already allows. It never makes a finished chapter clean afterwards (economy plan,
   decision 10).
-- **Saved:** `replays: { day, count }`.
+- **Saved:** `replays: { day, count }`. A count saved more than 30 days ahead reads as a broken clock
+  and starts afresh, as for the gift.
 - **Analytics:** `level_start` and `level_end` with `reason: 'replay'`, and `coins` with
   `why: 'replay'`.
 
@@ -84,8 +87,24 @@ Built in this order, smallest first, each as its own commit with reviews.
       first day doesn't). A saved day more than 30 days ahead reads as a broken clock and resets
       without a gift (`days.ts`, `MAX_DAYS_AHEAD`), so one bad clock can't hold the gift back for
       years.
-- [ ] Replays: journal gardens open a replay, the `replay` reason through policy, save and events,
-      `replays` in the save, and the cap, with unit and e2e tests.
+- [x] Replays: journal gardens open a replay, the `replay` reason in core and events, `replays` in
+      the save, and the cap, with unit and e2e tests. A replay is never recorded in the policy's
+      history (so it sets off no breather), never saved mid-play and never parked; a saved board the
+      island hadn't resumed yet is parked when a replay starts, so the path brings it back as it was.
+      Like the gift's day, the day's replay count stays with the device and garden codes don't carry
+      it. A replay skips the garden's opening lesson.
+      - **A board waiting behind the island** when a replay starts is set aside: one holding anything
+        (fireflies, X marks, hints already used) is parked and comes back as it was; an empty one is
+        dropped, and the path serves it fresh. Its `level_end` is logged as a quit, but it is not
+        recorded as one (no breather follows). A saved breather board stays the saved board.
+      - **Small rules, on purpose:** a replay's `attempt` is the garden's last attempt number (replays
+        aren't history, so it doesn't count up); each replay starts with the garden's full free
+        hints (hints never pay, so nothing is lost); a reload mid-replay drops it (its `level_start`
+        has no `level_end`); a clock reset to before 2000 pays no replay coins.
+      - **For Michael:** a leaf earned on a replay counts toward the clean-chapter bonus of a chapter
+        not finished yet. That fits decision 10's wording (a *finished* chapter is never made clean
+        afterwards), but it is looser than "a whole chapter without a hint". The economy model
+        doesn't simulate replays earning leaves, so tightening it changes no price.
 - [ ] Daily garden: the daily pack and its ratchets, the pick by date, the home button, `dailyDone`
       and the current board, the `daily` event, with unit and e2e tests.
 - [ ] `/security-review` over the three (new saved fields, new entry points).

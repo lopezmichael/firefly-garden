@@ -142,7 +142,12 @@ export function clockText(seconds: number): string {
 }
 
 /** The level-complete card's line: which garden, how long, and any hints. */
-export function completeLine(place: GardenPlace, seconds: number, hints: number): string {
+export function completeLine(place: GardenPlace, seconds: number, hints: number, replay?: { readonly paid: boolean }): string {
+  // A replay is shorter (no area) so the card's words keep their measured size even with the extra clause.
+  if (replay) {
+    const which = place.kind === 'main' ? `Garden ${place.index + 1} of ${place.total}, played again.` : 'Played again.';
+    return replay.paid ? `${which} Solved in ${clockText(seconds)}.` : `${which} Replays pay again tomorrow.`;
+  }
   const where = place.kind === 'main'
     ? `Garden ${place.index + 1} of ${place.total} in the ${place.area}.`
     : `A bonus garden in the ${place.area}.`;
