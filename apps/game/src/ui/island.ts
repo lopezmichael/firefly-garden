@@ -9,13 +9,16 @@ import { project } from '../view/island/geo.ts';
 import { drawIsland, ISLAND_FRAME } from '../view/island/island.ts';
 import { IslandScene } from '../view/island/scene.ts';
 import type { Placement, StoneState } from '../view/island/scene.ts';
+import { FIREFLY_SVG } from './flight.ts';
 import { coin, icon } from './icons.ts';
 
 /**
- * The island home (docs/plans/2026-12-11-island-home.md, slice 1): shown on every launch, over
- * everything. The Rose Bed's island lives behind (`view/island/scene.ts`); over it the title card
- * (the island's name, Pip's words, how many gardens glow), settings, the coins, the chapter stones
- * as buttons, Continue and the journal. Text is set with textContent; the only markup is icons.
+ * The island home (docs/plans/2026-12-11-island-home.md): shown on every launch and whenever the
+ * player leaves a board, over everything; it is the garden map too. The Rose Bed's island lives
+ * behind (`view/island/scene.ts`); over it the title card (the island's name, Pip's words, how many
+ * gardens glow), settings, the coins, the chapter stones as buttons, the chapter list, Continue and
+ * the journal. A newly finished chapter's firefly flies from its stone to the next. Text is set
+ * with textContent; the only markup is icons and the constant firefly.
  */
 
 export interface ChapterView {
@@ -37,6 +40,10 @@ export interface IslandView {
   readonly total: number;
   readonly chapters: readonly ChapterView[];
   readonly planted: Planted;
+  /** Every garden glows: Continue is disabled and focus goes to Settings. */
+  readonly finished: boolean;
+  /** A newly finished chapter (its stone's index) whose firefly flies to the next stone now, or null. */
+  readonly flyFrom: number | null;
 }
 
 export interface IslandHandlers {
@@ -44,6 +51,15 @@ export interface IslandHandlers {
   journal(): void;
   settings(): void;
 }
+
+/** The moves between the board and the island at a chapter's end (the board shrinking in, the zoom). */
+export const MOVE_MS = 900;
+/** The stone flight: a wait, the trip, then the landing ring. */
+const FLIGHT = { delay: 500, travel: 2600, land: 900 } as const;
+/** The same flight when the player asked for it (Start chapter N): no wait, a quicker trip. */
+const FLIGHT_ASKED = { delay: 150, travel: 1500, land: 900 } as const;
+/** Split screens at least this tall show the chapter list in the panel; others open it as a sheet. */
+const LIST_INLINE_H = 600;
 
 /** How long a tapped stone's chapter shows in the title card before Pip's words come back. */
 const STONE_NOTE_MS = 3200;
@@ -68,6 +84,9 @@ export class IslandHome {
   private readonly sayTitle = el('p', 'ff-home-say-title');
   private readonly sayLine = el('p', 'ff-home-say-line');
   private readonly count = el('p', 'ff-home-count');
+  private readonly listButton = el('button', 'ff-island-list-btn', 'Chapters');
+  private readonly list = el('ol', 'ff-island-chapters');
+  private readonly settings: HTMLButtonElement;
   private readonly coins = el('span', 'ff-home-coins-n');
   private readonly coinPill = el('div', 'ff-home-coins');
   private readonly stones = el('ol', 'ff-island-stones');
@@ -82,6 +101,11 @@ export class IslandHome {
   private at: Placement | null = null;
   private resolved: ResolvedIsland | null = null;
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
+  private flightTimer: ReturnType<typeof setTimeout> | null = null;
+  private landTimer: ReturnType<typeof setTimeout> | null = null;
+  private flight: Animation | null = null;
+  private landed: (() => void) | null = null;
+  private zoom: Animation | null = null;
 
   constructor(handlers: IslandHandlers) {
     this.handlers = handlers;
@@ -94,17 +118,35 @@ export class IslandHome {
     this.say.append(words);
     // Pip's line changes with each launch; it is read once, as the screen opens.
     this.say.setAttribute('role', 'status');
-    this.card.append(this.title, this.say, this.count);
+    const countRow = el('div', 'ff-home-count-row');
+    this.listButton.type = 'button';
+    this.listButton.id = 'ff-island-list-btn';
+    this.list.id = 'ff-island-chapters';
+    this.list.setAttribute('aria-labelledby', 'ff-island-list-btn');
+    this.listButton.setAttribute('aria-controls', this.list.id);
+    this.listButton.setAttribute('aria-expanded', 'false');
+    this.listButton.addEventListener('click', () => this.toggleList());
+    countRow.append(this.count, this.listButton);
+    this.card.append(this.title, this.say, countRow);
+    this.list.hidden = true;
 
     this.coinPill.append(coin(), this.coins);
     this.go.type = 'button';
     this.go.append(this.goLabel, this.goSub);
     this.go.addEventListener('click', () => this.handlers.go());
     const journal = this.iconButton('ff-home-icon', 'book', 'Garden journal', () => this.handlers.journal());
-    const settings = this.iconButton('ff-home-icon ff-island-gear', 'settings', 'Settings', () => this.handlers.settings());
+    this.settings = this.iconButton('ff-home-icon ff-island-gear', 'settings', 'Settings', () => this.handlers.settings());
     this.actions.append(this.go, journal);
-    this.stones.setAttribute('aria-label', 'Chapters');
-    this.root.append(this.stage, this.stones, settings, this.coinPill, this.card, this.actions);
+    this.stones.setAttribute('aria-label', 'Chapter stones');
+    this.root.append(this.stage, this.stones, this.settings, this.coinPill, this.card, this.list, this.actions);
+    // Escape closes the chapter sheet (never the inline panel).
+    this.root.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.root.dataset.list === 'open') {
+        e.stopPropagation();
+        this.toggleList(false);
+        this.listButton.focus({ preventScroll: true });
+      }
+    });
 
     new ResizeObserver(() => { if (this.isOpen) this.layout(); }).observe(this.root);
     document.addEventListener('visibilitychange', () => this.scene?.setVisible(!document.hidden));
@@ -139,6 +181,12 @@ export class IslandHome {
     this.coins.textContent = String(view.coins);
     this.coinPill.setAttribute('aria-label', `${view.coins} coins`);
     this.stones.replaceChildren(...view.chapters.map((c, i) => this.stone(c, i)));
+    this.list.replaceChildren(...view.chapters.map((c) => this.chapterRow(c)));
+    this.go.disabled = view.finished;
+    this.stopFlight();
+    this.zoom?.cancel();
+    this.zoom = null;
+    this.toggleList(false);
     this.root.hidden = false;
     this.root.dataset.motion = view.motion ? 'full' : 'reduced';
     if (!this.scene) {
@@ -162,12 +210,154 @@ export class IslandHome {
     });
     this.root.dataset.scene = 'ready';
     this.layout();
-    this.go.focus({ preventScroll: true });
+    this.focusContinue();
+    // A chapter finished since the island last showed it: its firefly flies on to the next stone.
+    if (view.flyFrom !== null && view.motion) this.fly(view.flyFrom, FLIGHT);
+  }
+
+  /** Continue, or Settings when Continue is disabled because every garden glows. */
+  focusContinue(): void {
+    (this.go.disabled ? this.settings : this.go).focus({ preventScroll: true });
+  }
+
+  /** The coin pill, after a change while the island is open (the chapter card's double). */
+  setCoins(coins: number): void {
+    this.coins.textContent = String(coins);
+    this.coinPill.setAttribute('aria-label', `${coins} coins`);
+  }
+
+  /** A chapter stone's centre in viewport pixels, or null before the island is placed. */
+  stoneCenter(index: number): { x: number; y: number } | null {
+    const p = this.stonePoint(index);
+    if (!p) return null;
+    const r = this.root.getBoundingClientRect();
+    return { x: r.left + p.x, y: r.top + p.y };
+  }
+
+  /**
+   * The flight on demand (the chapter card's Start button): a firefly flies from stone `from` to
+   * the next, which rings gold. Resolves as it lands; at once without motion or a next stone.
+   */
+  playFlight(from: number): Promise<void> {
+    if (this.root.dataset.motion !== 'full' || this.root.hidden || !this.stonePoint(from) || !this.stonePoint(from + 1)) return Promise.resolve();
+    // One flight at a time: a pending one lands at once, so its promise never hangs.
+    this.stopFlight();
+    return new Promise((resolve) => this.fly(from, FLIGHT_ASKED, resolve));
+  }
+
+  /**
+   * The move out to a chapter: the island zooms into stone `index` and fades, as its first garden
+   * opens. Resolves when done; at once without motion.
+   */
+  zoomInto(index: number): Promise<void> {
+    const p = this.stonePoint(index);
+    if (!p || this.root.dataset.motion !== 'full' || this.root.hidden) return Promise.resolve();
+    this.root.style.transformOrigin = `${p.x.toFixed(0)}px ${p.y.toFixed(0)}px`;
+    const anim = this.root.animate(
+      [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(2.6)', opacity: 0 }],
+      { duration: MOVE_MS, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' },
+    );
+    this.zoom = anim;
+    return new Promise((resolve) => {
+      anim.onfinish = () => resolve();
+      anim.oncancel = () => resolve();
+    });
+  }
+
+  /** A stone's centre in the screen's own pixels (where its button sits). */
+  private stonePoint(index: number): { x: number; y: number } | null {
+    const s = ROSE_BED_ISLAND.stones[index];
+    if (!s || !this.at) return null;
+    const e = this.resolved?.tiles.get(`${s.i},${s.j}`)?.e ?? 0;
+    const [fx, fy] = project(ISLAND_FRAME, s.i + 0.5, s.j + 0.5, e + STONE_TOP / 2);
+    return toScreen(this.at, fx, fy);
+  }
+
+  /** The stone flight: a firefly arcs from stone `from` to the next, which rings gold as it lands. */
+  private fly(from: number, timing: typeof FLIGHT | typeof FLIGHT_ASKED, landed?: () => void): void {
+    const a = this.stonePoint(from), b = this.stonePoint(from + 1);
+    if (!a || !b) {
+      landed?.();
+      return;
+    }
+    this.landed = landed ?? null;
+    const sprite = el('div', 'ff-flier ff-island-flier');
+    sprite.setAttribute('aria-hidden', 'true');
+    // Constant markup (firefly C), never game or player data.
+    sprite.innerHTML = FIREFLY_SVG;
+    this.root.append(sprite);
+    // A gentle arc over the island, higher for a longer hop.
+    const lift = 30 + Math.hypot(b.x - a.x, b.y - a.y) * 0.35;
+    const cx = (a.x + b.x) / 2, cy = Math.min(a.y, b.y) - lift;
+    const n = 24;
+    const frames = Array.from({ length: n + 1 }, (_, i) => {
+      const t = i / n, u = 1 - t;
+      const x = u * u * a.x + 2 * u * t * cx + t * t * b.x, y = u * u * a.y + 2 * u * t * cy + t * t * b.y;
+      return { transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`, opacity: i === 0 ? 0 : i === n ? 0.9 : 1 };
+    });
+    this.flightTimer = setTimeout(() => {
+      this.flightTimer = null;
+      const anim = sprite.animate(frames, { duration: timing.travel, easing: 'ease-in-out', fill: 'forwards' });
+      this.flight = anim;
+      const done = () => {
+        sprite.remove();
+        if (this.flight === anim) this.flight = null;
+      };
+      anim.oncancel = () => {
+        done();
+        this.land();
+      };
+      anim.onfinish = () => {
+        done();
+        const li = this.stones.children[from + 1];
+        if (li instanceof HTMLElement) {
+          li.dataset.landed = 'true';
+          setTimeout(() => { delete li.dataset.landed; }, timing.land + 100);
+        }
+        // Let the gold ring land before moving on.
+        if (this.landed) this.landTimer = setTimeout(() => { this.landTimer = null; this.land(); }, timing.land * 0.6);
+      };
+    }, timing.delay);
+  }
+
+  private stopFlight(): void {
+    if (this.flightTimer) clearTimeout(this.flightTimer);
+    this.flightTimer = null;
+    if (this.landTimer) clearTimeout(this.landTimer);
+    this.landTimer = null;
+    this.flight?.cancel();
+    this.flight = null;
+    this.root.querySelectorAll('.ff-island-flier').forEach((n) => n.remove());
+    this.land();
+  }
+
+  private land(): void {
+    const done = this.landed;
+    this.landed = null;
+    done?.();
+  }
+
+  /** The chapter list: always shown in a tall side panel; elsewhere a sheet under the card. */
+  private toggleList(open = this.root.dataset.list !== 'open'): void {
+    this.root.dataset.list = open ? 'open' : 'closed';
+    this.listButton.setAttribute('aria-expanded', String(open));
+    this.list.hidden = !open && this.root.dataset.inline !== 'true';
+  }
+
+  private chapterRow(c: ChapterView): HTMLLIElement {
+    const li = el('li', 'ff-island-chapter');
+    li.dataset.state = c.state;
+    li.dataset.waiting = String(c.waiting);
+    li.append(el('strong', undefined, c.title), el('span', undefined, this.stoneWords(c)));
+    return li;
   }
 
   hide(): void {
     this.root.hidden = true;
     this.clearNote();
+    this.stopFlight();
+    this.zoom?.cancel();
+    this.zoom = null;
     delete this.root.dataset.scene;
     // The canvases go with it: the board needs the memory more.
     this.scene?.destroy();
@@ -177,6 +367,7 @@ export class IslandHome {
   setMotion(on: boolean): void {
     this.root.dataset.motion = on ? 'full' : 'reduced';
     this.scene?.setMotion(on);
+    if (!on) this.stopFlight();
   }
 
   private showWords(): void {
@@ -244,20 +435,32 @@ export class IslandHome {
     this.at = at;
     this.scene.place(at);
     this.placeStones();
+    this.placeList(split && h >= LIST_INLINE_H);
+  }
+
+  /** The chapter list sits under the card, as wide as it, down to the buttons. */
+  private placeList(inline: boolean): void {
+    this.root.dataset.inline = String(inline);
+    // Inline, the list has no sheet to close: forget a sheet left open before a resize.
+    if (inline && this.root.dataset.list === 'open') this.toggleList(false);
+    this.list.hidden = !inline && this.root.dataset.list !== 'open';
+    const top = this.root.getBoundingClientRect(), card = this.card.getBoundingClientRect(), acts = this.actions.getBoundingClientRect();
+    const y = card.bottom - top.top + 8;
+    this.list.style.left = `${(card.left - top.left).toFixed(0)}px`;
+    this.list.style.top = `${y.toFixed(0)}px`;
+    this.list.style.width = `${card.width.toFixed(0)}px`;
+    this.list.style.maxHeight = `${Math.max(80, acts.top - top.top - 10 - y).toFixed(0)}px`;
   }
 
   private placeStones(): void {
-    const at = this.at;
-    if (!at) return;
+    if (!this.at) return;
+    const k = this.at.k.toFixed(3);
     [...this.stones.children].forEach((li, i) => {
-      const s = ROSE_BED_ISLAND.stones[i];
-      if (!s || !(li instanceof HTMLElement)) return;
       // The button covers the stone: centred half way up it.
-      const e = this.resolved?.tiles.get(`${s.i},${s.j}`)?.e ?? 0;
-      const [fx, fy] = project(ISLAND_FRAME, s.i + 0.5, s.j + 0.5, e + STONE_TOP / 2);
-      const p = toScreen(at, fx, fy);
+      const p = this.stonePoint(i);
+      if (!p || !(li instanceof HTMLElement)) return;
       li.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
-      li.style.setProperty('--ff-stone-k', at.k.toFixed(3));
+      li.style.setProperty('--ff-stone-k', k);
     });
   }
 }

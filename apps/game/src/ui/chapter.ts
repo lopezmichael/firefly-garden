@@ -2,10 +2,10 @@ import { coin, icon } from './icons.ts';
 
 /**
  * The chapter card (flow plan B; design canvas "Chapter finished: two taps, into the map
- * world"): paper over the dimmed map once the board has shrunk into its stop. A red ink seal,
+ * world"): paper over the dimmed island home once the board has shrunk into its stone. A red ink seal,
  * "Chapter 1 complete", a line about the chapter, its totals, the chapter bonus, and one
- * button: Start chapter 2 (or See the garden map after the build's last chapter). It is a
- * modal dialog: focus stays on its button, the map behind it is inert. Text is set with
+ * button: Start chapter 2 (or See the garden after the build's last chapter). It is a
+ * modal dialog: focus stays on its button, the island behind it is inert. Text is set with
  * textContent; the only markup is constant SVG.
  */
 
@@ -19,7 +19,7 @@ export interface ChapterCardView {
   readonly bonus: number;
   /** Offer the optional rewarded ad that doubles the bonus (only where rewarded ads exist). */
   readonly doubler: boolean;
-  /** "Start chapter 2", or "See the garden map" after the last chapter. */
+  /** "Start chapter 2", or "See the garden" after the last chapter. */
   readonly action: string;
 }
 
@@ -44,7 +44,7 @@ export const SEAL_SVG = '<svg viewBox="0 0 76 76" aria-hidden="true">'
   + '</svg>';
 
 export class ChapterCard {
-  /** The scrim and the card; sits over the map. */
+  /** The scrim and the card; sits over the island home. */
   readonly root = el('div', 'ff-chapter-layer');
   private readonly card = el('section', 'ff-chapter-card');
   private readonly title = el('h2', 'ff-chapter-title');

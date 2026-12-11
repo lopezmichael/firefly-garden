@@ -60,8 +60,8 @@ Assumed here (Michael can overrule any of these; each is cheap to change before 
      leaving its last garden by the home button). Arriving home plays the stone flight at once,
      as the map does today, and marks it seen. The words change to the next chapter's, and
      Continue opens its first garden.
-   - **Finished:** every garden glows. Continue is disabled, reading "Every garden is glowing" over
-     "More gardens are on the way", and focus goes to Settings, as on today's map.
+   - **Finished:** every garden glows. Continue is disabled, reading "Every garden glows" over
+     "More gardens on the way" (within `HOME_LIMITS`), and focus goes to Settings, as on today's map.
    - **First and next:** unchanged.
 8. **One inert rule.** While the island home is open, everything under it is inert except the
    island screen itself, the chapter card, the journal and the sheets. This is today's map rule;
@@ -206,14 +206,19 @@ the matching board, at 360 px and one wide size, with a reduced-motion pass.
 
 ### Slice 2: the chain replaces the map
 
+Landed in two commits. **2a** (done): the island does the map's job (the ticked items, plus the
+chapter-end moment without the camera, which needs panning). **2b**: the chain, panning and the
+camera, the world flight, the wide layout with the chain.
+
 - [ ] The chain: the Rose Bed, a dark plank bridge (it lights once the Orchard is reached), the
       Orchard blurred (its layout as data, baked once with blur), and one "???" islet behind a
       dotted ghost bridge.
 - [ ] Drag to pan with a glide on release; the banner names the nearest island; the camera opens
       on the current island. Keyboard: arrow keys pan, and Tab reaches every button.
-- [ ] The chapter list: a panel on wide screens and a sheet on phones, each chapter with its
+- [x] The chapter list: a panel on wide screens and a sheet on phones, each chapter with its
       count and "a garden is waiting".
-- [ ] The chapter-end moment on the island: the camera frames the stone, the board shrinks into
+- [ ] The chapter-end moment on the island (2a: the board shrinks into the stone, the card settles,
+      the stone flight and zoom; 2b: the camera framing the stone): the camera frames the stone, the board shrinks into
       it, the card settles, and Start chapter N flies a firefly to the next stone, zooms and opens
       the garden. Reduced motion: cuts. `mapSeen` keeps the once-only rule. Waits on the bake are
       capped (see Architecture).
@@ -221,15 +226,15 @@ the matching board, at 360 px and one wide size, with a reduced-motion pass.
       across the bridge, the bridge lights, and the next island sharpens as they land. It plays
       once, survives a reload or resize, and cuts under reduced motion. Tested with a test-only
       second island; the Rose Bed keeps the ending card until the Orchard ships.
-- [ ] Arriving home with an unseen flight plays it (assumption 7), and the finished case disables
+- [x] Arriving home with an unseen flight plays it (assumption 7), and the finished case disables
       Continue and focuses Settings.
-- [ ] The "waiting" case in `HomeStart` and `homeWords` (assumption 7), with unit tests. Moved from
+- [x] The "waiting" case in `HomeStart` and `homeWords` (assumption 7), with unit tests. Moved from
       slice 1: it needs the board's home button, which comes with the map's removal.
-- [ ] The board's map button and the complete card's "Garden map" button go to the island home
+- [x] The board's map button and the complete card's "Garden map" button go to the island home
       (the peek and quit rules unchanged). `continue.choice` keeps the value `map`.
-- [ ] The moon-tap filter, `blocked()`, the one inert rule (assumption 8) and focus targets, with
+- [x] The moon-tap filter, `blocked()`, the one inert rule (assumption 8) and focus targets, with
       e2e checks for each.
-- [ ] Remove `ui/map.ts` and its CSS; retarget the map e2e tests (chapter end, reload on the
+- [x] Remove `ui/map.ts` and its CSS; retarget the map e2e tests (chapter end, reload on the
       card, waiting note, focus).
 - [ ] Wide layout: the chain on the left, the panel on the right (round 3).
 - [ ] Evidence: screenshots of the chain, the chapter-end moment, and the wide layout.

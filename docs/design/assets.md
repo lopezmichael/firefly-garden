@@ -90,7 +90,7 @@ canvas texture at startup from noise; **painted** = optional scan from Michael's
 | Slot row, coin pill, buttons, sheets | CSS | Paper, sumi border, seal red for the one filled action; 44 px targets | — |
 | Icons (12) | code (inline SVG) | Undo, reset, hint, settings (rose cog), sound on/off, map, next, close, locked, motion, play log; ink line, 2 px on a 24 px grid | ~4 KB |
 | Coin | code | Gold wash disc stamped with the rose spiral | ~0.3 KB |
-| Garden map | code | Dotted ink path, chapter stops (glowing, current with dashed ring, dark and locked), fireflies circling finished chapters (heads along their path), the unlock flight | ~4 KB |
+| Garden map | code | Replaced by the island home (`docs/design/garden-worlds.md`): chapter stones on the island, fireflies over lit stones, the stone-to-stone flight | — |
 
 ### Twists and chapters (Phase 4)
 

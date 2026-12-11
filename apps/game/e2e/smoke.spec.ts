@@ -457,7 +457,7 @@ async function toChapterEnd(page: Page): Promise<{ last: string; next: string }>
   return { last, next: chapters[1]![0]! };
 }
 
-test('finishing a chapter: Finish the chapter, the card over the map with its bonus, then Start chapter 2', async ({ page }) => {
+test('finishing a chapter: Finish the chapter, the card over the island with its bonus, then Start chapter 2', async ({ page }) => {
   await open(page);
   const { last, next } = await toChapterEnd(page);
   await expect.poll(async () => (await level(page)).id).toBe(last);
@@ -468,14 +468,18 @@ test('finishing a chapter: Finish the chapter, the card over the map with its bo
   await expect(nextButton).toBeFocused();
   expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(coins + coinsPerSolve + PLAYER_CONFIG.economy.chapterBonus!);
   await nextButton.click();
-  // Tap 1: the map opens and the chapter card settles over it.
+  // Tap 1: the island opens and the chapter card settles over it.
   const card = page.locator('.ff-chapter-card');
   await expect(card).toBeVisible();
   await expect(card).toContainText('Chapter 1 complete');
   await expect(card).toContainText(`+${PLAYER_CONFIG.economy.chapterBonus} chapter bonus`);
-  await expect(page.locator('.ff-map')).toBeVisible();
-  // Only the card acts: the map behind it (Continue, Settings) is inert through both moves.
-  expect(await page.locator('.ff-map').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
+  await expect(page.locator('.ff-island')).toBeVisible();
+  // Only the card acts: the island behind it (Continue, Settings) is inert through both moves, the card is not.
+  expect(await page.locator('.ff-island').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
+  expect(await card.evaluate((el) => el.closest('[inert]') != null)).toBe(false);
+  // The chapter's own stone is lit, and its flight is held for Start.
+  await expect(page.locator('.ff-island-stone-item').nth(0)).toHaveAttribute('data-state', 'lit');
+  expect(await page.locator('.ff-island-flier').count()).toBe(0);
   const go = page.locator('.ff-chapter-go');
   await expect(go).toHaveText(/Start chapter 2/);
   await expect(go).toBeFocused();
@@ -492,19 +496,19 @@ test('finishing a chapter: Finish the chapter, the card over the map with its bo
   await expect(double).toBeHidden();
   expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(withBonus + bonus);
   await expect(go).toBeFocused();
-  // Tap 2: one firefly flies the path, then chapter 2's first garden opens.
+  // Tap 2: one firefly flies stone to stone, then chapter 2's first garden opens.
   await go.click();
-  await expect(page.locator('.ff-map-flier')).toHaveCount(1);
+  await expect(page.locator('.ff-island-flier')).toHaveCount(1);
   await expect.poll(async () => (await level(page))?.id, { timeout: 10_000 }).toBe(next);
-  await expect(page.locator('.ff-map')).toBeHidden();
+  await expect(page.locator('.ff-island')).toBeHidden();
   // The flight is seen: after a reload the home screen's button opens the new garden, never the flight again.
   await page.reload();
   await pastHome(page);
   expect((await level(page)).id).toBe(next);
-  await expect(page.locator('.ff-map')).toBeHidden();
+  await expect(page.locator('.ff-island')).toBeHidden();
 });
 
-test('a reload on the chapter card: home sends you to the map, which plays the flight once', async ({ page }) => {
+test('a reload on the chapter card: the island plays the flight once as it opens, then Continue starts the chapter', async ({ page }) => {
   await open(page);
   const { next } = await toChapterEnd(page);
   await solveByTaps(page);
@@ -512,18 +516,17 @@ test('a reload on the chapter card: home sends you to the map, which plays the f
   await expect(page.locator('.ff-chapter-card')).toBeVisible();
   await page.reload();
   await expect(page.locator('.ff-home-say')).toContainText('Chapter 1 is glowing');
-  await page.locator('.ff-home-go').click();
-  await expect(page.locator('.ff-map')).toBeVisible();
-  await expect(page.locator('.ff-map-flier')).toHaveCount(1);
-  // The finished chapter's seal is stamped on the map.
-  await expect(page.locator('.ff-mseal')).toHaveCount(1);
-  // Seen once: next time home carries straight on into the new chapter.
+  await expect(page.locator('.ff-island-flier')).toHaveCount(1);
+  await expect(page.locator('.ff-home-go')).toContainText('Start chapter 2');
+  await expect(page.locator('.ff-island-stone-item[data-state="lit"]')).toHaveCount(1);
+  // Seen once: next time the island opens still and Continue carries on into the new chapter.
   await page.reload();
   await expect(page.locator('.ff-home-go')).toContainText('Light garden 1');
+  await page.waitForTimeout(800);
+  expect(await page.locator('.ff-island-flier').count()).toBe(0);
   await pastHome(page);
   expect((await level(page)).id).toBe(next);
-  await expect(page.locator('.ff-map')).toBeHidden();
-  await expect(page.locator('.ff-map-flier')).toHaveCount(0);
+  await expect(page.locator('.ff-island')).toBeHidden();
 });
 
 test('opening lines: the first garden teaches the goal, a chapter\'s first garden says what it brings', async ({ page }) => {
@@ -536,11 +539,20 @@ test('opening lines: the first garden teaches the goal, a chapter\'s first garde
   await expect(page.locator('.ff-status-title')).toHaveText(/^New: /);
 });
 
-test('a returning player is welcomed home, and a garden left unfinished is marked waiting on the map', async ({ page }) => {
+test('a returning player is welcomed home, and a garden left unfinished is marked waiting in the chapter list', async ({ page }) => {
   await open(page);
   await tapCell(page, (await level(page)).answer[0]!);
-  await page.locator('.ff-top .ff-gear[aria-label="Garden map"]').click();
-  await expect(page.locator('.ff-map-bed[data-waiting="true"]')).toContainText('a garden is waiting');
+  await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
+  await expect(page.locator('.ff-island')).toBeVisible();
+  // The chapter list opens as a sheet on a phone, and Escape closes it back to its button.
+  const list = page.locator('.ff-island-list-btn');
+  await list.click();
+  await expect(list).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.ff-island-chapter[data-waiting="true"]')).toBeVisible();
+  await expect(page.locator('.ff-island-chapter[data-waiting="true"]')).toContainText('a garden is waiting');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.ff-island-chapters')).toBeHidden();
+  await expect(list).toBeFocused();
   await page.reload();
   await expect(page.locator('.ff-home-say-title')).toHaveText('Welcome back!');
   await expect(page.locator('.ff-home-say-line')).toHaveText('Your first garden is still waiting for you.');
@@ -549,7 +561,7 @@ test('a returning player is welcomed home, and a garden left unfinished is marke
   expect((await level(page)).placed).toHaveLength(1);
 });
 
-test('the build\'s last chapter ends on the ending card, then the finished map', async ({ page }) => {
+test('the build\'s last chapter ends on the ending card, then the finished island', async ({ page }) => {
   await open(page);
   const chapters = await page.evaluate(() => window.__ff.chapters());
   const all = chapters.flat();
@@ -566,9 +578,14 @@ test('the build\'s last chapter ends on the ending card, then the finished map',
   await expect(card).toContainText('Thank you for playing');
   await page.locator('.ff-chapter-go').click();
   await expect(card).toBeHidden();
-  await expect(page.locator('.ff-map')).toBeVisible();
-  await expect(page.locator('.ff-map-flier')).toHaveCount(0);
-  await expect(page.locator('.ff-map-top').getByRole('button', { name: 'Settings' })).toBeFocused();
+  await expect(page.locator('.ff-island')).toBeVisible();
+  // Past a requested flight's start: none plays, there is no next stone.
+  await page.waitForTimeout(400);
+  expect(await page.locator('.ff-island-flier').count()).toBe(0);
+  await expect(page.locator('.ff-home-go')).toBeDisabled();
+  await expect(page.locator('.ff-home-go')).toContainText('Every garden glows');
+  await expect(page.locator('.ff-island').getByRole('button', { name: 'Settings' })).toBeFocused();
+  await expect(page.locator('.ff-island-stone-item[data-state="lit"]')).toHaveCount(chapters.length);
 });
 
 test('every voice makes a sound and none clips (rendered offline)', async ({ page }) => {
@@ -594,10 +611,10 @@ test('a scripted play-through logs an event stream that matches the play', async
   await nextButton.click();
   await expect.poll(async () => (await level(page)).id).not.toBe(first.id);
   const second = await level(page);
-  // Leave the second garden for the map after one move: a quit.
+  // Leave the second garden for the garden home after one move: a quit.
   await tapCell(page, second.answer[0]!);
-  await page.locator('.ff-top .ff-gear[aria-label="Garden map"]').click();
-  await expect(page.locator('.ff-map')).toBeVisible();
+  await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
+  await expect(page.locator('.ff-island')).toBeVisible();
 
   const events = await page.evaluate(() => window.__ff.events());
   // Every stored event is a valid schema event.
@@ -704,7 +721,7 @@ test('a garden code carries the garden to another device, after a yes; a bad cod
   await b.close();
 });
 
-test('the garden journal: a page per chapter with its seal and pressed gardens, opened from home and the map', async ({ page }) => {
+test('the garden journal: a page per chapter with its seal and pressed gardens, opened from the island home', async ({ page }) => {
   await open(page);
   const chapters = await page.evaluate(() => window.__ff.chapters());
   await page.evaluate((ids) => window.__ff.markSolved(ids), [...chapters[0]!, ...chapters[1]!.slice(0, 3)]);
@@ -729,7 +746,7 @@ test('the garden journal: a page per chapter with its seal and pressed gardens, 
   await expect(journal.getByRole('img', { name: "Chapter 1's seal" })).toBeVisible();
   await expect(journal.locator('.ff-journal-sketch')).toHaveCount(chapters[0]!.length);
   await expect(journal.getByRole('button', { name: 'Next chapter' })).toBeFocused();
-  // Escape closes it even after a tap on the page's text dropped focus, the map takes taps again
+  // Escape closes it even after a tap on the page's text dropped focus, the island takes taps again
   // and focus goes back to the book.
   await journal.locator('.ff-journal-line').click();
   await page.keyboard.press('Escape');
@@ -744,50 +761,106 @@ test('the garden journal: a page per chapter with its seal and pressed gardens, 
     expect(await page.evaluate(() => (document.activeElement as HTMLButtonElement | null)?.disabled ?? false)).toBe(false);
   }
   await page.keyboard.press('Escape');
-  // Chapter 1 glows and the map hasn't shown it yet: home's button opens the map, which has the book too.
-  await page.locator('.ff-home-go').click();
-  await expect(page.locator('.ff-map')).toBeVisible();
-  await page.locator('.ff-map-top').getByRole('button', { name: 'Garden journal' }).click();
-  await expect(journal).toBeVisible();
-  expect(await page.locator('.ff-map').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
-  await page.keyboard.press('Escape');
   await expect(journal).toBeHidden();
-  expect(await page.locator('.ff-map').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
-  // The map's header fits the narrowest phones with a big balance.
-  await page.setViewportSize({ width: 320, height: 640 });
-  await page.waitForTimeout(300); // let the map's resize redraw land first: it rewrites the coin count
-  // Set the balance and measure in one step, so no redraw can put the real count back in between.
-  const fits = await page.evaluate(() => {
-    const c = document.querySelector('.ff-map-top .ff-coins span:last-child')!;
-    c.textContent = '9999';
-    const top = document.querySelector('.ff-map-top')!, map = document.querySelector('.ff-map')!;
-    return top.scrollWidth <= top.clientWidth + 1 && map.scrollWidth <= map.clientWidth + 1;
-  });
-  expect(fits).toBe(true);
 });
 
-test('the map gives every chapter room on a small phone: no label over a stop, the chapter in play on screen', async ({ page }) => {
+test('the island shows every chapter on a small phone: a stone each, lit up to the chapter in play, the list whole', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await open(page);
   const chapters = await page.evaluate(() => window.__ff.chapters());
   const last = chapters.length - 1;
-  // Every chapter but the last finished, a few gardens into the last: the map's longest path.
+  // Every chapter but the last finished, a few gardens into the last.
   await page.evaluate((ids) => window.__ff.markSolved(ids), [...chapters.slice(0, last).flat(), ...chapters[last]!.slice(0, 3)]);
   await page.reload();
-  await page.locator('.ff-home:not([hidden]) .ff-home-go').click();
-  await expect(page.locator('.ff-map')).toBeVisible();
-  await expect(page.locator('.ff-mstop-ring')).toHaveCount(chapters.length);
-  const clash = await page.evaluate(() => {
-    const hit = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-    const rings = [...document.querySelectorAll('.ff-mstop-ring, .ff-mstop-teaser')].map((n) => n.getBoundingClientRect());
-    const labels = [...document.querySelectorAll('.ff-map-bed, .ff-map-teaser')].map((n) => n.getBoundingClientRect());
-    return labels.flatMap((l, i) => rings.flatMap((r, j) => (hit(l, r) ? [`label ${i} over stop ${j}`] : [])));
-  });
-  expect(clash).toEqual([]);
-  // It opens scrolled to the chapter in play.
-  const now = await page.locator('.ff-mstop-now .ff-mstop-ring').boundingBox();
-  expect(now!.y).toBeGreaterThanOrEqual(0);
-  expect(now!.y + now!.height).toBeLessThanOrEqual(568);
+  await expect(page.locator('.ff-island')).toBeVisible();
+  const states = await page.locator('.ff-island-stone-item').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.state));
+  expect(states).toEqual([...Array<string>(last).fill('lit'), 'current']);
+  await expect(page.locator('.ff-island-stone').nth(last)).toHaveAccessibleName(`Chapter ${last + 1}: 3 of ${chapters[last]!.length} · you are here`);
+  // The list sheet holds every chapter on screen, above the buttons.
+  await page.locator('.ff-island-list-btn').click();
+  await expect(page.locator('.ff-island-chapter')).toHaveCount(chapters.length);
+  const [sheet, actions] = await Promise.all(['.ff-island-chapters', '.ff-home-actions'].map((sel) => page.locator(sel).boundingBox()));
+  expect(sheet!.y).toBeGreaterThanOrEqual(0);
+  expect(sheet!.y + sheet!.height).toBeLessThanOrEqual(actions!.y);
+  const scrolls = await page.locator('.ff-island-chapters').evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+  expect(scrolls).toBe(false);
+});
+
+test('leaving an untouched board for the island is a peek: welcome back, then the same board and clock', async ({ page }) => {
+  await open(page);
+  const first = await level(page);
+  await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
+  await expect(page.locator('.ff-island')).toBeVisible();
+  const clock = (await level(page)).seconds;
+  await expect(page.locator('.ff-home-say-title')).toHaveText('Welcome back!');
+  await expect(page.locator('.ff-home-go')).toContainText('Back to garden 1');
+  await expect(page.locator('.ff-home-go')).toBeFocused();
+  // While the island is open the board is out of reach, the clock is paused, and a tap where the
+  // play screen's moon sits never wakes the moon's easter egg.
+  expect(await page.locator('.ff-top').evaluate((el) => el.closest('[inert]') != null)).toBe(true);
+  const moon = await page.locator('.ff-sky .ff-moon').boundingBox();
+  await page.mouse.click(moon!.x + moon!.width / 2, moon!.y + moon!.height / 2);
+  await page.waitForTimeout(300);
+  // Counted once, not polled: a sky flier would be gone again in a few seconds.
+  expect(await page.locator('.ff-flier:not(.ff-island-flier)').count()).toBe(0);
+  await page.locator('.ff-home-go').click();
+  await expect(page.locator('.ff-island')).toBeHidden();
+  const back = await level(page);
+  expect(back.id).toBe(first.id);
+  // The clock held still while the island was open (well over a second of it).
+  expect(back.seconds - clock).toBeLessThan(1);
+  await expect(page.locator('.ff-top .ff-gear[aria-label="Garden"]')).toBeFocused();
+  // Not a quit: nothing was logged as an ending.
+  const ends = (await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'level_end');
+  expect(ends).toEqual([]);
+});
+
+test('the complete card\'s Garden button on a chapter\'s last garden: the flight plays as the island opens, and Continue starts the chapter', async ({ page }) => {
+  await open(page);
+  const { last, next } = await toChapterEnd(page);
+  await expect.poll(async () => (await level(page)).id).toBe(last);
+  await solveByTaps(page);
+  await page.locator('.ff-complete-map').click();
+  await expect(page.locator('.ff-island')).toBeVisible();
+  await expect(page.locator('.ff-chapter-card')).toBeHidden();
+  await expect(page.locator('.ff-home-go')).toContainText('Start chapter 2');
+  await expect(page.locator('.ff-island-flier')).toHaveCount(1);
+  const choices = (await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'continue').map((e) => e.choice);
+  expect(choices).toEqual(['map']);
+  // Continue mid-flight: the flight stops and chapter 2's first garden opens.
+  await page.locator('.ff-home-go').click();
+  await expect.poll(async () => (await level(page))?.id).toBe(next);
+  expect(await page.locator('.ff-island-flier').count()).toBe(0);
+});
+
+test('a resize during the chapter card keeps it: no flight starts, Start keeps focus', async ({ page }) => {
+  await open(page);
+  await toChapterEnd(page);
+  await solveByTaps(page);
+  await page.locator('.ff-complete-next').click();
+  const go = page.locator('.ff-chapter-go');
+  await expect(go).toBeFocused();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForTimeout(800);
+  await expect(page.locator('.ff-chapter-card')).toBeVisible();
+  expect(await page.locator('.ff-island-flier').count()).toBe(0);
+  expect(await page.locator('.ff-island').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
+  await expect(go).toBeFocused();
+});
+
+test('under reduced motion a chapter\'s end cuts: the card, then straight into the next garden', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await open(page);
+  const { next } = await toChapterEnd(page);
+  await solveByTaps(page);
+  await page.locator('.ff-complete-next').click();
+  await expect(page.locator('.ff-chapter-card')).toBeVisible();
+  await page.locator('.ff-chapter-go').click();
+  await expect.poll(async () => (await level(page))?.id).toBe(next);
+  await expect(page.locator('.ff-island')).toBeHidden();
+  expect(await page.locator('.ff-island-flier').count()).toBe(0);
+  await ctx.close();
 });
 
 test('every garden shows its difficulty beside its place in the chapter', async ({ page }) => {

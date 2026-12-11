@@ -85,9 +85,9 @@ export class PlayScreen {
     sky.append(this.scene, this.moon, this.motes);
     // The moon sits behind the play screen's layers, so a tap on it is found by where it lands.
     this.root.addEventListener('click', (e) => {
-      // Only taps on the play screen itself: not controls, the board, or anything over it (the map,
-      // the chapter card, a sheet's backdrop), all of which sit inside this root too.
-      if (e.target instanceof Element && e.target.closest('button, a, input, .ff-board, .ff-map, .ff-chapter-layer, .ff-backdrop')) return;
+      // Only taps on the play screen itself: not controls, the board, or anything over it (the island
+      // home, the chapter card, a sheet's backdrop), all of which sit inside this root too.
+      if (e.target instanceof Element && e.target.closest('button, a, input, .ff-board, .ff-island, .ff-chapter-layer, .ff-backdrop')) return;
       const r = this.moon.getBoundingClientRect(), pad = 10;
       if (e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad) this.moonTapped();
     });
@@ -113,7 +113,7 @@ export class PlayScreen {
     gear.addEventListener('click', () => handlers.settings());
     const mapButton = el('button', 'ff-gear');
     mapButton.type = 'button';
-    mapButton.setAttribute('aria-label', 'Garden map');
+    mapButton.setAttribute('aria-label', 'Garden');
     mapButton.append(icon('map'));
     mapButton.addEventListener('click', () => handlers.map());
     this.mapButton = mapButton;
@@ -452,9 +452,14 @@ export class PlayScreen {
     this.hintButton.disabled = solved;
   }
 
-  /** Put keyboard focus on the top bar's map button (after leaving the map). */
+  /** Put keyboard focus on the top bar's Garden button (after leaving the island home). */
   focusMap(): void {
     this.mapButton?.focus({ preventScroll: true });
+  }
+
+  /** The screen-reader announcer: it stays live while the island home makes the rest inert. */
+  get liveRegion(): HTMLElement {
+    return this.announcer;
   }
 
   announce(text: string): void {

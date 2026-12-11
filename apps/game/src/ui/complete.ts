@@ -2,7 +2,7 @@ import { coin, icon } from './icons.ts';
 /**
  * The level-complete card (design canvas: "Level complete"): it takes the
  * place of the status card and the move buttons once a garden is solved. Paper,
- * the title, what was solved and how fast, the coin badge, Garden map, and Next
+ * the title, what was solved and how fast, the coin badge, Garden (to the island home), and Next
  * garden in seal red. Nothing moves on by itself: the player taps to continue.
  * Text is set with textContent; the only markup is the constant icons.
  */
@@ -61,9 +61,9 @@ export class CompleteCard {
     const buttons = el('div', 'ff-complete-buttons');
     const map = this.mapButton;
     map.type = 'button';
-    map.setAttribute('aria-label', 'Garden map');
+    map.setAttribute('aria-label', 'Garden');
     // The wide band's narrow panel shows the icon alone; elsewhere the words too.
-    map.append(icon('map'), el('span', 'ff-complete-map-label', 'Garden map'));
+    map.append(icon('map'), el('span', 'ff-complete-map-label', 'Garden'));
     map.addEventListener('click', () => handlers.map());
     this.nextButton.type = 'button';
     this.nextButton.append(this.nextText, icon('next'));
@@ -127,7 +127,7 @@ export class CompleteCard {
     return r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
   }
 
-  /** Focus Next, or Garden map on the last garden. */
+  /** Focus Next, or Garden on the last garden. */
   focus(): void {
     if (this.panel.inert) {
       this.focusWanted = true;

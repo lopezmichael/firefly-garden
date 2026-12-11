@@ -350,91 +350,6 @@
   .ff-app:not([data-band='wide']) .ff-status-text { min-height: calc(18px * 1.3 + 2px + 14px * 1.4 * 3); }
 }
 
-/* Garden map (design canvas: "Garden map"). A screen over the play screen. */
-.ff-map {
-  position: absolute; inset: 0; z-index: 5; box-sizing: border-box; overflow-y: auto; background: var(--ff-night);
-  padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
-  display: flex; flex-direction: column; gap: 14px;
-}
-.ff-map[hidden] { display: none; }
-.ff-map > :not(.ff-map-sky) { position: relative; width: 100%; max-width: 520px; align-self: center; box-sizing: border-box; }
-/* Fixed to the viewport, so the hills stay put when the map scrolls on a short screen. */
-.ff-map-sky { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-.ff-map-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-/* The map's own moon, at its column's top right (outranks the play screen's per-band moon rules). */
-.ff-app .ff-map .ff-moon { left: auto; right: max(26px, calc(50% - 234px)); top: 70px; width: 50px; height: 48px; }
-.ff-map-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.ff-map-top-right { display: flex; align-items: center; gap: 10px; }
-.ff-map-title { margin: 0; min-width: 0; font-family: var(--ff-font-display); font-weight: 400; font-size: 24px; color: var(--ff-paper); }
-/* Narrow phones: the header holds the book, the coins and the gear beside the title. */
-@media (max-width: 380px) {
-  .ff-map-title { font-size: 20px; }
-  .ff-map-top-right { gap: 6px; }
-}
-.ff-map-card {
-  border: 2px solid var(--ff-sumi); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px;
-  color: var(--ff-sumi); background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper);
-}
-.ff-map-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.ff-map-area { margin: 0; font-family: var(--ff-font-display); font-weight: 400; font-size: 22px; color: var(--ff-sumi); }
-.ff-map-count { font-size: 14px; font-weight: 700; color: var(--ff-sumi-soft); }
-.ff-map-bar { height: 8px; box-sizing: border-box; border-radius: 4px; background: var(--ff-paper-track); border: 1px solid var(--ff-sumi); overflow: hidden; }
-.ff-map-fill { height: 100%; width: 0; background: var(--ff-rose); }
-.ff-map-note { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ff-sumi-soft); }
-/* The path and its stops, drawn by map.ts for the field's size; labels sit beside each stop. */
-/* At least 360px, and tall enough that every stop has room (--ff-map-field, set per open from the stop count). */
-.ff-map-field { flex: 1; min-height: max(360px, var(--ff-map-field, 0px)); }
-.ff-map-drawing { position: absolute; inset: 0; overflow: visible; }
-.ff-map-path { fill: none; stroke: var(--ff-paper-quiet); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.1 9; opacity: 0.8; }
-.ff-mstop-ring { fill: var(--ff-paper); stroke: var(--ff-sumi); stroke-width: 2; }
-.ff-mstop-inner { fill: var(--ff-dusk); }
-.ff-mstop-done .ff-mstop-inner { fill: var(--ff-gold); }
-.ff-mstop-glow { fill: var(--ff-glow-soft); opacity: 0.3; }
-.ff-mstop-half { fill: var(--ff-gold); opacity: 0.9; }
-.ff-mstop-dash, .ff-mstop-land { fill: none; stroke: var(--ff-gold); stroke-width: 2.4; }
-.ff-mstop-dash { stroke-dasharray: 6 5; }
-.ff-mstop-dark .ff-mstop-ring { fill: var(--ff-paper-dim); }
-.ff-mstop-dark .ff-mstop-inner { fill: var(--ff-dusk-locked); }
-.ff-mstop-lock { color: var(--ff-ruled); }
-.ff-mstop-teaser { fill: none; stroke: var(--ff-paper-quiet); stroke-width: 2; stroke-dasharray: 4 4; opacity: 0.55; }
-.ff-mbush { fill: var(--ff-moss); }
-.ff-mbush-lo { fill: var(--ff-moss-lo); }
-.ff-mbush-line { fill: none; stroke: var(--ff-sumi); stroke-width: 1.4; stroke-linecap: round; }
-.ff-mrose { fill: var(--ff-rose); stroke: var(--ff-sumi); stroke-width: 1; }
-.ff-mfly-glow { fill: var(--ff-glow-soft); opacity: 0.45; }
-.ff-mfly-wing { fill: color-mix(in srgb, var(--ff-wing) 70%, transparent); stroke: var(--ff-sumi); stroke-width: 0.7; }
-.ff-mfly-tail { fill: var(--ff-glow); stroke: var(--ff-sumi); stroke-width: 0.8; }
-.ff-mfly-head { fill: var(--ff-sumi); }
-/* Fireflies circling a finished chapter: two rings at different speeds (canvas: 14 s and 19 s). */
-.ff-morbit { transform-box: view-box; animation: ff-orbit 14s linear infinite; }
-.ff-morbit-2 { animation: ff-orbit 19s linear -6s infinite reverse; }
-@keyframes ff-orbit { to { transform: rotate(360deg); } }
-.ff-mhover { animation: ff-hover 2.4s ease-in-out infinite; }
-@keyframes ff-hover { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-/* The unlock flight's landing: the new stop rings gold, then the ring fades out. */
-.ff-mstop-land { stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: ff-land 900ms ease-out both; }
-@keyframes ff-land { 0% { opacity: 0; transform: scale(0.6); } 25% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.25); } }
-.ff-map-flier { position: absolute; }
-.ff-map[data-motion='reduced'] .ff-morbit, .ff-map[data-motion='reduced'] .ff-morbit-2, .ff-map[data-motion='reduced'] .ff-mhover,
-.ff-map[data-motion='reduced'] .ff-mstop-land { animation: none; }
-.ff-map-beds { list-style: none; margin: 0; padding: 0; }
-.ff-map-bed, .ff-map-teaser {
-  position: absolute; box-sizing: border-box; display: flex; flex-direction: column; padding: 6px 10px; max-width: 46%;
-  border: 2px solid var(--ff-sumi); border-radius: 8px; color: var(--ff-sumi); background: var(--ff-paper);
-}
-.ff-map-bed strong { font-size: 12px; font-weight: 700; color: var(--ff-sumi-quiet); }
-.ff-map-bed span { font-size: 14px; font-weight: 600; }
-.ff-map-bed[data-state='dark'] { background: var(--ff-paper-dim); }
-.ff-map-teaser { border: 0; background: none; padding: 0; color: var(--ff-paper-quiet); }
-.ff-map-teaser strong { font-size: 12px; font-weight: 700; color: var(--ff-paper); }
-.ff-map-teaser span { font-size: 13px; font-weight: 600; }
-.ff-map-continue {
-  min-height: 60px; border: 2px solid var(--ff-sumi); border-radius: 12px; background: var(--ff-seal); color: var(--ff-on-seal);
-  font-weight: 700; font-size: 17px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer;
-}
-.ff-map-continue:disabled { opacity: 0.6; cursor: default; }
-.ff-map-continue-sub { font-size: 13px; font-weight: 400; }
-
 /* Level complete (design canvas: "Level complete"). The card takes the place of the status card
    and the moves; those keep their space (visibility only), so the board never resizes on a solve. */
 .ff-complete { position: relative; z-index: 1; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; }
@@ -491,7 +406,7 @@
 .ff-complete-next { background: var(--ff-seal); color: var(--ff-on-seal); }
 .ff-complete-note { margin: 0; font-size: 13px; color: var(--ff-sumi-quiet); }
 /* Wide band: the side panel is short on a landscape phone. The area title goes (the card's line
-   names the garden), the note goes, and Garden map shows its icon alone. */
+   names the garden), the note goes, and the Garden button shows its icon alone. */
 .ff-app[data-band='wide'][data-complete] .ff-title { display: none; }
 .ff-app[data-band='wide'][data-complete] .ff-status { display: none; }
 .ff-app[data-band='wide'] .ff-complete { margin-top: auto; }
@@ -520,8 +435,8 @@
 .ff-board:focus-visible { outline: none; } /* the board draws its own focus ring on the focused cell */
 .ff-fps { position: fixed; right: 6px; bottom: 6px; z-index: 50; font: 700 11px var(--ff-font-body); color: var(--ff-paper-quiet); pointer-events: none; } /* dev builds only */
 
-/* The chapter card (flow plan B): paper over the dimmed map, once the board has shrunk into its
-   stop. A modal dialog: the map behind it is inert. */
+/* The chapter card (flow plan B): paper over the dimmed island home, once the board has shrunk into
+   its stone. A modal dialog: the island behind it is inert. */
 .ff-chapter-layer { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 22px; box-sizing: border-box; }
 .ff-chapter-layer[hidden] { display: none; }
 .ff-chapter-scrim { position: absolute; inset: 0; background: var(--ff-night-deep); opacity: 0.45; }
@@ -573,7 +488,7 @@
 .ff-app[data-motion='reduced'] .ff-enter .ff-chapter-scrim,
 .ff-app[data-motion='reduced'] .ff-enter .ff-chapter-seal { animation: none; }
 
-/* The garden journal (design canvas "Garden journal: a page per chapter"): a paper book over the map. */
+/* The garden journal (design canvas "Garden journal: a page per chapter"): a paper book over the island home. */
 .ff-journal-layer {
   position: absolute; inset: 0; z-index: 6; box-sizing: border-box; overflow-y: auto; background: var(--ff-night);
   padding: 16px 14px max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 12px;
@@ -696,6 +611,35 @@
   transform: translate(-50%, -50%); border: 0; padding: 0; border-radius: 10px; background: transparent; cursor: pointer; pointer-events: auto;
 }
 .ff-island-stone:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
+/* A stone the flight just landed on rings gold once (the flight only plays with motion on). */
+.ff-island-stone-item[data-landed='true'] .ff-island-stone::after {
+  content: ''; position: absolute; left: 50%; top: 70%; width: 46px; height: 23px; margin: -11.5px 0 0 -23px;
+  border: 2.4px solid var(--ff-gold); border-radius: 50%; animation: ff-stone-land 0.9s ease-out forwards;
+}
+@keyframes ff-stone-land { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+.ff-home[data-motion='reduced'] .ff-island-stone-item[data-landed='true'] .ff-island-stone::after { animation: none; opacity: 0; }
+.ff-island-flier { position: absolute; }
+/* "N of M glow" and the button that opens the chapter list. */
+.ff-home-count-row { display: flex; justify-content: center; align-items: baseline; gap: 10px; }
+.ff-island-list-btn {
+  border: 0; padding: 0 2px; background: none; color: var(--ff-sumi-soft); font: 700 12px var(--ff-font-body);
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.ff-home[data-inline='true'] .ff-island-list-btn { display: none; }
+/* The chapter list: a sheet under the card on phones, a standing list in a tall side panel. */
+.ff-island-chapters {
+  position: absolute; box-sizing: border-box; margin: 0; padding: 6px; list-style: none; overflow-y: auto; z-index: 2;
+  border: 2px solid var(--ff-sumi); border-radius: 14px; color: var(--ff-sumi);
+  background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--ff-night-deep) 40%, transparent);
+}
+.ff-island-chapters[hidden] { display: none; }
+.ff-island-chapter { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 8px; border-radius: 8px; }
+.ff-island-chapter + .ff-island-chapter { border-top: 1px solid var(--ff-paper-track); }
+.ff-island-chapter strong { font-size: 13px; font-weight: 700; }
+.ff-island-chapter span { font-size: 13px; font-weight: 600; color: var(--ff-sumi-soft); text-align: right; }
+.ff-island-chapter[data-state='dark'] { color: var(--ff-sumi-quiet); }
+.ff-island-chapter[data-state='current'] { background: color-mix(in srgb, var(--ff-gold) 16%, transparent); }
 /* Wide: the card and the buttons make a panel on the right. */
 .ff-home[data-split='true'] .ff-home-card { left: auto; right: 24px; transform: none; width: clamp(300px, 38%, 360px); top: max(70px, calc(env(safe-area-inset-top) + 60px)); }
 .ff-home[data-split='true'] .ff-home-actions { left: auto; right: 24px; width: clamp(300px, 38%, 360px); bottom: max(22px, env(safe-area-inset-bottom)); }

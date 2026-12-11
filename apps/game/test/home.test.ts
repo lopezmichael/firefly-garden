@@ -6,7 +6,10 @@ const STARTS: HomeStart[] = [
   { kind: 'first' },
   { kind: 'resume', at: { chapter: 2, garden: 4 }, word: 'Medium' },
   { kind: 'resume', at: null, word: 'Expert' },
+  { kind: 'waiting', at: { chapter: 1, garden: 3 }, word: 'Easy' },
+  { kind: 'waiting', at: null, word: 'Hard' },
   { kind: 'unlock', chapter: 1 },
+  { kind: 'unlock', chapter: 9 },
   { kind: 'next', chapter: 1, garden: 1, word: 'Easy', glowing: 0 },
   { kind: 'next', chapter: 1, garden: 2, word: 'Easy', glowing: 1 },
   { kind: 'next', chapter: 3, garden: 10, word: 'Expert', glowing: 129 },
@@ -31,6 +34,9 @@ describe('home words', () => {
     expect(homeWords({ kind: 'next', chapter: 1, garden: 3, word: 'Easy', glowing: 2 }).line).toBe('2 gardens are glowing. Ready for more?');
     // Played but nothing grown yet (a garden left for the map): never "0 gardens".
     expect(homeWords({ kind: 'next', chapter: 1, garden: 1, word: 'Easy', glowing: 0 }).line).toBe('Your first garden is still waiting for you.');
-    expect(homeWords({ kind: 'unlock', chapter: 1 }).go).toBe('See the garden map');
+    expect(homeWords({ kind: 'unlock', chapter: 1 })).toMatchObject({ go: 'Start chapter 2', sub: 'Chapter 2 is opening' });
+    // A board left waiting mid-session reads as one left at launch: back to the same garden.
+    expect(homeWords({ kind: 'waiting', at: { chapter: 1, garden: 3 }, word: 'Easy' })).toMatchObject({ title: 'Welcome back!', go: 'Back to garden 3', sub: 'Easy · Chapter 1' });
+    expect(homeWords({ kind: 'finished' })).toMatchObject({ go: 'Every garden glows', sub: 'More gardens on the way' });
   });
 });
