@@ -8,6 +8,7 @@
 import { BRIDGES, CHAIN } from '../../state/island/chain.ts';
 import type { ChainBridge, ChainState } from '../../state/island/chain.ts';
 import { fullyPlanted, resolveIsland } from '../../state/island/types.ts';
+import type { Planted } from '../../state/island/types.ts';
 import { project } from './geo.ts';
 import type { Origin } from './geo.ts';
 import { drawIsland, ISLAND_FRAME } from './island.ts';
@@ -28,6 +29,8 @@ export interface Body {
   /** A baked blur, in frame pixels (a planned island). */
   readonly blur?: number;
   readonly alpha?: number;
+  /** Lower in the chain than the island in front (nearer the viewer): drawn over it, not behind. */
+  readonly front?: boolean;
 }
 
 /** How soft a planned island is baked (the round 3 blur level), and how faded. */
@@ -49,6 +52,15 @@ export function chainOrigin(n: number, frame: Frame = ISLAND_FRAME): Pt {
   return project(frame, c.at.i, c.at.j, c.at.z);
 }
 
+/**
+ * The main frame with chain island `n` at its origin: the frame the home draws in when `n` is the
+ * island it centres on. Chain island 0 sits at the origin already, so its frame is `frame` itself.
+ */
+export function chainFrame(n: number, frame: Frame = ISLAND_FRAME): Frame {
+  const [x, y] = chainOrigin(n, frame);
+  return { ...frame, ox: 2 * frame.ox - x, oy: 2 * frame.oy - y };
+}
+
 /** Chain island `n`'s middle, in the main frame (the camera centres islands on this). */
 export function chainCentre(n: number, frame: Frame = ISLAND_FRAME): Pt {
   const c = CHAIN[n]!;
@@ -57,33 +69,47 @@ export function chainCentre(n: number, frame: Frame = ISLAND_FRAME): Pt {
   return project(frame, c.at.i + ci, c.at.j + cj, c.at.z);
 }
 
-/** Chain island `n` as a body: blurred while planned, a silhouette while a mystery. */
-export function islandBody(n: number, state: ChainState, frame: Frame = ISLAND_FRAME): Body {
+/**
+ * Chain island `n` as a body: blurred while planned, a silhouette while a mystery. It is drawn with
+ * `planted` (the player's own planting) or, without one, fully planted (a preview of an island not
+ * reached). `frame` places it: the frame of the island the home centres on (`chainFrame`).
+ */
+export function islandBody(n: number, state: ChainState, planted?: Planted, frame: Frame = ISLAND_FRAME): Body {
   const c = CHAIN[n]!;
   const [x, y] = chainOrigin(n, frame);
-  const shapes = drawIsland(resolveIsland(c.island, fullyPlanted(c.island)), {
-    frame, ...(c.mystery ? { theme: silhouetteTheme() } : {}),
+  // Drawn in a frame of its own (the main frame's size, its own origin), placed by `frame`.
+  const own = ISLAND_FRAME;
+  const shapes = drawIsland(resolveIsland(c.island, planted ?? fullyPlanted(c.island)), {
+    frame: own, ...(c.mystery ? { theme: silhouetteTheme() } : {}),
   }).filter((s) => !s.motion);
   return {
-    id: `island-${c.island.id}-${state}`, shapes, frame, dx: x - frame.ox, dy: y - frame.oy,
+    id: `island-${c.island.id}-${state}`, shapes, frame: own, dx: x - own.ox, dy: y - own.oy,
     ...(state === 'planned' ? { blur: PLANNED_BLUR, alpha: PLANNED_ALPHA } : {}),
   };
 }
 
 /**
- * Everything of the chain but island `skip` (drawn as the main bake, in front), back to front:
- * each island further up, then the bridge that leads down from it. A bridge stands, lit, once the
- * island it leads to is reached (or is in `builtInto`: a world flight has just built it); until
- * then it is only a dotted ghost line, for the fireflies to build when the world before is done.
+ * Everything of the chain but island `skip` (drawn as the main bake), back to front: each island
+ * further up, then the bridge that leads down from it. What comes after `skip` (the bridge down
+ * from it and every island lower) is nearer the viewer, so it is marked `front`. A bridge stands,
+ * lit, once the island it leads to is reached (or is in `builtInto`: a world flight has just built
+ * it); until then it is only a dotted ghost line, for the fireflies to build when the world before
+ * is done. `planted` holds the player's planting by island id; positions are in `chainFrame(skip)`.
  */
-export function chainBodies(states: readonly ChainState[], skip: number, builtInto: ReadonlySet<number> = new Set(), frame: Frame = ISLAND_FRAME): Body[] {
+export function chainBodies(
+  states: readonly ChainState[], skip: number, builtInto: ReadonlySet<number> = new Set(),
+  planted: ReadonlyMap<string, Planted> = new Map(), frame: Frame = chainFrame(skip),
+): Body[] {
   const out: Body[] = [];
+  let front = false;
+  const add = (b: Body) => out.push(front ? { ...b, front: true } : b);
   for (let n = CHAIN.length - 1; n >= 0; n--) {
-    if (n !== skip) out.push(islandBody(n, states[n] ?? 'planned', frame));
+    if (n === skip) front = true;
+    else add(islandBody(n, states[n] ?? 'planned', planted.get(CHAIN[n]!.island.id), frame));
     for (const b of BRIDGES) {
       if (b.to !== n) continue;
       const built = !b.ghost && (builtInto.has(n) || states[n] === 'current' || states[n] === 'reached');
-      out.push(bridgeBody(b, built, frame));
+      add(bridgeBody(b, built, frame));
     }
   }
   return out;

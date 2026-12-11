@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { cellCoord, createRng } from '@firefly/core';
 import { PLAYED_CHAPTERS } from '../src/build.ts';
 import { createCatalog } from '../src/state/catalog.ts';
-import { DEFAULT_SETTINGS, MAX_COINS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, SAVE_VERSION, serializeSave } from '../src/state/save.ts';
+import { DEFAULT_SETTINGS, MAX_COINS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, plantOpen, SAVE_VERSION, serializeSave } from '../src/state/save.ts';
+import { ROSE_BED } from '../src/state/island/catalog.ts';
 import type { SaveData } from '../src/state/save.ts';
 import { TIP_IDS } from '../src/state/teach.ts';
 import { Play } from '../src/state/play.ts';
@@ -86,6 +87,16 @@ describe('planted pieces', () => {
     const { data, problems } = parseSave(tamper((o) => { o.planted = { path: 'gravel', 'tree-4': 'round', 'bed-1': 'lava', moat: 'deep' }; }), catalog, NOW, fresh);
     expect([...data!.planted!]).toEqual([['path', 'gravel'], ['tree-4', 'round']]);
     expect(problems).toEqual(expect.arrayContaining(['planted.bed-1: not one of its looks; dropped', 'planted: dropped 1 unknown spots']));
+  });
+
+  it('opens Rose Bed spots by Rose Bed chapters only: finishing an Orchard chapter opens none early', () => {
+    // The Orchard's chapters played too (as they will be once it ships).
+    const ten = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') }, ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10']);
+    const levels = (...ids: string[]) => ten.chapters.filter((c) => ids.includes(c.id)).flatMap((c) => [...c.levels]);
+    const opened = (solved: string[]) => ROSE_BED.filter(plantOpen(ten, new Set(solved))).map((s) => s.chapter);
+    const before = opened(levels('c1'));
+    expect(Math.max(...before)).toBe(2);
+    expect(opened(levels('c1', 'c6', 'c7', 'c8', 'c9', 'c10'))).toEqual(before);
   });
 
   it('plants nothing (but keeps the rest of the save) when planted is not an object', () => {

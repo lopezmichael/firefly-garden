@@ -123,9 +123,11 @@ describe('the rules catch what they are for', () => {
 });
 
 describe('the Rose Bed', () => {
-  it('has one chapter stone per chapter of its area', async () => {
+  it('has one chapter stone per chapter of its area, as does the Orchard', async () => {
     const manifest = (await import('../../../levels/manifest.json')).default as { chapters: { area: string }[] };
-    expect(ROSE_BED_ISLAND.stones.length).toBe(manifest.chapters.filter((c) => c.area === ROSE_BED_ISLAND.area).length);
+    for (const island of [ROSE_BED_ISLAND, ORCHARD_ISLAND]) {
+      expect(island.stones.length).toBe(manifest.chapters.filter((c) => c.area === island.area).length);
+    }
   });
 
   it('a save never reaches drawing unchecked: unknown spots and looks are skipped', () => {

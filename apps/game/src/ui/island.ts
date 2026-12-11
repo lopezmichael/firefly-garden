@@ -1,15 +1,15 @@
 import type { HomeWords } from '../state/home.ts';
 import { BRIDGES, CHAIN, chainStates } from '../state/island/chain.ts';
 import type { ChainState } from '../state/island/chain.ts';
-import { ROSE_BED_ISLAND } from '../state/island/rose-bed.ts';
 import { resolveIsland } from '../state/island/types.ts';
-import type { Planted, ResolvedIsland } from '../state/island/types.ts';
+import type { Island, Planted, ResolvedIsland } from '../state/island/types.ts';
 import { paint, readColors } from '../view/island/bake.ts';
 import type { Colors } from '../view/island/bake.ts';
-import { CHAIN_CONTENT, fireflyAnchors, placeIsland, toScreen } from '../view/island/fit.ts';
+import { chainContent, fireflyAnchors, placeIsland, toScreen } from '../view/island/fit.ts';
 import { project } from '../view/island/geo.ts';
 import { drawIsland, drawPieces, ISLAND_FRAME } from '../view/island/island.ts';
-import { bridgeShapes, chainBodies, chainCentre, flightPath } from '../view/island/chain.ts';
+import type { Frame } from '../view/island/island.ts';
+import { bridgeShapes, chainBodies, chainCentre, chainFrame, flightPath } from '../view/island/chain.ts';
 import { IslandScene } from '../view/island/scene.ts';
 import type { Placement, SceneState, StoneState } from '../view/island/scene.ts';
 import { FIREFLY_SVG } from './flight.ts';
@@ -17,7 +17,7 @@ import { coin, icon } from './icons.ts';
 
 /**
  * The island home (docs/plans/2026-12-11-island-home.md): shown on every launch and whenever the
- * player leaves a board, over everything; it is the garden map too. The Rose Bed's island lives
+ * player leaves a board, over everything; it is the garden map too. The island in play lives
  * behind (`view/island/scene.ts`); over it the title card (the island's name, Pip's words, how many
  * gardens glow), settings, the coins, the chapter stones as buttons, the chapter list, Continue and
  * the journal. A newly finished chapter's firefly flies from its stone to the next. Text is set
@@ -34,6 +34,8 @@ export interface ChapterView {
 }
 
 export interface IslandView {
+  /** The island the home centres on: its index in the chain (`state/island/chain.ts`). */
+  readonly island: number;
   readonly words: HomeWords;
   readonly coins: number;
   readonly motion: boolean;
@@ -42,7 +44,10 @@ export interface IslandView {
   readonly glowing: number;
   readonly total: number;
   readonly chapters: readonly ChapterView[];
+  /** The shown island's planting. */
   readonly planted: Planted;
+  /** The player's planting on the chain's other islands, by island id (drawn as planted, not fully). */
+  readonly otherPlanting: ReadonlyMap<string, Planted>;
   /** The island's spots a button sits on: open ones to plant, planted ones with looks to swap. */
   readonly spots: readonly SpotView[];
   /** Every garden glows: Continue is disabled and focus goes to Settings. */
@@ -161,6 +166,8 @@ export class IslandHome {
   private sceneState: SceneState | null = null;
   /** The island the chain centres on (the current area's), and islands a world flight has reached since. */
   private current = 0;
+  /** The frame the chain is drawn in: the current island at the main frame's origin (`chainFrame`). */
+  private frame: Frame = ISLAND_FRAME;
   private readonly arrived = new Set<number>();
   private readonly builtInto = new Set<number>();
   private world = 0;
@@ -286,6 +293,8 @@ export class IslandHome {
     this.zoom = null;
     this.toggleList(false);
     // The camera opens on the current island.
+    this.current = CHAIN[view.island] && !CHAIN[view.island]!.mystery ? view.island : 0;
+    this.frame = chainFrame(this.current);
     this.arrived.clear();
     this.builtInto.clear();
     this.pan = { x: 0, y: 0 };
@@ -297,19 +306,20 @@ export class IslandHome {
       this.scene.setVisible(!document.hidden);
     }
     this.scene.setMotion(view.motion);
-    const r = resolveIsland(ROSE_BED_ISLAND, view.planted);
+    const island = this.island;
+    const r = resolveIsland(island, view.planted);
     this.resolved = r;
     this.sceneState = {
       frame: ISLAND_FRAME,
       shapes: drawIsland(r, { stones: true }),
-      stones: ROSE_BED_ISLAND.stones.map((s, i) => {
+      stones: island.stones.map((s, i) => {
         const e = r.tiles.get(`${s.i},${s.j}`)?.e ?? 0;
         const [x, y] = project(ISLAND_FRAME, s.i + 0.5, s.j + 0.5, e + STONE_TOP);
         return { x, y, state: view.chapters[i]?.state ?? 'dark' };
       }),
-      fireflies: fireflyAnchors(ROSE_BED_ISLAND, ISLAND_FRAME, view.glowing),
+      fireflies: fireflyAnchors(island, ISLAND_FRAME, view.glowing),
       pip: PIP,
-      bodies: chainBodies(this.chainStates(), this.current, this.builtInto),
+      bodies: chainBodies(this.chainStates(), this.current, this.builtInto, view.otherPlanting),
     };
     this.scene.set(this.sceneState);
     this.root.dataset.scene = 'ready';
@@ -318,6 +328,11 @@ export class IslandHome {
     this.focusContinue();
     // A chapter finished since the island last showed it: its firefly flies on to the next stone.
     if (view.flyFrom !== null && view.motion) this.fly(view.flyFrom, FLIGHT);
+  }
+
+  /** The island the home centres on. */
+  private get island(): Island {
+    return CHAIN[this.current]!.island;
   }
 
   /** Continue; when every garden glows, today's garden if there is one, else Settings. */
@@ -380,10 +395,10 @@ export class IslandHome {
     this.view = view;
     this.setCoins(view.coins, view.spots);
     this.keepFocus(spotId);
-    const r = resolveIsland(ROSE_BED_ISLAND, view.planted);
+    const r = resolveIsland(this.island, view.planted);
     this.resolved = r;
     const full = drawIsland(r, { stones: true });
-    const spot = ROSE_BED_ISLAND.spots.find((s) => s.id === spotId);
+    const spot = this.island.spots.find((s) => s.id === spotId);
     const look = spot?.looks.find((l) => l.id === view.planted.get(spotId));
     const at = this.at, pieces = look?.props ?? [];
     const settle = () => this.setShapes(full);
@@ -448,7 +463,7 @@ export class IslandHome {
   }
 
   /** Pollen bursting from a spot as its piece lands: a few gold motes, gone when their animation ends. */
-  private pollen(spot: (typeof ROSE_BED_ISLAND.spots)[number]): void {
+  private pollen(spot: Island['spots'][number]): void {
     const p = this.spotPoint(spot);
     if (!p) return;
     for (let n = 0; n < 6; n++) {
@@ -471,7 +486,7 @@ export class IslandHome {
   }
 
   /** A spot's middle, at its ground's height, in the screen's own pixels. */
-  private spotPoint(spot: (typeof ROSE_BED_ISLAND.spots)[number]): { x: number; y: number } | null {
+  private spotPoint(spot: Island['spots'][number]): { x: number; y: number } | null {
     if (!this.at) return null;
     const e = this.resolved?.tiles.get(`${spot.at.i},${spot.at.j}`)?.e ?? 0;
     const [fx, fy] = project(ISLAND_FRAME, spot.at.i + spot.size / 2, spot.at.j + spot.size / 2, e);
@@ -483,7 +498,7 @@ export class IslandHome {
     const k = this.at.k.toFixed(3);
     for (const li of this.spots.children) {
       if (!(li instanceof HTMLElement)) continue;
-      const spot = ROSE_BED_ISLAND.spots.find((s) => s.id === li.dataset.spot);
+      const spot = this.island.spots.find((s) => s.id === li.dataset.spot);
       const p = spot && this.spotPoint(spot);
       if (!p) continue;
       li.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
@@ -543,7 +558,7 @@ export class IslandHome {
 
   /** A stone's centre in the screen's own pixels (where its button sits). */
   private stonePoint(index: number): { x: number; y: number } | null {
-    const s = ROSE_BED_ISLAND.stones[index];
+    const s = this.island.stones[index];
     if (!s || !this.at) return null;
     const e = this.resolved?.tiles.get(`${s.i},${s.j}`)?.e ?? 0;
     const [fx, fy] = project(ISLAND_FRAME, s.i + 0.5, s.j + 0.5, e + STONE_TOP / 2);
@@ -724,7 +739,7 @@ export class IslandHome {
       ? { x: pad, y: pad, w: Math.max(1, card.left - top.left - 2 * pad), h: h - 2 * pad }
       : { x: pad, y: card.bottom - top.top + pad, w: w - 2 * pad, h: Math.max(1, acts.top - card.bottom - 2 * pad) };
     // Wide, the chain shows beside the panel: the island, its bridge and the next island's near half.
-    this.base = placeIsland(ISLAND_FRAME, area, { w, h }, split ? CHAIN_CONTENT : undefined);
+    this.base = placeIsland(ISLAND_FRAME, area, { w, h }, split ? chainContent(this.nextUp()) : undefined);
     this.applyPan();
     this.placeList(split && h >= LIST_INLINE_H);
   }
@@ -743,6 +758,13 @@ export class IslandHome {
     this.list.style.maxHeight = `${Math.max(80, acts.top - top.top - 10 - y).toFixed(0)}px`;
   }
 
+  /** The middle of the next island up the chain, in frame pixels from the current island's origin, or null at the top. */
+  private nextUp(): { x: number; y: number } | null {
+    if (!CHAIN[this.current + 1]) return null;
+    const [x, y] = chainCentre(this.current + 1, this.frame);
+    return { x: x - ISLAND_FRAME.ox, y: y - ISLAND_FRAME.oy };
+  }
+
   /** The chain's states, with islands a world flight has reached since the island opened. */
   private chainStates(): ChainState[] {
     return chainStates(this.current).map((st, n) => (this.arrived.has(n) && st === 'planned' ? 'reached' : st));
@@ -750,7 +772,7 @@ export class IslandHome {
 
   /** The pan that centres chain island `n` (frame pixels). */
   private panTo(n: number): { x: number; y: number } {
-    const [x0, y0] = chainCentre(this.current), [x, y] = chainCentre(n);
+    const [x0, y0] = chainCentre(this.current, this.frame), [x, y] = chainCentre(n, this.frame);
     return { x: x0 - x, y: y0 - y };
   }
 
@@ -785,18 +807,18 @@ export class IslandHome {
     const m = CHAIN.findIndex((c) => c.mystery);
     if (m >= 0) {
       const c = CHAIN[m]!;
-      const [fx, fy] = project(ISLAND_FRAME, c.at.i + 1.5, c.at.j + 1.5, c.at.z + 44);
+      const [fx, fy] = project(this.frame, c.at.i + 1.5, c.at.j + 1.5, c.at.z + 44);
       const p = toScreen(at, fx, fy);
       // Only inside the island's space, below the banner: never over the title card, the coins or a side panel.
       this.mystery.hidden = p.y < (base.skyTop ?? 0) + 52 || p.x < 24 || p.x > (base.skyRight ?? base.w) - 24 || p.y > base.h - 24;
       this.mystery.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
     }
     // The middle of the island's space: where the current island's centre sits before any pan.
-    const [cx, cy] = chainCentre(this.current);
+    const [cx, cy] = chainCentre(this.current, this.frame);
     const mid = toScreen(base, cx, cy);
     let near = this.current, best = Infinity;
     CHAIN.forEach((_, n) => {
-      const [x, y] = chainCentre(n), p = toScreen(at, x, y);
+      const [x, y] = chainCentre(n, this.frame), p = toScreen(at, x, y);
       const d = Math.hypot(p.x - mid.x, p.y - mid.y);
       if (d < best) { best = d; near = n; }
     });
@@ -975,15 +997,15 @@ export class IslandHome {
       };
       if (this.root.dataset.motion !== 'full') return land();
       // The camera follows the flock to the bridge's middle as it crosses.
-      const path = flightPath(from);
+      const path = flightPath(from, this.frame);
       const mid = path[Math.floor(path.length / 2)];
       if (mid) {
-        const [cx, cy] = chainCentre(this.current);
+        const [cx, cy] = chainCentre(this.current, this.frame);
         this.panGlide({ x: cx - mid[0], y: cy - mid[1] }, WORLD_FLIGHT.travel);
       }
       // The bridge is built as they cross: the baked ghost line stays under the planks laid so far.
       const bridge = BRIDGES.find((x) => x.from === from && x.to === to);
-      const build = bridge ? (p: number) => bridgeShapes(ISLAND_FRAME, bridge, (p - BUILD.from) / (BUILD.to - BUILD.from)) : undefined;
+      const build = bridge ? (p: number) => bridgeShapes(this.frame, bridge, (p - BUILD.from) / (BUILD.to - BUILD.from)) : undefined;
       this.root.dataset.bridge = 'building';
       const count = Math.max(6, Math.min(14, this.view?.glowing ?? 6));
       scene.flyFlock(path, count, WORLD_FLIGHT.travel, land, build);
@@ -1004,7 +1026,7 @@ export class IslandHome {
 
   private setBodies(): void {
     if (!this.scene || !this.sceneState) return;
-    this.sceneState = { ...this.sceneState, bodies: chainBodies(this.chainStates(), this.current, this.builtInto) };
+    this.sceneState = { ...this.sceneState, bodies: chainBodies(this.chainStates(), this.current, this.builtInto, this.view?.otherPlanting) };
     this.scene.set(this.sceneState);
   }
 

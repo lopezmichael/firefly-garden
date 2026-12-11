@@ -4,7 +4,8 @@ import type { Island, Prop, Tile } from './types.ts';
  * The Orchard island as the chain shows it before it is reached (docs/design/garden-worlds.md
  * section 2: planned islands are blurred). An L-shaped 8 x 8 grid with its front corner cut, a
  * raised 3 x 3 terrace at the back under the big old fruit tree, and fruit trees in rows on the
- * ground. Its planting spots and chapter stones come with its chapters; until then it has none.
+ * ground. Its chapter stones climb beside the path; its planting spots come with slice C of the
+ * Orchard plan, and the hero (the big old fruit tree with a swing) is drawn there too.
  */
 
 const CUT = (i: number, j: number): boolean => i >= 5 && j >= 5;
@@ -34,7 +35,8 @@ export const ORCHARD_ISLAND: Island = {
     ...[[4, 0], [6, 0], [4, 2], [6, 2], [3, 5], [3, 7]].map(([i, j]) => prop('fruit-tree', i!, j!, 0.6)),
     prop('lamp', 0, 6, 0.7, { scale: 0.95 }), prop('lamp', 0, 4, 0.7, { scale: 0.95 }),
   ],
-  stones: [],
+  // One per chapter (6 to 10), climbing beside the path from its foot to the terrace.
+  stones: [{ i: 2, j: 7 }, { i: 0, j: 7 }, { i: 2, j: 5 }, { i: 2, j: 3 }, { i: 2, j: 1 }],
   spots: [],
 };
 

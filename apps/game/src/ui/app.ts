@@ -31,7 +31,7 @@ import type { Palette } from '../view/theme.ts';
 import { cancelFlights, fly, FLIGHT_MS, release, RELEASE_MS } from './flight.ts';
 import { PlayScreen } from './screen.ts';
 import { HintSheet, SettingsSheet } from './sheets.ts';
-import { unlockToShow } from '../state/mapProgress.ts';
+import { areaInPlay, unlockToShow } from '../state/mapProgress.ts';
 import { ChapterCard } from './chapter.ts';
 import { Journal } from './journal.ts';
 import { IslandHome, MOVE_MS } from './island.ts';
@@ -40,6 +40,7 @@ import { PlantSheet } from './plantSheet.ts';
 import { grownSpots, ROSE_BED } from '../state/island/catalog.ts';
 import { draws, openSpots } from '../state/island/planted.ts';
 import { ROSE_BED_ISLAND } from '../state/island/rose-bed.ts';
+import { CHAIN } from '../state/island/chain.ts';
 import { homeWords } from '../state/home.ts';
 import type { HomeStart } from '../state/home.ts';
 import { difficultyOf } from '../state/difficulty.ts';
@@ -198,6 +199,8 @@ export class GameApp {
   private cueTimer: ReturnType<typeof setTimeout> | null = null;
   /** Chapters the island has already shown finished (their one-time stone flight played; the save key keeps the map's name). */
   private mapSeen: ReadonlySet<string> = new Set();
+  /** The chain island the home shows (its index): set as the home opens, kept while it stays open. */
+  private homeIsland = 0;
   /** What the garden just solved paid (its tier's pay and any leaf), for the status line. */
   private solvedCoins = 0;
   private readonly clock = { now: () => performance.now() };
@@ -939,12 +942,29 @@ export class GameApp {
   }
 
   /**
-   * A catalog chapter's stone on the island shown (the Rose Bed's), or -1 for a chapter of another
+   * A catalog chapter's stone on the island shown, or -1 for a chapter of another
    * area: no stone of this island stands for it, so nothing flies or zooms to one.
    */
   private stoneIndex(chapter: number): number {
     const ch = this.catalog.chapters[chapter];
-    return ch && ch.area === ROSE_BED_ISLAND.area ? this.catalog.chapters.filter((c) => c.area === ch.area).indexOf(ch) : -1;
+    return ch && ch.area === this.shownIsland().area ? this.catalog.chapters.filter((c) => c.area === ch.area).indexOf(ch) : -1;
+  }
+
+  /** The island the home shows. */
+  private shownIsland() {
+    return CHAIN[this.homeIsland]!.island;
+  }
+
+  /**
+   * The chain island in play (`areaInPlay`): the next chapter's area, or the area just finished
+   * until its flight on has been seen (`flown`). An area the chain has no island for yet stays on
+   * the furthest island a finished chapter reached (the Rose Bed before any).
+   */
+  private islandInPlay(flown: ReadonlySet<string>): number {
+    const chapters = this.catalog.chapters.map((c) => ({ id: c.id, area: c.area, finished: c.levels.every((id) => this.session.isSolved(id)) }));
+    const islandOf = (area: string | null) => CHAIN.findIndex((c) => !c.mystery && c.island.area === area);
+    const here = islandOf(areaInPlay(chapters, flown));
+    return here >= 0 ? here : Math.max(0, ...chapters.filter((c) => c.finished).map((c) => islandOf(c.area)));
   }
 
   /** Close the island for a board: the one left waiting behind it, or the next garden. */
@@ -1001,6 +1021,8 @@ export class GameApp {
    */
   private showHome(opts: { holdFlight?: number } = {}): void {
     const start = this.homeStart();
+    // Chosen before this open marks its chapters seen: an area just finished stays in view.
+    this.homeIsland = this.islandInPlay(this.mapSeen);
     const unlock = unlockToShow(this.catalog.chapters.map((c, i) => ({ id: c.id, finished: i !== opts.holdFlight && c.levels.every((id) => this.session.isSolved(id)) })), this.mapSeen);
     const changed = unlock.seen.size !== this.mapSeen.size || [...unlock.seen].some((c) => !this.mapSeen.has(c));
     this.mapSeen = unlock.seen;
@@ -1034,27 +1056,36 @@ export class GameApp {
     this.scheduleSave();
   }
 
-  /** The island home's picture of progress: the Rose Bed's chapters as stones, what has grown. */
+  /**
+   * The island home's picture of progress: the shown island's chapters as stones (numbered across
+   * the whole game, as the cards are), what has grown here and on the other islands.
+   */
   private islandView(start: HomeStart, flyFrom: number | null): IslandView {
     const solved = (id: string) => this.session.isSolved(id);
-    const chapters = this.catalog.chapters.filter((c) => c.area === ROSE_BED_ISLAND.area);
+    const island = this.shownIsland();
+    const chapters = this.catalog.chapters.filter((c) => c.area === island.area);
     const nextMain = this.catalog.mainPath.find((id) => !solved(id));
     const nextPlace = nextMain ? this.catalog.place(nextMain) : undefined;
-    const views = chapters.map((ch, i) => {
+    const views = chapters.map((ch) => {
       const done = ch.levels.filter(solved).length;
       const state = done === ch.levels.length ? 'lit' as const : nextPlace?.chapter.id === ch.id ? 'current' as const : 'dark' as const;
-      return { title: `Chapter ${i + 1}`, solved: done, total: ch.levels.length, state, waiting: this.parked.some((p) => ch.levels.includes(p.levelId)) };
+      const title = `Chapter ${this.catalog.chapters.indexOf(ch) + 1}`;
+      return { title, solved: done, total: ch.levels.length, state, waiting: this.parked.some((p) => ch.levels.includes(p.levelId)) };
     });
     const levels = chapters.flatMap((c) => c.levels);
+    // Planting is the Rose Bed's alone for now (Orchard plan, C2).
+    const roses = island.id === ROSE_BED_ISLAND.id;
     return {
+      island: this.homeIsland,
       words: homeWords(start),
       coins: this.wallet.coins,
       motion: !this.reducedMotion(),
-      name: `The ${ROSE_BED_ISLAND.area}`,
+      name: `The ${island.area}`,
       glowing: levels.filter(solved).length,
       total: levels.length,
       chapters: views,
-      planted: this.planted,
+      planted: roses ? this.planted : new Map(),
+      otherPlanting: roses ? new Map() : new Map([[ROSE_BED_ISLAND.id, this.planted]]),
       spots: this.spotViews(),
       finished: start.kind === 'finished',
       daily: this.dailyState(),
@@ -1067,6 +1098,8 @@ export class GameApp {
    * then every planted spot with another look to change to.
    */
   private spotViews(): SpotView[] {
+    // Only the Rose Bed has spots to plant yet: another island shows none.
+    if (this.shownIsland().id !== ROSE_BED_ISLAND.id) return [];
     const coins = this.wallet.coins;
     const open = openSpots(this.planted, ROSE_BED_ISLAND, ROSE_BED, plantOpen(this.catalog, this.session.progress.solved))
       .map((s): SpotView => ({ id: s.id, name: s.name, state: 'open', price: s.price, afford: s.price <= coins }));

@@ -119,7 +119,10 @@ guardrails check exactly the main path that ships.
   what launch used to: back into the board left waiting or saved unfinished, otherwise the next
   garden; it is disabled when every garden glows. A chapter finished since the island last showed
   it flies its firefly from its stone to the next as the island opens (once: `mapSeen`).
-  Everything under it is inert while it is open, except the chapter card, the journal and the sheets.
+  The island it shows is the area in play (`areaInPlay`, `state/mapProgress.ts`): the next
+  chapter's, or the area just finished until its flight on has been seen. Any chain island can be
+  the main bake: `chainFrame(n)` puts island n at the frame's origin, and islands lower in the
+  chain are drawn over it (`front` bodies). Everything under it is inert while it is open, except the chapter card, the journal and the sheets.
 - **Motion is optional.** Every moment (flights, the light spreading, roses, the bloom, the island's
   fireflies and stone flight) is skipped under reduced motion with the state change kept; the
   board's moments run on one tween list (`board.ts`), CSS ones are ratchet-checked.

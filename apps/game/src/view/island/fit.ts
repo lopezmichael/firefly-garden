@@ -32,13 +32,20 @@ export const MAX_ZOOM = 1.7;
 /** The part of the frame the island fills (frame pixels, relative to its origin): the waterfall's tail may fall outside. */
 export const CONTENT = { left: -160, right: 160, top: -90, bottom: 220 } as const;
 
-/**
- * The wide layout's content (round 3: the chain on the left): the island, its bridge and the near
- * half of the next island up the chain, so the chain reads at a glance beside the panel.
- */
-export const CHAIN_CONTENT = { left: -160, right: 330, top: -170, bottom: 220 } as const;
-
 export type Content = { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number };
+
+/**
+ * The wide layout's content (round 3: the chain on the left): the island, and the near half of a
+ * neighbour up the chain whose middle sits at `next` (frame pixels from the island's origin), so
+ * the chain reads at a glance beside the panel.
+ */
+export function chainContent(next: { readonly x: number; readonly y: number } | null): Content {
+  if (!next) return CONTENT;
+  return {
+    left: Math.min(CONTENT.left, next.x - 30), right: Math.max(CONTENT.right, next.x + 30),
+    top: Math.min(CONTENT.top, next.y - 100), bottom: CONTENT.bottom,
+  };
+}
 
 export interface Area {
   readonly x: number;

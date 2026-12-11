@@ -27,7 +27,7 @@ export interface SceneState {
   readonly fireflies: readonly { readonly x: number; readonly y: number }[];
   /** Where Pip hovers, in frame pixels. */
   readonly pip: { readonly x: number; readonly y: number };
-  /** The rest of the chain (other islands, bridges), baked once and drawn behind the island, back to front. */
+  /** The rest of the chain (other islands, bridges), baked once and drawn back to front: behind the island, or over it when `front`. */
   readonly bodies?: readonly Body[];
 }
 
@@ -209,14 +209,17 @@ export class IslandScene {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, this.canvas.width, this.canvas.height);
     g.drawImage(this.sky, 0, 0);
-    (st.bodies ?? []).forEach((b, k) => {
+    // The chain behind the island, the island, then the chain nearer the viewer (islands lower down).
+    const bodies = (front: boolean) => (st.bodies ?? []).forEach((b, k) => {
       const c = this.bodyBakes[k];
-      if (!c) return;
+      if (!c || !!b.front !== front) return;
       g.globalAlpha = b.alpha ?? 1;
       g.drawImage(c, Math.round((at.x + b.dx * at.k) * dpr), Math.round((at.y + b.dy * at.k) * dpr));
       g.globalAlpha = 1;
     });
+    bodies(false);
     g.drawImage(this.baked, Math.round(at.x * dpr), Math.round(at.y * dpr));
+    bodies(true);
     g.setTransform(dpr * at.k, 0, 0, dpr * at.k, dpr * at.x, dpr * at.y);
     if (this.flock?.build) paint(g, this.flock.build(Math.min(1, (now - this.flock.start) / this.flock.ms)), this.colors, false);
     const moving = this.motion;
