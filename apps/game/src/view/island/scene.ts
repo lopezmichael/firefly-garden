@@ -94,6 +94,8 @@ export class IslandScene {
   }
 
   place(at: Placement): void {
+    // A layout that lands where the scene already is (a resize observer's first call) draws nothing new.
+    if (this.at && samePlacement(this.at, at)) return;
     this.at = at;
     this.kick();
   }
@@ -332,4 +334,10 @@ export class IslandScene {
     ];
     paint(g, shapes.filter((s) => !isGlow(s) || s.rx > 0), this.colors, false);
   }
+}
+
+/** Whether two placements put the scene in the same place at the same size. */
+function samePlacement(a: Placement, b: Placement): boolean {
+  const ka = Object.keys(a) as (keyof Placement)[], kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => a[k] === b[k]);
 }

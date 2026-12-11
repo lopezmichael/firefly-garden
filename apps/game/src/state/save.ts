@@ -6,6 +6,7 @@ import { isTechnique } from './play.ts';
 import type { CrossGroup } from './play.ts';
 import { HISTORY_CAP } from './session.ts';
 import { ROSE_BED } from './island/catalog.ts';
+import { CHAIN } from './island/chain.ts';
 import { openByChapters, parsePlanted, serializePlanted } from './island/planted.ts';
 import { ROSE_BED_ISLAND } from './island/rose-bed.ts';
 import type { Planted } from './island/types.ts';
@@ -95,6 +96,13 @@ export interface SaveData {
    * chapters whose every level is solved; anything else is dropped.
    */
   readonly mapSeen: ReadonlySet<string>;
+  /**
+   * Islands whose world flight on to the next island has played (chain island ids). Only an island
+   * with a next one, whose area this build plays and this save has finished; anything else is
+   * dropped. Absent in older saves: a save that finished an island before this existed plays its
+   * flight once.
+   */
+  readonly worldsSeen: ReadonlySet<string>;
   /** Gardens with their no-hint leaf. Only solved gardens; anything else is dropped. Absent in older saves. */
   readonly leaves: ReadonlySet<string>;
   /** The day of the last welcome-back gift (or of a new save's first sitting); null when absent or broken. */
@@ -377,6 +385,7 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
     settings: parseSettings(own(json, 'settings'), problems),
     tips: new Set([...idSet(own(json, 'tips'), TIP_IDS, TIP_IDS.size, 'tips', problems)].filter(isTipId)),
     mapSeen: parseMapSeen(own(json, 'mapSeen'), catalog, solved, problems),
+    worldsSeen: idSet(own(json, 'worldsSeen'), (id) => worldFinished(id, catalog, solved), CHAIN.length, 'worldsSeen', problems),
     // A leaf is only for a solved garden: a save can't grant one for a garden it never finished.
     leaves: idSet(own(json, 'leaves'), solved, solved.size, 'leaves', problems),
     giftDay: parseDay(own(json, 'giftDay'), 'giftDay', problems),
@@ -418,6 +427,18 @@ function parseSavedPlanted(v: unknown, problems: string[]): Planted | null {
 /** Which Rose Bed spots this solved set has opened for buying. */
 export function plantOpen(catalog: Catalog, solved: ReadonlySet<string>) {
   return openByChapters(catalog.chapters.filter((c) => c.area === ROSE_BED_ISLAND.area).map((c) => c.levels), solved);
+}
+
+/**
+ * Whether chain island `id` is one a world flight leaves: it has a next island, this build plays
+ * chapters of its area, and `solved` finishes every one of them.
+ */
+export function worldFinished(id: string, catalog: Catalog, solved: ReadonlySet<string>): boolean {
+  const n = CHAIN.findIndex((c) => c.island.id === id);
+  const island = CHAIN[n];
+  if (!island || island.mystery || !CHAIN[n + 1]) return false;
+  const chapters = catalog.chapters.filter((c) => c.area === island.island.area);
+  return chapters.length > 0 && chapters.every((c) => c.levels.every((l) => solved.has(l)));
 }
 
 /** Chapters the map has shown finished: known chapter ids only, each finished by this save's own solved set. */
@@ -465,6 +486,7 @@ export function serializeSave(d: SaveData, catalog: Catalog): string {
     settings: { sound: d.settings.sound, motion: d.settings.motion },
     tips: [...d.tips],
     mapSeen: [...d.mapSeen],
+    worldsSeen: [...d.worldsSeen],
     leaves: [...d.leaves],
     ...(d.giftDay !== null ? { giftDay: d.giftDay } : {}),
     ...(d.dailyDone !== null ? { dailyDone: d.dailyDone } : {}),

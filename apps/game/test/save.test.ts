@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { cellCoord, createRng } from '@firefly/core';
 import { PLAYED_CHAPTERS } from '../src/build.ts';
 import { createCatalog } from '../src/state/catalog.ts';
-import { DEFAULT_SETTINGS, MAX_COINS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, plantOpen, SAVE_VERSION, serializeSave } from '../src/state/save.ts';
+import { DEFAULT_SETTINGS, MAX_COINS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, plantOpen, SAVE_VERSION, serializeSave, worldFinished } from '../src/state/save.ts';
 import { ROSE_BED } from '../src/state/island/catalog.ts';
 import type { SaveData } from '../src/state/save.ts';
 import { TIP_IDS } from '../src/state/teach.ts';
@@ -43,6 +43,7 @@ function good(): SaveData {
     settings: { sound: false, motion: 'off' },
     tips: new Set(['cross']),
     mapSeen: new Set(),
+    worldsSeen: new Set(),
     leaves: new Set(catalog.mainPath.slice(0, 2)),
     giftDay: '2026-12-10',
     dailyDone: '2026-12-09',
@@ -356,6 +357,39 @@ describe('map seen chapters (the unlock flight plays once)', () => {
   });
 });
 
+describe('worlds seen (the world flight plays once)', () => {
+  const rose = catalog.chapters.filter((c) => c.area === 'Rose Bed').flatMap((c) => [...c.levels]);
+  const finishedRose = (): SaveData => ({ ...good(), current: null, solved: new Set(rose), worldsSeen: new Set(['rose-bed']) });
+
+  it('round-trips an island whose flight on has played', () => {
+    const back = parseSave(serializeSave(finishedRose(), catalog), catalog, NOW, fresh);
+    expect(back.problems).toEqual([]);
+    expect([...back.data!.worldsSeen]).toEqual(['rose-bed']);
+  });
+
+  it('reads an older save with none as no flight seen, so a finished Rose Bed still flies once', () => {
+    const raw = JSON.parse(serializeSave(finishedRose(), catalog)) as Record<string, unknown>;
+    delete raw.worldsSeen;
+    const back = parseSave(JSON.stringify(raw), catalog, NOW, fresh);
+    expect(back.problems).toEqual([]);
+    expect(back.data!.worldsSeen.size).toBe(0);
+  });
+
+  it('drops an island not finished, one with no next island, unknown ids and non-lists', () => {
+    const raw = JSON.parse(serializeSave(finishedRose(), catalog)) as Record<string, unknown>;
+    // The Orchard's chapters aren't all solved; the islet has no island after it.
+    raw.worldsSeen = ['rose-bed', 'orchard', 'mystery', 'moon', 7, '__proto__'];
+    const back = parseSave(JSON.stringify(raw), catalog, NOW, fresh);
+    expect([...back.data!.worldsSeen]).toEqual(['rose-bed']);
+    expect(back.problems.some((p) => p.includes('worldsSeen'))).toBe(true);
+    const unfinished = JSON.parse(serializeSave({ ...finishedRose(), solved: new Set(rose.slice(1)) }, catalog)) as Record<string, unknown>;
+    unfinished.worldsSeen = ['rose-bed'];
+    expect(parseSave(JSON.stringify(unfinished), catalog, NOW, fresh).data!.worldsSeen.size).toBe(0);
+    raw.worldsSeen = 'rose-bed';
+    expect(parseSave(JSON.stringify(raw), catalog, NOW, fresh).problems).toContain('worldsSeen is not a list');
+  });
+});
+
 describe('X marks in a save (hint X marks and the player\'s own)', () => {
   const cur = (o: Record<string, unknown>) => o.current as Record<string, unknown>;
   const at = (c: number) => cellCoord(board, c);
@@ -461,7 +495,7 @@ describe('save fuzz', () => {
     for (let i = 0; i < 5; i++) o[pick(['levelId', 'reason', 'placed', 'locked', 'coins', 'bank', 'x', '__proto__', 'constructor', 'seconds', 'toString', 'valueOf'])] = junk(depth + 1);
     return o;
   };
-  const FIELDS = ['session', 'coins', 'bank', 'solved', 'history', 'playedReserve', 'quitMain', 'current', 'parked', 'settings', 'mapSeen', 'tips'];
+  const FIELDS = ['session', 'coins', 'bank', 'solved', 'history', 'playedReserve', 'quitMain', 'current', 'parked', 'settings', 'mapSeen', 'worldsSeen', 'tips'];
 
   it('never throws, never locks a wrong cell, never exceeds a cap, over 3000 hostile saves', () => {
     for (let i = 0; i < 3000; i++) {
@@ -479,6 +513,7 @@ describe('save fuzz', () => {
         }
         // Real chapter ids too (finished or not, repeated, in long lists), so the finished check is reached.
         if (rng.next() < 0.3) o.mapSeen = Array.from({ length: Math.floor(rng.next() * 40) }, () => pick([...catalog.chapters.map((c) => c.id), 'c99', 7, '__proto__']));
+        if (rng.next() < 0.3) o.worldsSeen = Array.from({ length: Math.floor(rng.next() * 8) }, () => pick(['rose-bed', 'orchard', 'mystery', 'moon', 7, '__proto__']));
         if (rng.next() < 0.3) o.tips = Array.from({ length: Math.floor(rng.next() * 40) }, () => pick(['cross', 'nope', 7, '__proto__', null]));
         if (rng.next() < 0.3) o.solved = rng.next() < 0.5 ? [...catalog.chapters[0]!.levels] : catalog.mainPath.slice(0, Math.floor(rng.next() * 30));
         if (rng.next() < 0.3 && o.current && typeof o.current === 'object') {
@@ -517,6 +552,8 @@ describe('save fuzz', () => {
         expect(ch, `mapSeen holds unknown ${c}`).toBeDefined();
         expect(ch!.levels.every((l) => data.solved.has(l))).toBe(true);
       }
+      // Worlds seen are only islands this save has finished, with an island after them.
+      for (const w of data.worldsSeen) expect(worldFinished(w, catalog, data.solved), `worldsSeen holds ${w}`).toBe(true);
       // Tips are only known tip ids.
       for (const t of data.tips) expect(TIP_IDS.has(t), `tips holds unknown ${String(t)}`).toBe(true);
       const cur = data.current;

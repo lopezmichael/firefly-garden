@@ -1142,7 +1142,122 @@ test('the build\'s last chapter ends on the ending card, then the finished islan
   await expect(page.locator('.ff-home-go')).toContainText('Every garden glows');
   // Every path garden glows: today's garden is what is left to play, so it takes focus.
   await expect(page.locator('.ff-home-daily')).toBeFocused();
-  await expect(page.locator('.ff-island-stone-item[data-state="lit"]')).toHaveCount(chapters.length);
+  // The home is on the last island (the Orchard): its five stones, all lit.
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
+  await expect(page.locator('.ff-island-stone-item[data-state="lit"]')).toHaveCount(5);
+});
+
+test('finishing the Rose Bed: Build the bridge plays the world flight, the home opens on the Orchard, and Continue opens chapter 6', async ({ page }) => {
+  await open(page);
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  const c5 = chapters[4]!, last = c5[c5.length - 1]!;
+  await page.evaluate(({ ids, id }) => {
+    window.__ff.markSolved(ids);
+    window.__ff.openLevel(id);
+  }, { ids: [...chapters.slice(0, 4).flat(), ...c5.slice(0, -1)], id: last });
+  await expect.poll(async () => (await level(page)).id).toBe(last);
+  await solveByTaps(page);
+  await page.locator('.ff-complete-next').click();
+  const card = page.locator('.ff-chapter-card');
+  await expect(card).toContainText('Chapter 5 complete');
+  await expect(card).toContainText('bridge to the Orchard');
+  const go = page.locator('.ff-chapter-go');
+  await expect(go).toHaveText(/Build the bridge/);
+  const home = page.locator('.ff-home');
+  await expect(page.locator('.ff-home-title')).toHaveText('The Rose Bed');
+  await go.click();
+  await expect(home).toHaveAttribute('data-world-flight', 'flying');
+  // The fireflies land and the home opens afresh on the Orchard, its first stone the chapter in play.
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard', { timeout: 10_000 });
+  await expect(page.locator('.ff-island-stone')).toHaveCount(5);
+  await expect(page.locator('.ff-island-stone').first()).toHaveAccessibleName('Chapter 6: 0 of 10 · you are here');
+  await expect(page.locator('.ff-home-go')).toContainText('Chapter 6');
+  await expect(page.locator('.ff-home-go')).toBeFocused();
+  expect(await home.evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  // Seen once: a reload opens on the Orchard, and nothing flies.
+  await page.reload();
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
+  await page.waitForTimeout(600);
+  await expect(home).not.toHaveAttribute('data-world-flight', /.*/);
+  await pastHome(page);
+  expect((await level(page)).id).toBe(chapters[5]![0]);
+});
+
+test('a save that finished the Rose Bed before world flights were saved plays the flight once, as the home opens', async ({ page }) => {
+  await open(page);
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  await page.evaluate((ids) => window.__ff.markSolved(ids), chapters.slice(0, 5).flat());
+  await page.reload();
+  const home = page.locator('.ff-home');
+  await expect(home).toHaveAttribute('data-world-flight', 'flying');
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard', { timeout: 10_000 });
+  await page.reload();
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
+  await page.waitForTimeout(600);
+  await expect(home).not.toHaveAttribute('data-world-flight', /.*/);
+});
+
+test('under reduced motion an old save\'s world flight cuts straight to the Orchard', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await open(page);
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  await page.evaluate((ids) => window.__ff.markSolved(ids), chapters.slice(0, 5).flat());
+  await page.reload();
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard', { timeout: 1500 });
+  await expect(page.locator('.ff-island-stone')).toHaveCount(5);
+  await expect(page.locator('.ff-home')).not.toHaveAttribute('data-world-flight', /.*/);
+  // Seen once is seen: a reload opens on the Orchard with no flight.
+  await page.reload();
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
+  await expect(page.locator('.ff-home')).not.toHaveAttribute('data-world-flight', /.*/);
+  await ctx.close();
+});
+
+test('an old save opened on a new day: the welcome gift shows once the world flight has landed', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await page.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
+  await open(page);
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  await page.evaluate((ids) => window.__ff.markSolved(ids), chapters.slice(0, 5).flat());
+  await page.waitForTimeout(400); // the validated save is written back
+  await page.clock.setFixedTime(new Date(2026, 11, 12, 10, 0));
+  await page.reload();
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard', { timeout: 1500 });
+  // The landing's re-show would have hidden a chip shown before the flight.
+  await expect(page.locator('.ff-home-gift')).toBeVisible();
+  await expect(page.locator('.ff-home-gift')).toHaveText(`+${economy.welcome} from the fireflies`);
+  await ctx.close();
+});
+
+test('a shaped garden plays like any other: solved by taps, a hint never crosses the open sky, and the intro line keeps the card\'s height', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await open(page);
+  const height = () => page.locator('.ff-status').evaluate((el) => el.getBoundingClientRect().height);
+  const plain = await height();
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  const first = chapters[5]![0]!;
+  await page.evaluate((id) => window.__ff.openLevel(id), first);
+  await expect.poll(async () => (await level(page)).id).toBe(first);
+  await page.evaluate(() => document.fonts.ready);
+  // The Orchard's first garden opens with its teaching line, in the same card.
+  expect(await height()).toBe(plain);
+  // It has cells that are not garden: a tap in the open sky there places nothing and marks nothing.
+  const voids = await page.evaluate(() => window.__ff.voids());
+  expect(voids.length).toBeGreaterThan(0);
+  const sky = voids[Math.floor(voids.length / 2)]!;
+  expect((await level(page)).paths).not.toContain(sky);
+  await tapCell(page, sky);
+  await tapCell(page, sky);
+  const tapped = (await level(page))!;
+  expect([tapped.placed, tapped.marks, tapped.canUndo]).toEqual([[], [], false]);
+  await page.getByRole('button', { name: /^Hint/ }).click();
+  await expect.poll(async () => (await level(page)).hints).toBe(1);
+  const after = await level(page);
+  expect(after.crossed.some((c) => voids.includes(c))).toBe(false);
+  await solveByTaps(page);
+  await expect(page.locator('.ff-complete-next')).toBeVisible();
 });
 
 test('every voice makes a sound and none clips (rendered offline)', async ({ page }) => {
@@ -1290,7 +1405,7 @@ test('the garden journal: a page per chapter with its seal and pressed gardens, 
   await expect(journal).toBeVisible();
   expect(await page.locator('.ff-home').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
   // It opens on the chapter in play: chapter 2, three gardens grown, its seal not stamped yet.
-  await expect(journal.getByRole('button', { name: /^Chapter 2/ })).toHaveAttribute('aria-current', 'page');
+  await expect(journal.getByRole('button', { name: /^Chapter 2,/ })).toHaveAttribute('aria-current', 'page');
   await expect(journal).toContainText('3 of 10');
   await expect(journal.locator('.ff-journal-sketch')).toHaveCount(3);
   await expect(journal.getByRole('img', { name: 'The seal, not stamped yet' })).toBeVisible();
@@ -1299,7 +1414,7 @@ test('the garden journal: a page per chapter with its seal and pressed gardens, 
   await expect(journal.getByRole('listitem').first()).toHaveAccessibleName(/^Garden 1, (Easy|Medium|Hard|Expert), grown$/);
   // Back a page: chapter 1 is done, sealed, every garden pressed.
   await journal.getByRole('button', { name: 'Previous chapter' }).click();
-  await expect(journal.getByRole('button', { name: /^Chapter 1/ })).toHaveAttribute('aria-current', 'page');
+  await expect(journal.getByRole('button', { name: /^Chapter 1,/ })).toHaveAttribute('aria-current', 'page');
   await expect(journal.getByRole('img', { name: "Chapter 1's seal" })).toBeVisible();
   await expect(journal.locator('.ff-journal-sketch')).toHaveCount(chapters[0]!.length);
   await expect(journal.getByRole('button', { name: 'Next chapter' })).toBeFocused();
@@ -1321,7 +1436,7 @@ test('the garden journal: a page per chapter with its seal and pressed gardens, 
   await expect(journal).toBeHidden();
 });
 
-test('the island shows every chapter on a small phone: a stone each, lit up to the chapter in play, the list whole', async ({ page }) => {
+test('the island shows its chapters on a small phone: a stone each, lit up to the chapter in play, the list whole', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await open(page);
   const chapters = await page.evaluate(() => window.__ff.chapters());
@@ -1330,12 +1445,16 @@ test('the island shows every chapter on a small phone: a stone each, lit up to t
   await page.evaluate((ids) => window.__ff.markSolved(ids), [...chapters.slice(0, last).flat(), ...chapters[last]!.slice(0, 3)]);
   await page.reload();
   await expect(page.locator('.ff-island')).toBeVisible();
+  // Already into the Orchard's chapters: the home opens there, with no world flight to wait for.
+  await expect(page.locator('.ff-home')).not.toHaveAttribute('data-world-flight', /.*/);
+  // The home is on the last chapter's island (the Orchard), with a stone for each of its five chapters.
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
   const states = await page.locator('.ff-island-stone-item').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.state));
-  expect(states).toEqual([...Array<string>(last).fill('lit'), 'current']);
-  await expect(page.locator('.ff-island-stone').nth(last)).toHaveAccessibleName(`Chapter ${last + 1}: 3 of ${chapters[last]!.length} · you are here`);
+  expect(states).toEqual([...Array<string>(4).fill('lit'), 'current']);
+  await expect(page.locator('.ff-island-stone').nth(4)).toHaveAccessibleName(`Chapter ${last + 1}: 3 of ${chapters[last]!.length} · you are here`);
   // The list sheet holds every chapter on screen, above the buttons.
   await page.locator('.ff-island-list-btn').click();
-  await expect(page.locator('.ff-island-chapter')).toHaveCount(chapters.length);
+  await expect(page.locator('.ff-island-chapter')).toHaveCount(5);
   const [sheet, actions] = await Promise.all(['.ff-island-chapters', '.ff-home-actions'].map((sel) => page.locator(sel).boundingBox()));
   expect(sheet!.y).toBeGreaterThanOrEqual(0);
   expect(sheet!.y + sheet!.height).toBeLessThanOrEqual(actions!.y);

@@ -48,12 +48,12 @@ describe('the island the home shows (areaInPlay)', () => {
   it('is the next chapter\'s area', () => {
     expect(areaInPlay(areas(0), new Set())).toBe('Rose Bed');
     expect(areaInPlay(areas(1), new Set())).toBe('Rose Bed');
-    expect(areaInPlay(areas(3), new Set(['c1', 'c2']))).toBe('Orchard');
+    expect(areaInPlay(areas(3), new Set(['Rose Bed']))).toBe('Orchard');
   });
 
   it('stays on an area just finished until its flight on has been seen', () => {
-    expect(areaInPlay(areas(2), new Set(['c1']))).toBe('Rose Bed');
-    expect(areaInPlay(areas(2), new Set(['c1', 'c2']))).toBe('Orchard');
+    expect(areaInPlay(areas(2), new Set())).toBe('Rose Bed');
+    expect(areaInPlay(areas(2), new Set(['Rose Bed']))).toBe('Orchard');
   });
 
   it('is the last area once every chapter is finished, and none without chapters', () => {

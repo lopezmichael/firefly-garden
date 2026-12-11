@@ -8,7 +8,7 @@ import { EVENT_LOG_KEY, EventLog, parseEventLog } from '../state/events.ts';
 import type { EventBody } from '../state/events.ts';
 import { Play } from '../state/play.ts';
 import type { ShownHint } from '../state/play.ts';
-import { DEFAULT_SETTINGS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, plantOpen, SAVE_KEY, serializeSave } from '../state/save.ts';
+import { DEFAULT_SETTINGS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, plantOpen, SAVE_KEY, serializeSave, worldFinished } from '../state/save.ts';
 import type { CurrentPlay, MotionSetting, SaveData, Settings } from '../state/save.ts';
 import { Session } from '../state/session.ts';
 import { addDays, isDay, isLater, localDay, MAX_DAYS_AHEAD, welcomeGift } from '../state/days.ts';
@@ -111,8 +111,10 @@ export interface E2EHooks {
   isSolved(id: string): boolean;
   /** Frames the home screen's garden has drawn (it draws none while still). */
   homeFrames(): number;
-  /** Play the world flight from chain island `from` (the Orchard isn't playable yet, so nothing else plays it). */
+  /** Play the world flight from chain island `from` alone (the game's own plays it when an island is finished). */
   worldFlight(from: number): Promise<void>;
+  /** The open garden's cells that are not garden (a shaped garden's open sky). */
+  voids(): number[];
   platform: TestPlatform;
 }
 
@@ -201,6 +203,10 @@ export class GameApp {
   private mapSeen: ReadonlySet<string> = new Set();
   /** The chain island the home shows (its index): set as the home opens, kept while it stays open. */
   private homeIsland = 0;
+  /** Islands whose world flight on to the next has played (chain island ids). */
+  private worldsSeen: ReadonlySet<string> = new Set();
+  /** Bumped by each world flight, so one cut short never re-opens the home after another. */
+  private worldRun = 0;
   /** What the garden just solved paid (its tier's pay and any leaf), for the status line. */
   private solvedCoins = 0;
   private readonly clock = { now: () => performance.now() };
@@ -331,6 +337,7 @@ export class GameApp {
     this.settings = save?.settings ?? DEFAULT_SETTINGS;
     this.tips = new Set(save?.tips ?? []);
     this.mapSeen = save?.mapSeen ?? new Set();
+    this.worldsSeen = save?.worldsSeen ?? new Set();
     this.giftDay = save?.giftDay ?? null;
     this.dailyDone = save?.dailyDone ?? null;
     this.dailyBoard = save?.daily ?? null;
@@ -376,7 +383,7 @@ export class GameApp {
     return {
       install: this.install, session: this.log.session, coins: this.wallet.coins, bank: this.wallet.bank,
       solved: pr.solved, history: pr.history, playedReserve: pr.playedReserve, quitMain: pr.quitMain,
-      current, parked: this.parked, settings: this.settings, tips: this.tips, mapSeen: this.mapSeen, leaves: pr.leaves ?? new Set(),
+      current, parked: this.parked, settings: this.settings, tips: this.tips, mapSeen: this.mapSeen, worldsSeen: this.worldsSeen, leaves: pr.leaves ?? new Set(),
       giftDay: this.giftDay, dailyDone: this.dailyDone, daily, dailyDay: daily ? this.dailyDay : null,
       planted: this.planted,
     };
@@ -900,7 +907,8 @@ export class GameApp {
         bonus,
         clean: this.chapterClean(index) ? this.wallet.economy.cleanChapter ?? 0 : 0,
         doubler: this.platform.rewardedAds && bonus > 0,
-        action: `Start chapter ${index + 2}`,
+        // An island's last chapter: its fireflies build the bridge to the next island.
+        action: this.worldDue() ? 'Build the bridge' : `Start chapter ${index + 2}`,
       };
     this.chapterCard.show(view);
     this.chapterIndex = index;
@@ -913,8 +921,9 @@ export class GameApp {
 
   /**
    * Tap 2 (Start chapter N): the card folds away, a firefly flies the path to the next stop, which
-   * lights, and the view zooms into it as its first garden opens. Reduced motion: cuts. After the
-   * build's last chapter the card's button only shows the island.
+   * lights, and the view zooms into it as its first garden opens. An island's last chapter plays
+   * the world flight to the next island instead, and the home opens there. Reduced motion: cuts.
+   * After the build's last chapter the card's button only shows the island.
    */
   private async startNextChapter(): Promise<void> {
     // Never while the doubler's ad plays: the next garden (and its clock) would start under it.
@@ -934,6 +943,12 @@ export class GameApp {
       return;
     }
     this.audio.play('opens');
+    if (this.worldDue()) {
+      // The island's last chapter: its fireflies build the bridge to the next island instead.
+      await this.playWorld();
+      if (run === this.chapterRun && this.homeScreen.isOpen) this.homeScreen.focusContinue();
+      return;
+    }
     await this.homeScreen.playFlight(this.stoneIndex(index));
     if (run !== this.chapterRun || !this.homeScreen.isOpen) return;
     await this.homeScreen.zoomInto(this.stoneIndex(index + 1));
@@ -957,14 +972,44 @@ export class GameApp {
 
   /**
    * The chain island in play (`areaInPlay`): the next chapter's area, or the area just finished
-   * until its flight on has been seen (`flown`). An area the chain has no island for yet stays on
-   * the furthest island a finished chapter reached (the Rose Bed before any).
+   * until its world flight on has played (`worldsSeen`). An area the chain has no island for yet
+   * stays on the furthest island a finished chapter reached (the Rose Bed before any).
    */
-  private islandInPlay(flown: ReadonlySet<string>): number {
+  private islandInPlay(): number {
     const chapters = this.catalog.chapters.map((c) => ({ id: c.id, area: c.area, finished: c.levels.every((id) => this.session.isSolved(id)) }));
     const islandOf = (area: string | null) => CHAIN.findIndex((c) => !c.mystery && c.island.area === area);
+    const flown = new Set(CHAIN.filter((c) => this.worldsSeen.has(c.island.id)).map((c) => c.island.area));
     const here = islandOf(areaInPlay(chapters, flown));
     return here >= 0 ? here : Math.max(0, ...chapters.filter((c) => c.finished).map((c) => islandOf(c.area)));
+  }
+
+  /**
+   * The shown island's world flight is due: its area is finished, the build plays the next
+   * island's, and the flight on to it hasn't played yet (assumption 10: once, even for a save
+   * that finished the island before flights were saved).
+   */
+  private worldDue(): boolean {
+    const island = this.shownIsland(), next = CHAIN[this.homeIsland + 1];
+    return !!next && !next.mystery && !this.worldsSeen.has(island.id)
+      && this.catalog.chapters.some((c) => c.area === next.island.area)
+      && worldFinished(island.id, this.catalog, this.session.progress.solved);
+  }
+
+  /**
+   * The world flight from the shown island: saved as seen as it starts (a reload never replays
+   * it), then the fireflies build the bridge and the home opens afresh on the next island, where
+   * Continue goes on to its first garden. Under reduced motion it cuts straight there. The island
+   * stays inert while they fly.
+   */
+  private async playWorld(): Promise<void> {
+    const run = ++this.worldRun, island = this.shownIsland();
+    this.worldsSeen = new Set([...this.worldsSeen, island.id]);
+    this.scheduleSave();
+    this.homeScreen.root.inert = true;
+    await this.homeScreen.playWorldFlight(this.homeIsland);
+    if (run !== this.worldRun || !this.homeScreen.isOpen) return;
+    this.homeScreen.root.inert = false;
+    this.showHome();
   }
 
   /** Close the island for a board: the one left waiting behind it, or the next garden. */
@@ -1021,8 +1066,7 @@ export class GameApp {
    */
   private showHome(opts: { holdFlight?: number } = {}): void {
     const start = this.homeStart();
-    // Chosen before this open marks its chapters seen: an area just finished stays in view.
-    this.homeIsland = this.islandInPlay(this.mapSeen);
+    this.homeIsland = this.islandInPlay();
     const unlock = unlockToShow(this.catalog.chapters.map((c, i) => ({ id: c.id, finished: i !== opts.holdFlight && c.levels.every((id) => this.session.isSolved(id)) })), this.mapSeen);
     const changed = unlock.seen.size !== this.mapSeen.size || [...unlock.seen].some((c) => !this.mapSeen.has(c));
     this.mapSeen = unlock.seen;
@@ -1031,7 +1075,11 @@ export class GameApp {
     // Behind a chapter card nothing flies: the card's Start button plays its own chapter's flight.
     const fly = opts.holdFlight === undefined && unlock.from !== null ? this.stoneIndex(unlock.from) : null;
     this.homeScreen.show(this.islandView(start, fly));
-    this.welcomeBack();
+    // An island finished whose flight on hasn't played: it plays now (behind a chapter card, the
+    // card's own button plays it). The welcome gift waits for the landing's re-show, which would
+    // hide its chip.
+    if (opts.holdFlight === undefined && this.worldDue()) void this.playWorld();
+    else this.welcomeBack();
   }
 
   /**
@@ -1715,6 +1763,10 @@ export class GameApp {
           out[v] = { peak, rms: Math.sqrt(sum / d.length) };
         }
         return out;
+      },
+      voids: () => {
+        const b = this.play?.board;
+        return b ? b.kind.flatMap((k, c) => (k === 'void' ? [c] : [])) : [];
       },
       markSolved: (ids) => {
         for (const id of ids) {

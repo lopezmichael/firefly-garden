@@ -39,13 +39,13 @@ export interface AreaProgress extends ChapterProgress {
 
 /**
  * The area whose island the home shows: the next unfinished chapter's, or, when every chapter is
- * finished, the last one's. Between finishing an area and seeing its flight on to the next
- * (`flown`: chapters whose flight the player has seen), the home stays on the finished area, so
- * the flight leaves from where the player was. Null with no chapters.
+ * finished, the last one's. Between finishing an area and seeing its world flight on to the next
+ * (`flown`: areas whose flight the player has seen), the home stays on the finished area, so the
+ * flight leaves from where the player was. Null with no chapters.
  */
 export function areaInPlay(chapters: readonly AreaProgress[], flown: ReadonlySet<string>): string | null {
   const next = chapters.findIndex((c) => !c.finished);
   if (next < 0) return chapters.at(-1)?.area ?? null;
   const prev = chapters[next - 1], here = chapters[next]!;
-  return prev && prev.area !== here.area && !flown.has(prev.id) ? prev.area : here.area;
+  return prev && prev.area !== here.area && !flown.has(prev.area) ? prev.area : here.area;
 }

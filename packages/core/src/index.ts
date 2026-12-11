@@ -22,7 +22,7 @@ export { generate } from './generator.ts';
 export type { GenSpec, Generated } from './generator.ts';
 export { buildRamp, placeDebut, rampRoles, sawtooth } from './ramp.ts';
 export type { Chapter, ChapterSpec, RampLevel } from './ramp.ts';
-export { combine, PLAYER_CONFIG, simHintGroup, simSteps, simulate, simulateWithPolicy, solvePay } from './players.ts';
+export { combine, PLAYER_CONFIG, simHintGroup, simSteps, simulate, tileKey, simulateWithPolicy, solvePay } from './players.ts';
 export { buyPieces, chapterStart, islandEnds, mainPathPay, playBuilder, simulateBuilders, weightedShare } from './building.ts';
 export type { BuildGarden, BuildRun, BuyResult, CoinSource, Earning, Piece, PieceBand } from './building.ts';
 export { isDetour, nextLevel, POLICY_CONFIG } from './policy.ts';

@@ -33,17 +33,17 @@ function wrongCell(id: string): number {
 }
 
 describe('catalog', () => {
-  it('holds the played chapters (the whole Rose Bed) as the main path and the whole reserve', () => {
-    expect(catalog.chapters.map((c) => c.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5']);
-    expect(catalog.chapters.every((c) => c.area === 'Rose Bed')).toBe(true);
-    expect(catalog.mainPath).toHaveLength(50);
+  it('holds the played chapters (the Rose Bed and the Orchard) as the main path and the whole reserve', () => {
+    expect(catalog.chapters.map((c) => c.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10']);
+    expect(catalog.chapters.map((c) => c.area)).toEqual([...Array(5).fill('Rose Bed'), ...Array(5).fill('Orchard')]);
+    expect(catalog.mainPath).toHaveLength(100);
     expect(catalog.mainPath[0]).toBe(catalog.chapters[0]!.levels[0]);
     expect(catalog.reserve).toHaveLength(250);
     for (const id of catalog.mainPath) {
       const l = catalog.levels.get(id)!;
       expect(l.estimatedSeconds).toBeGreaterThan(0);
       expect(catalog.solution(id).size).toBe(catalog.level(id).solution!.length);
-      expect(catalog.place(id)?.chapter.id).toMatch(/^c[1-5]$/);
+      expect(catalog.place(id)?.chapter.id).toMatch(/^c([1-9]|10)$/);
     }
   });
 

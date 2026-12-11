@@ -1,6 +1,7 @@
 import { DIFFICULTY_CONFIG } from './difficulty.ts';
 import type { Board } from './board.ts';
-import type { Grade } from './grader.ts';
+import { grade, type Grade } from './grader.ts';
+import { hintCap } from './hints.ts';
 import { isDetour, nextLevel, type PlayRecord, type PolicyLevel } from './policy.ts';
 import { createRng, deriveSeed, type Rng } from './rng.ts';
 
@@ -40,20 +41,60 @@ export interface SimStep {
    * Once that firefly is down the tile is visibly decided, so no hint re-finds it.
    */
   readonly litAt?: number;
+  /** The tile the step decides (absent in hand-made test levels). */
+  readonly cell?: number;
+  /**
+   * A tile the real hint crosses out before the next firefly that the grader's trace never
+   * decides as a step of its own (`simSteps`): the player never works it out, but a hint can
+   * cross it.
+   */
+  readonly hintOnly?: boolean;
 }
 
-/** A grader trace as the simulated players walk it (count-aware: pass `gradeLevel` and the level's board). */
+/**
+ * A grader trace as the simulated players walk it (count-aware: pass `gradeLevel` and the level's
+ * board). Before a firefly step where the trace offers a hint nothing to cross out, the tiles the
+ * real hint would cross from that position are added as `hintOnly` empty steps. The full grader
+ * often places a firefly first (a bush's only room, say) where the hint, which crosses out before
+ * it points, rules tiles out instead; without them the simulated hint would point where the
+ * game's crosses and leaves the player stuck.
+ */
 export function simSteps(g: Grade, board: Board): SimStep[] {
   const lit = new Map<number, number>();
   g.steps.forEach((s, i) => {
     if (s.value !== 'firefly') return;
     for (const c of [s.cell, ...board.rays[s.cell]!]) if (!lit.has(c)) lit.set(c, i);
   });
-  return g.steps.map((s, i) => {
-    const step: SimStep = { tier: s.tier, width: s.width, value: s.value, group: `${s.technique}:${s.because.join(',')}` };
+  const base = g.steps.map((s, i): SimStep => {
+    const step: SimStep = { tier: s.tier, width: s.width, value: s.value, group: `${s.technique}:${s.because.join(',')}`, cell: s.cell };
     const at = lit.get(s.cell);
     return s.value === 'empty' && at !== undefined && at > i ? { ...step, litAt: at } : step;
   });
+  const cap = hintCap(board), tier = Math.max(0, ...g.steps.map((s) => s.tier));
+  const out: SimStep[] = [];
+  /** Where each trace step lands in `out`, to move the `litAt` indexes with it. */
+  const moved: number[] = [];
+  const placed: number[] = [];
+  /** Tiles already in `out`: a later firefly's hint-only steps never add one again. */
+  const decided = new Set<number>();
+  g.steps.forEach((s, i) => {
+    if (s.value === 'firefly' && simHintGroup(base, i, new Set(), cap, tier).length === 0) {
+      // What the real hint crosses from here, with no hint X marks yet (as `hint` grades it).
+      const from = grade(board, { start: placed, knownCount: g.fireflies.length, emptyOnly: true, maxSteps: cap });
+      for (const t of from.steps) {
+        if (t.tier > tier) break;
+        if (decided.has(t.cell)) continue;
+        decided.add(t.cell);
+        const at = lit.get(t.cell);
+        out.push({ tier: t.tier, width: t.width, value: 'empty', group: `${t.technique}:${t.because.join(',')}`, cell: t.cell, hintOnly: true, ...(at !== undefined ? { litAt: at } : {}) });
+      }
+    }
+    moved[i] = out.length;
+    out.push(base[i]!);
+    decided.add(s.cell);
+    if (s.value === 'firefly') placed.push(s.cell);
+  });
+  return out.map((st) => (st.litAt === undefined ? st : { ...st, litAt: moved[st.litAt]! }));
 }
 
 export type LevelRole = 'opener' | 'climb' | 'breather' | 'peak';
@@ -384,14 +425,14 @@ function playOnce(level: SimLevel, profile: PlayerProfile, economy: Economy, sta
   const time = DIFFICULTY_CONFIG.time;
   const [n0, n1] = cfg.noise;
   const out: PlayResult = { solved: false, seconds: level.fireflies * time.secondsPerTap * profile.speed, freeHints: 0, adHints: 0, refusedHints: 0, bankedHints: 0 };
-  /** Steps a hint has crossed out this play. */
+  /** Tiles a hint has crossed out this play (`tileKey`). */
   const crossed = new Set<number>();
 
   for (const [k, step] of level.steps.entries()) {
     // Give up between steps once far past patience; finishing the last step always counts.
     if (k > 0 && out.seconds > profile.patience * cfg.hardStopFactor) return out;
-    // A tile a hint already crossed out: nothing to work out.
-    if (crossed.has(k)) continue;
+    // A tile a hint already crossed out, or one only a hint finds: nothing to work out.
+    if (crossed.has(tileKey(step, k)) || step.hintOnly) continue;
     const base = time.secondsPerTier[step.tier]! * (1 + time.spread / (step.width + 1));
     const noise = n0 + rng.next() * (n1 - n0);
     const gap = step.tier - state.skill;
@@ -425,8 +466,8 @@ function playOnce(level: SimLevel, profile: PlayerProfile, economy: Economy, sta
           resolved = true;
           break;
         }
-        for (const j of group) crossed.add(j);
-        if (crossed.has(k)) {
+        for (const j of group) crossed.add(tileKey(level.steps[j]!, j));
+        if (crossed.has(tileKey(step, k))) {
           resolved = true;
           break;
         }
@@ -474,12 +515,14 @@ function takeHint(profile: PlayerProfile, economy: Economy, state: PlayerState, 
  * down), even ones the player worked out long ago, up to `cap`, looking past the next two
  * fireflies still to place at most. Like the real hint it never uses a technique harder than `maxTier` (the garden's
  * tier) or the next step, whichever is harder. Empty when nothing is open (the hint points).
- * Exported for tests.
+ * `crossed` holds the tiles crossed so far, by `tileKey`. Exported for tests.
  */
 export function simHintGroup(steps: readonly SimStep[], k: number, crossed: ReadonlySet<number>, cap: number, maxTier = Infinity): number[] {
+  /** Tiles this hint already crosses: a tile the trace decides after a hint-only step for it is crossed once. */
+  const taken = new Set<number>();
   const open = (j: number) => {
-    const st = steps[j]!;
-    return st.value === 'empty' && !crossed.has(j) && !(st.litAt !== undefined && st.litAt < k);
+    const st = steps[j]!, key = tileKey(st, j);
+    return st.value === 'empty' && !crossed.has(key) && !taken.has(key) && !(st.litAt !== undefined && st.litAt < k);
   };
   const out: number[] = [];
   let limit: number | undefined;
@@ -498,8 +541,18 @@ export function simHintGroup(steps: readonly SimStep[], k: number, crossed: Read
     }
     if (st.tier > limit) continue;
     out.push(j);
+    taken.add(tileKey(st, j));
   }
   return out;
+}
+
+/**
+ * What a hint's X mark is keyed by in `crossed`: the step's tile, so a tile crossed as a
+ * hint-only step stays crossed when the trace decides it later; a hand-made test step with no
+ * tile is keyed by its index (as a negative number, apart from every tile).
+ */
+export function tileKey(step: SimStep, j: number): number {
+  return step.cell ?? ~j;
 }
 
 function learn(state: PlayerState, profile: PlayerProfile, amount: number): void {

@@ -120,7 +120,9 @@ guardrails check exactly the main path that ships.
   garden; it is disabled when every garden glows. A chapter finished since the island last showed
   it flies its firefly from its stone to the next as the island opens (once: `mapSeen`).
   The island it shows is the area in play (`areaInPlay`, `state/mapProgress.ts`): the next
-  chapter's, or the area just finished until its flight on has been seen. Any chain island can be
+  chapter's, or the area just finished until its world flight on has played (`worldsSeen`, saved
+  as it starts; an island's last chapter card plays it, and so does the next home open for a save
+  that has none). Any chain island can be
   the main bake: `chainFrame(n)` puts island n at the frame's origin, and islands lower in the
   chain are drawn over it (`front` bodies). Everything under it is inert while it is open, except the chapter card, the journal and the sheets.
 - **Motion is optional.** Every moment (flights, the light spreading, roses, the bloom, the island's
