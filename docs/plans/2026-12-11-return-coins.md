@@ -43,7 +43,10 @@ Built in this order, smallest first, each as its own commit with reviews.
 
 ## 2. Replay coins
 
-**Removed (Michael, 2026-12-11): no replays at all.** Built and then taken out before any release:
+**Removed (Michael, 2026-12-11): no replays at all.** Why: every garden has exactly one solution, so
+a player who plays one again already knows the answer; there is nothing left to solve, and paying
+for it would reward repetition over progress. Players of this kind of game want to move through
+the puzzles. Built and then taken out before any release:
 the journal's gardens are no longer buttons, `replay` is gone from `NextReason`, the events and
 `PLAYER_CONFIG.economy`, an old save's `replays` field is ignored, and the building simulation no
 longer earns from replays. The spec below is kept as the record of what was built.
