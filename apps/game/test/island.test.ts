@@ -27,6 +27,17 @@ describe('the placement rules hold on every island (garden-worlds.md section 8)'
         expect(checkIsland(resolveIsland(island, planted))).toEqual([]);
       });
     }
+    if (island.friend) {
+      it(`${island.id}: its friend moves in only once asked, and keeps the rules`, () => {
+        const friend = island.friend!;
+        expect(resolveIsland(island, fullyPlanted(island)).props).not.toContain(friend);
+        for (const planted of [new Map(), fullyPlanted(island)]) {
+          const r = resolveIsland(island, planted, true);
+          expect(r.props).toContain(friend);
+          expect(checkIsland(r)).toEqual([]);
+        }
+      });
+    }
   }
 });
 
@@ -136,36 +147,39 @@ describe('the Rose Bed', () => {
   });
 });
 
-describe('the Rose Bed island and its priced catalog (state/island/catalog.ts) agree', async () => {
-  const { ROSE_BED } = await import('../src/state/island/catalog.ts');
+describe('each island and its priced catalog (state/island/catalog.ts) agree', async () => {
+  const { ORCHARD, ROSE_BED } = await import('../src/state/island/catalog.ts');
+  for (const [island, catalog] of [[ROSE_BED_ISLAND, ROSE_BED], [ORCHARD_ISLAND, ORCHARD]] as const) {
+    describe(island.area, () => {
+      it('has the same spots', () => {
+        expect(island.spots.map((s) => s.id).sort()).toEqual(catalog.map((s) => s.id).sort());
+      });
 
-  it('has the same spots', () => {
-    expect(ROSE_BED_ISLAND.spots.map((s) => s.id).sort()).toEqual(ROSE_BED.map((s) => s.id).sort());
-  });
+      it('opens every spot no earlier than the spots it is built on (world-economy.md)', () => {
+        const chapter = new Map(catalog.map((s) => [s.id, s.chapter]));
+        const late = catalog.flatMap((s) => (s.requires ?? []).filter((r) => (chapter.get(r) ?? 99) > s.chapter).map((r) => `${s.id} opens before ${r}`));
+        expect(late).toEqual([]);
+      });
 
-  it('opens every spot no earlier than the spots it is built on (world-economy.md)', () => {
-    const chapter = new Map(ROSE_BED.map((s) => [s.id, s.chapter]));
-    const late = ROSE_BED.flatMap((s) => (s.requires ?? []).filter((r) => (chapter.get(r) ?? 99) > s.chapter).map((r) => `${s.id} opens before ${r}`));
-    expect(late).toEqual([]);
-  });
+      // The rules on the full island don't show a spot that leans on one opening later: check what a
+      // player can really have, each chapter's spots, and each spot with only what it requires.
+      const planted = (ids: readonly string[]) => new Map(island.spots.filter((s) => ids.includes(s.id)).map((s) => [s.id, s.looks[0]!.id]));
+      for (const k of [1, 2, 3, 4, 5]) {
+        it(`keeps the rules with chapters 1 to ${k}'s spots planted`, () => {
+          expect(checkIsland(resolveIsland(island, planted(catalog.filter((s) => s.chapter <= k).map((s) => s.id))))).toEqual([]);
+        });
+      }
+      it('keeps the rules with each spot planted with only what it requires', () => {
+        const need = new Map(catalog.map((s) => [s.id, s.requires ?? []]));
+        const closure = (id: string): string[] => [id, ...(need.get(id) ?? []).flatMap(closure)];
+        const broken = catalog.flatMap((s) => checkIsland(resolveIsland(island, planted(closure(s.id)))).map((p) => `${s.id}: ${p}`));
+        expect(broken).toEqual([]);
+      });
 
-  // The rules on the full island don't show a spot that leans on one opening later: check what a
-  // player can really have, each chapter's spots, and each spot with only what it requires.
-  const planted = (ids: readonly string[]) => new Map(ROSE_BED_ISLAND.spots.filter((s) => ids.includes(s.id)).map((s) => [s.id, s.looks[0]!.id]));
-  for (const k of [1, 2, 3, 4, 5]) {
-    it(`keeps the rules with chapters 1 to ${k}'s spots planted`, () => {
-      expect(checkIsland(resolveIsland(ROSE_BED_ISLAND, planted(ROSE_BED.filter((s) => s.chapter <= k).map((s) => s.id))))).toEqual([]);
+      it('names each spot\'s first look as the catalog\'s first option', () => {
+        const first = new Map(catalog.map((s) => [s.id, s.options[0]]));
+        expect(island.spots.filter((s) => s.looks[0]!.name !== first.get(s.id)).map((s) => s.id)).toEqual([]);
+      });
     });
   }
-  it('keeps the rules with each spot planted with only what it requires', () => {
-    const need = new Map(ROSE_BED.map((s) => [s.id, s.requires ?? []]));
-    const closure = (id: string): string[] => [id, ...(need.get(id) ?? []).flatMap(closure)];
-    const broken = ROSE_BED.flatMap((s) => checkIsland(resolveIsland(ROSE_BED_ISLAND, planted(closure(s.id)))).map((p) => `${s.id}: ${p}`));
-    expect(broken).toEqual([]);
-  });
-
-  it('names each spot\'s first look as the catalog\'s first option', () => {
-    const first = new Map(ROSE_BED.map((s) => [s.id, s.options[0]]));
-    expect(ROSE_BED_ISLAND.spots.filter((s) => s.looks[0]!.name !== first.get(s.id)).map((s) => s.id)).toEqual([]);
-  });
 });

@@ -41,8 +41,8 @@ function prop(kit: Kit, ground: Ground, p: Prop, t: Tile): Shape[] {
   switch (p.kind) {
     case 'cottage': return kit.cottage(x, y, s);
     case 'cone-tree': return kit.coneTree(x, y, s);
-    case 'round-tree': return kit.sphereTree(x, y, s);
-    case 'fruit-tree': return kit.sphereTree(x, y, s, kit.T.bloom[0]);
+    case 'round-tree': return kit.sphereTree(x, y, s, undefined, p.variant);
+    case 'fruit-tree': return kit.sphereTree(x, y, s, kit.T.bloom[0], p.variant);
     case 'topiary': return kit.topiary(x, y, s);
     // A bed's plantings sit a touch forward on the soil, as on the boards.
     case 'rose-dome': return kit.roseDome(x, y + 2, s);
@@ -57,8 +57,22 @@ function prop(kit: Kit, ground: Ground, p: Prop, t: Tile): Shape[] {
     case 'hedge': return kit.hedge(x, y, s);
     case 'herb-pots': return kit.herbPots(x, y, s);
     case 'sunflower-pots': return kit.sunflowerPots(x, y, s);
-    case 'landing-planks': return kit.landing(x, y, s, 'planks');
-    case 'landing-stone': return kit.landing(x, y, s, 'stone');
+    case 'landing-planks': return kit.landing(x, y, s, 'planks', p.turn);
+    case 'landing-stone': return kit.landing(x, y, s, 'stone', p.turn);
+    // The Orchard's pieces. Pears and plums are fruit trees in another fruit.
+    case 'swing-tree': return kit.swingTree(x, y, s);
+    case 'pear-tree': return kit.sphereTree(x, y, s, kit.T.bloom[1], p.variant);
+    case 'plum-tree': return kit.sphereTree(x, y, s, 'isle-plum', p.variant);
+    case 'well': return kit.well(x, y, s);
+    case 'windmill': return kit.windmill(x, y, s);
+    case 'cider-press': return kit.ciderPress(x, y, s);
+    case 'hives': return kit.hives(x, y, s);
+    case 'scarecrow': return kit.scarecrow(x, y, s);
+    case 'cart': return kit.cart(x, y, s);
+    case 'arbor': return kit.arbor(x, y, s);
+    case 'picnic': return kit.picnic(x, y, s);
+    case 'fence': return kit.fence(x, y, s);
+    case 'hedgehog': return kit.hedgehog(x, y, s);
     // A chapter stone: small, a marker along the path rather than a monument.
     case 'stone': return kit.stone(x, y, s, 15);
   }
@@ -104,7 +118,7 @@ export function drawIsland(r: ResolvedIsland, opt: DrawOptions = {}): Shape[] {
     const a = at(l.from.i, l.from.j), b = at(l.to.i, l.to.j);
     if (!a || !b) continue;
     const [x1, y1] = ground.topOf(a), [x2, y2] = ground.topOf(b);
-    items.push({ key: [l.order, l.from.i, 1], shapes: kit.lanternString(x1, y1 - l.lift, x2, y2 - l.lift) });
+    items.push({ key: [l.order, l.from.i, 1], shapes: l.kind === 'bunting' ? kit.bunting(x1, y1 - l.lift, x2, y2 - l.lift) : kit.lanternString(x1, y1 - l.lift, x2, y2 - l.lift) });
   }
   items.sort((p, q) => p.key[0] - q.key[0] || p.key[1] - q.key[1] || p.key[2] - q.key[2]);
 

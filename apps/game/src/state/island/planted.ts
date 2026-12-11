@@ -3,6 +3,7 @@
 // own spots and looks before anything draws it or charges for it.
 
 import type { Spot } from './catalog.ts';
+import type { Home, Plantings } from './homes.ts';
 import type { Island, Look, Planted } from './types.ts';
 
 /** Own property only: a key like "__proto__" must never read through to Object.prototype. */
@@ -90,4 +91,50 @@ export function openSpots(planted: Planted, island: Island, catalog: readonly Sp
   return catalog
     .filter((s) => drawn.has(s.id) && !planted.has(s.id) && open(s) && (s.requires ?? []).every((r) => planted.has(r)))
     .sort((a, b) => a.price - b.price);
+}
+
+/**
+ * A saved planting for every island, `{ islandId: { spotId: lookId } }`, each island's read by
+ * `parsePlanted` against its own spots and catalog. A save from before the Orchard (C2) kept only
+ * the Rose Bed's, flat (`{ spotId: lookId }`): a map with no island object in it (no value is a
+ * plain object) is one, and migrates to the first home's, its bad entries dropped one by one. An island id this build doesn't plant is dropped; anything that isn't an object plants
+ * nothing. Only islands with something planted are kept.
+ */
+export function parsePlantings(v: unknown, homes: readonly Home[], problems: string[]): Map<string, Map<string, string>> {
+  const out = new Map<string, Map<string, string>>();
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) {
+    problems.push('planted is not an object');
+    return out;
+  }
+  const raw = v as Record<string, unknown>;
+  const keep = (home: Home, w: unknown, prefix: string) => {
+    const mine: string[] = [];
+    const planted = parsePlanted(w, home.island, home.catalog, mine);
+    problems.push(...mine.map((p) => p.replace(/^planted/, prefix)));
+    if (planted.size > 0) out.set(home.island.id, planted);
+  };
+  const values = Object.keys(raw).map((k) => raw[k]);
+  const flat = !values.some((x) => typeof x === 'object' && x !== null && !Array.isArray(x));
+  const first = homes[0];
+  if (flat) {
+    if (first) keep(first, raw, 'planted');
+    return out;
+  }
+  const unknown = Object.keys(raw).filter((k) => !homes.some((h) => h.island.id === k)).length;
+  if (unknown > 0) problems.push(`planted: dropped ${unknown} unknown islands`);
+  for (const home of homes) {
+    const w = own(raw, home.island.id);
+    if (w !== undefined) keep(home, w, `planted.${home.island.id}`);
+  }
+  return out;
+}
+
+/** Every island's planting as the save writes it: homes in chain order, islands with nothing planted left out. */
+export function serializePlantings(plantings: Plantings, homes: readonly Home[]): Record<string, Record<string, string>> {
+  const o: Record<string, Record<string, string>> = {};
+  for (const home of homes) {
+    const planted = plantings.get(home.island.id);
+    if (planted && planted.size > 0) o[home.island.id] = serializePlanted(planted, home.island);
+  }
+  return o;
 }

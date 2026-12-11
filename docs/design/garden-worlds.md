@@ -256,7 +256,7 @@ from `scripts/launch-plan.ts`.
 | World | Twist it echoes | Palette in one line | Signature pieces | Hero piece (top terrace) |
 | --- | --- | --- | --- | --- |
 | Rose Bed | None: it teaches the basics | Dusk plum, pink roses | Raised rose beds, a rose gateway, lamps, the sleeping cat, a waterfall | The mushroom cottage, Pip's home |
-| Orchard | Shaped gardens (L-shapes) | Golden peach, coral fruit | Fruit trees in rows (apples, pears, plums), an L-shaped terrace, a windmill, a cider press, beehives, a well | A big old fruit tree with a swing (chosen by Michael 2026-12-11 over a windmill, a cider barn and a giant peach cottage). The whole island: `art/orchard/` (approved 2026-12-11) |
+| Orchard | Shaped gardens (L-shapes) | Golden peach, coral fruit | Fruit trees in rows (apples, pears, plums), an L-shaped terrace, a windmill, a cider press, beehives, a well | A big old fruit tree with a swing (chosen by Michael 2026-12-11 over a windmill, a cider barn and a giant peach cottage). The whole island: `art/orchard/` (approved 2026-12-11), built and plantable in the game (Orchard plan, slice C) |
 | Mushroom Glade | Mushrooms | Teal, glowing caps | Glowing mushrooms of every size, hollow-log doors | A giant glowing mushroom |
 | Moon Meadow | Moonlit tiles | Silver-blue, white blooms | Moonstones, pale flowers, a still pond that holds the moon | A tall moonstone that catches the light |
 | Lantern Walk | Lanterns | Warm amber | Lamp posts along winding paths, a lantern string | A lantern tower (to design) |

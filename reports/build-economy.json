@@ -709,6 +709,7 @@
  ],
  "roseCatalog": {
   "total": 1450,
+  "spots": 23,
   "onTime": {
    "newcomer": 0.7005,
    "casual": 0.5055,
@@ -716,33 +717,75 @@
    "expert": 0.323
   },
   "onTimeAll": 0.514175,
-  "firstBy3": 1,
   "chapters": [
    {
     "chapter": 1,
-    "casualEarned": 284,
+    "casualEarned": 214,
     "unlockedPrice": 115
    },
    {
     "chapter": 2,
-    "casualEarned": 553,
+    "casualEarned": 483,
     "unlockedPrice": 440
    },
    {
     "chapter": 3,
-    "casualEarned": 870,
+    "casualEarned": 800,
     "unlockedPrice": 710
    },
    {
     "chapter": 4,
-    "casualEarned": 1161,
+    "casualEarned": 1091,
     "unlockedPrice": 1080
    },
    {
     "chapter": 5,
-    "casualEarned": 1436,
+    "casualEarned": 1366,
     "unlockedPrice": 1450
    }
-  ]
+  ],
+  "carried": 0,
+  "byNextEnd": 1,
+  "firstBy3": 1
+ },
+ "orchardCatalog": {
+  "total": 1450,
+  "spots": 23,
+  "onTime": {
+   "newcomer": 0.7495,
+   "casual": 0.5035,
+   "puzzler": 0.2165,
+   "expert": 0.267
+  },
+  "onTimeAll": 0.5080749999999999,
+  "chapters": [
+   {
+    "chapter": 1,
+    "casualEarned": 260,
+    "unlockedPrice": 115
+   },
+   {
+    "chapter": 2,
+    "casualEarned": 535,
+    "unlockedPrice": 445
+   },
+   {
+    "chapter": 3,
+    "casualEarned": 833,
+    "unlockedPrice": 715
+   },
+   {
+    "chapter": 4,
+    "casualEarned": 1134,
+    "unlockedPrice": 1090
+   },
+   {
+    "chapter": 5,
+    "casualEarned": 1433,
+    "unlockedPrice": 1450
+   }
+  ],
+  "carried": 52,
+  "byNextEnd": 1
  }
 }

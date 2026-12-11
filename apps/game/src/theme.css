@@ -126,6 +126,7 @@
   --ff-isle-pot: #d98a5f;  /* the cottage pots' terracotta, lit */
   --ff-isle-pot-lo: #a8604a;  /* the cottage pots, shaded */
   --ff-isle-sunflower: #ffcf4d;  /* a sunflower's petals */
+  --ff-isle-plum: #9a5c9a;  /* the Orchard's plums and grapes */
   /* The Rose Bed's palette (spec section 6): read by name as --ff-world-<world>-<key>. */
   --ff-world-rose-sky-top: #17163a;
   --ff-world-rose-sky-mid: #2a2552;

@@ -74,12 +74,12 @@ export function chainCentre(n: number, frame: Frame = ISLAND_FRAME): Pt {
  * `planted` (the player's own planting) or, without one, fully planted (a preview of an island not
  * reached). `frame` places it: the frame of the island the home centres on (`chainFrame`).
  */
-export function islandBody(n: number, state: ChainState, planted?: Planted, frame: Frame = ISLAND_FRAME): Body {
+export function islandBody(n: number, state: ChainState, planted?: Planted, frame: Frame = ISLAND_FRAME, friendHome = false): Body {
   const c = CHAIN[n]!;
   const [x, y] = chainOrigin(n, frame);
   // Drawn in a frame of its own (the main frame's size, its own origin), placed by `frame`.
   const own = ISLAND_FRAME;
-  const shapes = drawIsland(resolveIsland(c.island, planted ?? fullyPlanted(c.island)), {
+  const shapes = drawIsland(resolveIsland(c.island, planted ?? fullyPlanted(c.island), friendHome), {
     frame: own, ...(c.mystery ? { theme: silhouetteTheme() } : {}),
   }).filter((s) => !s.motion);
   return {
@@ -94,18 +94,19 @@ export function islandBody(n: number, state: ChainState, planted?: Planted, fram
  * from it and every island lower) is nearer the viewer, so it is marked `front`. A bridge stands,
  * lit, once the island it leads to is reached (or is in `builtInto`: a world flight has just built
  * it); until then it is only a dotted ghost line, for the fireflies to build when the world before
- * is done. `planted` holds the player's planting by island id; positions are in `chainFrame(skip)`.
+ * is done. `planted` holds the player's planting by island id, `friends` the islands whose friend has
+ * moved in (their area finished); positions are in `chainFrame(skip)`.
  */
 export function chainBodies(
   states: readonly ChainState[], skip: number, builtInto: ReadonlySet<number> = new Set(),
-  planted: ReadonlyMap<string, Planted> = new Map(), frame: Frame = chainFrame(skip),
+  planted: ReadonlyMap<string, Planted> = new Map(), frame: Frame = chainFrame(skip), friends: ReadonlySet<string> = new Set(),
 ): Body[] {
   const out: Body[] = [];
   let front = false;
   const add = (b: Body) => out.push(front ? { ...b, front: true } : b);
   for (let n = CHAIN.length - 1; n >= 0; n--) {
     if (n === skip) front = true;
-    else add(islandBody(n, states[n] ?? 'planned', planted.get(CHAIN[n]!.island.id), frame));
+    else add(islandBody(n, states[n] ?? 'planned', planted.get(CHAIN[n]!.island.id), frame, friends.has(CHAIN[n]!.island.id)));
     for (const b of BRIDGES) {
       if (b.to !== n) continue;
       const built = !b.ghost && (builtInto.has(n) || states[n] === 'current' || states[n] === 'reached');

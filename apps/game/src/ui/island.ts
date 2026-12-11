@@ -50,6 +50,8 @@ export interface IslandView {
   readonly planted: Planted;
   /** The player's planting on the chain's other islands, by island id (drawn as planted, not fully). */
   readonly otherPlanting: ReadonlyMap<string, Planted>;
+  /** Islands whose friend has moved in (every garden of the area glows), by island id. */
+  readonly friends: ReadonlySet<string>;
   /** The island's spots a button sits on: open ones to plant, planted ones with looks to swap. */
   readonly spots: readonly SpotView[];
   /** Every garden glows: Continue is disabled and focus goes to Settings. */
@@ -342,7 +344,7 @@ export class IslandHome {
     }
     this.scene.setMotion(view.motion);
     const island = this.island;
-    const r = resolveIsland(island, view.planted);
+    const r = resolveIsland(island, view.planted, view.friends.has(island.id));
     this.resolved = r;
     this.sceneState = {
       frame: ISLAND_FRAME,
@@ -354,7 +356,7 @@ export class IslandHome {
       }),
       fireflies: fireflyAnchors(island, ISLAND_FRAME, view.glowing),
       pip: PIP,
-      bodies: chainBodies(this.chainStates(), this.current, this.builtInto, view.otherPlanting),
+      bodies: chainBodies(this.chainStates(), this.current, this.builtInto, view.otherPlanting, undefined, view.friends),
     };
     this.scene.set(this.sceneState);
     this.root.dataset.scene = 'ready';
@@ -430,7 +432,7 @@ export class IslandHome {
     this.view = view;
     this.setCoins(view.coins, view.spots);
     this.keepFocus(spotId);
-    const r = resolveIsland(this.island, view.planted);
+    const r = resolveIsland(this.island, view.planted, view.friends.has(this.island.id));
     this.resolved = r;
     const full = drawIsland(r, { stones: true });
     const spot = this.island.spots.find((s) => s.id === spotId);
@@ -1148,7 +1150,7 @@ export class IslandHome {
 
   private setBodies(): void {
     if (!this.scene || !this.sceneState) return;
-    this.sceneState = { ...this.sceneState, bodies: chainBodies(this.chainStates(), this.current, this.builtInto, this.view?.otherPlanting) };
+    this.sceneState = { ...this.sceneState, bodies: chainBodies(this.chainStates(), this.current, this.builtInto, this.view?.otherPlanting, undefined, this.view?.friends) };
     this.scene.set(this.sceneState);
   }
 

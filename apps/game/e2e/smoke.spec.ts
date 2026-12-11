@@ -572,6 +572,53 @@ test('planting: an affordable spot glows, the sheet plants a look for its price 
   await expect.poll(async () => (await builds()).at(-1)).toEqual(expect.objectContaining({ type: 'build', spot: 'path', piece: 'moss', price: 0 }));
 });
 
+test('planting on the Orchard: its own spots open by its own chapters, a piece is planted there and saved beside the Rose Bed\'s', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
+  await open(page);
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  // The Rose Bed and the Orchard's first chapter finished; plenty of coins.
+  await page.evaluate((ids) => window.__ff.markSolved(ids), chapters.slice(0, 6).flat());
+  await page.waitForTimeout(400);
+  // Edited before the game reads it (an edit on the open page would be saved over as it unloads).
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('rich')) return;
+    sessionStorage.setItem('rich', '1');
+    const key = 'firefly-garden:progress';
+    const o = JSON.parse(localStorage.getItem(key)!) as Record<string, unknown>;
+    o.coins = 900;
+    o.worldsSeen = ['rose-bed'];
+    o.planted = { 'rose-bed': { path: 'gravel' } };
+    localStorage.setItem(key, JSON.stringify(o));
+  });
+  await page.reload();
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
+  // The Orchard's chapter 1 and 2 spots, none of the Rose Bed's; chapter 3's lamps not yet.
+  const mill = page.locator('.ff-island-spot-item[data-spot="windmill"]');
+  await expect(mill).toHaveAttribute('data-state', 'open');
+  await expect(page.locator('.ff-island-spot-item[data-spot="row-1"]')).toHaveAttribute('data-state', 'open');
+  await expect(page.locator('.ff-island-spot-item[data-spot="lamps"], .ff-island-spot-item[data-spot="cider"], .ff-island-spot-item[data-spot="bed-1"]')).toHaveCount(0);
+
+  await mill.locator('button').click();
+  const sheet = page.locator('.ff-plant');
+  await expect(sheet.locator('.ff-sheet-title')).toHaveText('The windmill');
+  await sheet.locator('.ff-plant-go').click();
+  await expect(sheet).toBeHidden();
+  await expect(mill).toHaveCount(0);
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(900 - 115);
+  const builds = await page.evaluate(() => window.__ff.events().filter((e) => e.type === 'build'));
+  expect(builds).toEqual([expect.objectContaining({ island: 'orchard', spot: 'windmill', piece: 'mill', price: 115 })]);
+  for (const e of await page.evaluate(() => window.__ff.events())) expect(validateEvent(e)).toEqual([]);
+
+  // Saved per island: the Rose Bed's planting kept beside the Orchard's, and both after a reload.
+  await page.waitForTimeout(400);
+  const saved = await page.evaluate(() => (JSON.parse(localStorage.getItem('firefly-garden:progress')!) as { planted: unknown }).planted);
+  expect(saved).toEqual({ 'rose-bed': { path: 'gravel' }, orchard: { windmill: 'mill' } });
+  await page.reload();
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
+  await expect(mill).toHaveCount(0);
+  await expect(page.locator('.ff-island-spot-item[data-spot="row-1"]')).toHaveAttribute('data-state', 'open');
+});
+
 test('planting: the welcome gift landing while the island is open makes a spot glow at once', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
   await page.goto('/');

@@ -17,3 +17,7 @@ node art/orchard/sheet.mjs    # art/orchard/out/orchard-b2.png
 ```
 
 Plums and grapes use a mock colour (`mock-plum`, `#9a5c9a`); slice C adds it as a world token.
+
+The game's Orchard (`apps/game/src/state/island/orchard.ts`) differs from this mock in four small
+moves the placement rules asked for, and its fruit trees vary in crown and fruit. See the Orchard
+plan, slice C.

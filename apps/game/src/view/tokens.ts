@@ -24,7 +24,7 @@ export const ISLE_TOKENS = [
   'shadow', 'glow', 'glow-edge', 'door-line', 'wall', 'wall-lo', 'chimney', 'cap', 'cap-lo', 'cap-spot', 'smoke',
   'cat', 'cat-lo', 'cat-ear', 'pad', 'frog', 'frog-eye', 'shell', 'shell-line', 'snail', 'mote',
   'lantern-1', 'lantern-2', 'lantern-3', 'lantern-4', 'lantern-5', 'lantern-glow', 'ink', 'light', 'rose-swirl',
-  'silhouette', 'silhouette-lo', 'silhouette-line', 'plank', 'plank-lo', 'rope', 'pot', 'pot-lo', 'sunflower',
+  'silhouette', 'silhouette-lo', 'silhouette-line', 'plank', 'plank-lo', 'rope', 'pot', 'pot-lo', 'sunflower', 'plum',
 ] as const;
 
 /** One world's palette (`--ff-world-<world>-<key>`): docs/design/garden-worlds.md section 6. */
