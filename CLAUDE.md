@@ -55,7 +55,8 @@ about the code today.
   cancels a firefly in flight: measure wording and fonts against the reserved space.
 - Rules and level format: `docs/references/rules.md`. Layers and data flow: `ARCHITECTURE.md`.
 - The garden home (one isometric island per area) has its own look and placement rules:
-  `docs/design/garden-worlds.md`. Read it before drawing or adding a world.
+  `docs/design/garden-worlds.md`. Read it before drawing or adding a world, and
+  `docs/design/world-economy.md` before pricing one.
 
 ## How we work
 

@@ -1,0 +1,51 @@
+// The Rose Bed's planting catalog, priced (docs/plans/2026-12-11-building-economy.md).
+//
+// A planning draft, read by scripts/economy-model.ts to check the prices against method D's
+// target. Fixed spots, each offering a few pieces that fit it; options on one spot cost the same, so
+// the choice is about taste. A spot's chapter is the Rose Bed chapter (1 to 5) that unlocks it.
+// Pip's mushroom cottage, the cone trees beside it and the burrow doors are not for sale: the
+// cottage is there from the start and the doors are rewards.
+//
+// When the island home is built this moves into the game's island data, with each spot's tile.
+
+export type Band = 'restore' | 'grow' | 'wonder';
+
+export interface Spot {
+  readonly id: string;
+  readonly name: string;
+  readonly band: Band;
+  readonly chapter: 1 | 2 | 3 | 4 | 5;
+  readonly price: number;
+  readonly options: readonly string[];
+}
+
+export const ROSE_BED: readonly Spot[] = [
+  // Restore: the island's bones, one per chapter (about 15%).
+  { id: 'path', name: 'The garden path', band: 'restore', chapter: 1, price: 30, options: ['Flagstones', 'Gravel', 'Moss steps'] },
+  { id: 'stairs', name: 'Terrace stairs', band: 'restore', chapter: 2, price: 40, options: ['Stone', 'Timber'] },
+  { id: 'lamps', name: 'Path lamps (four)', band: 'restore', chapter: 3, price: 45, options: ['Round lamps', 'Lantern posts', 'Paper lanterns'] },
+  { id: 'pool', name: 'The pool', band: 'restore', chapter: 4, price: 50, options: ['Still pool', 'Lily pool'] },
+  { id: 'bridge', name: 'Bridge to the Orchard', band: 'restore', chapter: 5, price: 60, options: ['Plank bridge', 'Rope bridge'] },
+  // Grow: planting, each repeat of a kind a little dearer (about 58%).
+  { id: 'bed-1', name: 'Front bed', band: 'grow', chapter: 1, price: 45, options: ['Rose bed', 'Bloom bed', 'Seedling bed'] },
+  { id: 'tree-1', name: 'Corner tree', band: 'grow', chapter: 1, price: 40, options: ['Fruit tree', 'Round tree', 'Topiary'] },
+  { id: 'bed-2', name: 'Terrace bed', band: 'grow', chapter: 2, price: 55, options: ['Rose bed', 'Bloom bed', 'Seedling bed'] },
+  { id: 'tree-2', name: 'Pond tree', band: 'grow', chapter: 2, price: 50, options: ['Fruit tree', 'Round tree', 'Topiary'] },
+  { id: 'nook', name: 'The quiet nook', band: 'grow', chapter: 2, price: 60, options: ['Bench and cat', 'Birdbath', 'Sundial'] },
+  { id: 'bed-3', name: 'Upper bed', band: 'grow', chapter: 3, price: 65, options: ['Rose bed', 'Bloom bed', 'Seedling bed'] },
+  { id: 'tree-3', name: 'Terrace tree', band: 'grow', chapter: 3, price: 60, options: ['Fruit tree', 'Round tree', 'Topiary'] },
+  { id: 'pots', name: 'Cottage pots', band: 'grow', chapter: 3, price: 55, options: ['Herb pots', 'Sunflowers'] },
+  { id: 'wall-1', name: 'Terrace wall', band: 'grow', chapter: 3, price: 45, options: ['Lit window', 'Ivy', 'Round arch'] },
+  { id: 'bed-4', name: 'Back bed', band: 'grow', chapter: 4, price: 75, options: ['Rose bed', 'Bloom bed', 'Seedling bed'] },
+  { id: 'tree-4', name: 'Edge tree', band: 'grow', chapter: 4, price: 70, options: ['Fruit tree', 'Round tree', 'Topiary'] },
+  { id: 'pond-friend', name: 'In the pool', band: 'grow', chapter: 4, price: 50, options: ['Frog on a pad', 'Lily pads', 'Koi'] },
+  { id: 'tree-5', name: 'Far tree', band: 'grow', chapter: 5, price: 85, options: ['Fruit tree', 'Round tree', 'Topiary'] },
+  { id: 'wall-2', name: 'Cliff wall', band: 'grow', chapter: 5, price: 60, options: ['Lit window', 'Ivy', 'Round arch'] },
+  { id: 'border', name: 'The front border', band: 'grow', chapter: 5, price: 70, options: ['Low hedge', 'Flower border'] },
+  // Wonders: the showpieces players save for (about 27%).
+  { id: 'waterfall', name: 'The waterfall', band: 'wonder', chapter: 2, price: 110, options: ['Waterfall'] },
+  { id: 'gateway', name: 'The rose gateway', band: 'wonder', chapter: 4, price: 135, options: ['Rose arch', 'Moon gate'] },
+  { id: 'lantern-string', name: 'Lantern string', band: 'wonder', chapter: 5, price: 160, options: ['Paper lanterns', 'Firefly jars'] },
+];
+
+export const ROSE_BED_TOTAL = ROSE_BED.reduce((a, s) => a + s.price, 0);

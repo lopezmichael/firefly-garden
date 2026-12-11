@@ -14,7 +14,8 @@ art must follow and the steps to add a world.
   - Rounds 1 to 4 are history. Rounds 3 and 4 still show the older ink-line tiles and the
     problems this spec's rules fix.
 - **Economy:** what pieces cost and how they are earned is in
-  `docs/plans/2026-12-11-building-economy.md`.
+  `docs/plans/2026-12-11-building-economy.md`; how to price a world is in
+  `docs/design/world-economy.md`.
 
 ## 1. Decisions so far
 
@@ -353,7 +354,8 @@ as a reference if wanted. The game's renderer will be a TypeScript port.
       pieces only for the world's identity.
 - [ ] Mock the island on the design canvas, at phone size and in the chain.
 - [ ] Put every new piece on the clusters board and check rules 1 to 12.
-- [ ] List its burrow doors, its friend, and its plantable spots with prices (economy plan).
+- [ ] List its burrow doors, its friend, and its plantable spots, and price them by
+      `docs/design/world-economy.md`.
 - [ ] Build: a layout file, tokens, sprites, and a test that runs the placement rules.
 - [ ] Add it to the chain: a bridge from the previous island, and the mystery islet moves one
       place on.

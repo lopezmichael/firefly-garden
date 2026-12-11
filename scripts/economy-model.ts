@@ -14,6 +14,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { PLAYER_CONFIG } from '../packages/core/src/index.ts';
 import type { PlayerProfile } from '../packages/core/src/index.ts';
+import { ROSE_BED, ROSE_BED_TOTAL } from './economy-catalog.ts';
 
 // ---------------------------------------------------------------------------------- the model
 export const MODEL = {
@@ -176,10 +177,12 @@ function playOne(profile: PlayerProfile, habits: Habits, r: () => number, extras
       const pay = MODEL.payByTier[g.tier] ?? 10;
       next++;
       earn(pay, 'solve');
-      if (extras && r() < (MODEL.leafChance[Math.max(0, Math.min(2, gap))] ?? 0)) earn(MODEL.leaf, 'leaf');
+      const leaf = extras && r() < (MODEL.leafChance[Math.max(0, Math.min(2, gap))] ?? 0);
+      if (leaf) earn(MODEL.leaf, 'leaf');
       else clean = false;
+      // The doubler doubles the whole garden's coins, the leaf included (Michael, 2026-12-11).
       if (extras && next % MODEL.doublerEvery === 0 && next - lastDoubled > 1 && r() < adTake) {
-        earn(pay, 'doubler');
+        earn(pay + (leaf ? MODEL.leaf : 0), 'doubler');
         lastDoubled = next;
       }
       const after = gardens[next];
@@ -471,6 +474,34 @@ const sweep = [1.35, 1.5, 1.65, 1.8, 2.0].map((k) => {
 
 const evaluated = [methodA, methodB, methodC, methodD].map(evaluate);
 
+// The Rose Bed's real catalog (economy-catalog.ts), checked against method D: the other islands keep
+// D's generic catalogs, the Rose Bed's pieces are the priced spots with their chapter unlocks.
+function withRoseCatalog(prices: readonly number[]): Piece[] {
+  const rose: Piece[] = ROSE_BED.map((sp) => ({ island: 0, unlockAt: chapterStart(0, sp.chapter - 1), price: sp.price, band: sp.band }));
+  return [...rose, ...catalog(prices).filter((p) => p.island !== 0)];
+}
+const rosePieces = withRoseCatalog(pricesD);
+const roseResults = runs.map((r) => buy(r, rosePieces));
+const roseOnTime: Record<string, number> = {};
+for (const p of profiles) {
+  const ks = runs.map((r, k) => [r, k] as const).filter(([r]) => r.profile === p.id && r.islandDoneDay[0]! < Infinity);
+  roseOnTime[p.id] = ks.filter(([, k]) => roseResults[k]!.builtByOwnEnd[0]).length / Math.max(1, ks.length);
+}
+const roseAll = profiles.reduce((a, p) => a + p.share * (roseOnTime[p.id] ?? 0), 0);
+const roseFirstBy3 = weighted((_, k) => (roseResults[k]!.firstPurchase <= 3 ? 1 : 0));
+// What a casual player can afford chapter by chapter: coins earned by each chapter's end against
+// the price of everything unlocked so far. "By the chapter's end" means up to the day its last
+// garden was solved, the same cutoff for every chapter.
+const roseChapters = [1, 2, 3, 4, 5].map((c) => {
+  const end = c < 5 ? chapterStart(0, c) : islandEnd[0]! + 1;
+  const earned = median(casualRuns.flatMap((r) => {
+    const done = r.earnings.find((e) => e.source === 'solve' && e.progress === end);
+    return done ? [r.earnings.filter((e) => e.progress <= end && e.day <= done.day).reduce((a, e) => a + e.coins, 0)] : [];
+  }));
+  const unlocked = ROSE_BED.filter((sp) => sp.chapter <= c).reduce((a, sp) => a + sp.price, 0);
+  return { chapter: c, casualEarned: earned, unlockedPrice: unlocked };
+});
+
 // Where the coins come from, for the casual player, over the Rose Bed.
 const sources: Record<string, number> = {};
 for (const r of casualRuns) {
@@ -496,9 +527,13 @@ for (const ev of evaluated) {
   }
 }
 lines.push('');
+lines.push(`Rose Bed catalog (economy-catalog.ts): ${ROSE_BED.length} spots, ${ROSE_BED_TOTAL} coins (D's price ${pricesD[0]}).`);
+lines.push(`   On time: ${pct(roseAll)} (${profiles.map((p) => `${p.id} ${pct(roseOnTime[p.id] ?? 0)}`).join(', ')}); first purchase within 3 gardens ${pct(roseFirstBy3)}`);
+lines.push(`   Casual player by chapter end, coins earned / price of everything unlocked: ${roseChapters.map((x) => `ch${x.chapter} ${Math.round(x.casualEarned)}/${x.unlockedPrice}`).join(', ')}`);
+lines.push('');
 lines.push(`A's dial (share built on time, Rose Bed / Orchard): ${sweep.map((x) => `${x.multiple}× ${pct(x.roseOnTime)} / ${pct(x.orchardOnTime)}`).join(', ')}`);
 console.log(lines.join('\n'));
 writeFileSync(
   'reports/build-economy.json',
-  JSON.stringify({ model: MODEL, mainPathPay, coinsPerMinute, islandMinutes, sources, methods: evaluated, sweep }, (_, v) => (v === Infinity ? null : v), 1) + '\n',
+  JSON.stringify({ model: MODEL, mainPathPay, coinsPerMinute, islandMinutes, sources, methods: evaluated, sweep, roseCatalog: { total: ROSE_BED_TOTAL, onTime: roseOnTime, onTimeAll: roseAll, firstBy3: roseFirstBy3, chapters: roseChapters } }, (_, v) => (v === Infinity ? null : v), 1) + '\n',
 );
