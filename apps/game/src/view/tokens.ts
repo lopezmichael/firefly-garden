@@ -21,6 +21,32 @@ export const COLOR_TOKENS = [
   'home-sky-top', 'home-sky', 'home-haze', 'home-meadow', 'home-ground',
 ] as const;
 
+/** Island pieces every world shares (`--ff-isle-<name>`), read by the island renderer. */
+export const ISLE_TOKENS = [
+  'shadow', 'glow', 'glow-edge', 'door-line', 'wall', 'wall-lo', 'chimney', 'cap', 'cap-lo', 'cap-spot', 'smoke',
+  'cat', 'cat-lo', 'cat-ear', 'pad', 'frog', 'frog-eye', 'shell', 'shell-line', 'snail', 'mote',
+  'lantern-1', 'lantern-2', 'lantern-3', 'lantern-4', 'lantern-5',
+] as const;
+
+/** One world's palette (`--ff-world-<world>-<key>`): docs/design/garden-worlds.md section 6. */
+export const WORLD_KEYS = [
+  'sky-top', 'sky-mid', 'sky-low', 'line', 'grass', 'grass-alt', 'cap', 'cap-lo', 'side', 'side-lo', 'path',
+  'kerb', 'kerb-lo', 'soil', 'water', 'leaf', 'leaf-lo', 'bloom-1', 'bloom-2', 'bloom-3', 'arch',
+  'plinth-1', 'plinth-1-lo', 'plinth-2', 'plinth-2-lo', 'plinth-3', 'plinth-3-lo', 'plinth-4', 'plinth-4-lo',
+] as const;
+
+/** The worlds whose palettes are in theme.css. A world is added here when its island is drawn. */
+export const WORLDS = ['rose'] as const;
+
+export type IsleToken = (typeof ISLE_TOKENS)[number];
+export type WorldKey = (typeof WORLD_KEYS)[number];
+export type World = (typeof WORLDS)[number];
+
+/** Every island token name, as declared in theme.css (without the `--ff-` prefix). */
+export function islandTokenNames(): string[] {
+  return [...ISLE_TOKENS.map((t) => `isle-${t}`), ...WORLDS.flatMap((w) => WORLD_KEYS.map((k) => `world-${w}-${k}`))];
+}
+
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Capitalize<Camel<B>>}` : S;
 export type ColorKey = Camel<(typeof COLOR_TOKENS)[number]>;
 

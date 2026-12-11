@@ -105,8 +105,8 @@ The behaviour inventory. Each row names where it goes and how it is checked.
 ## Architecture
 
 ```text
-apps/game/src/garden/              pure TypeScript, no DOM: tested in apps/game/test
-  islands.ts       island layouts as data (grid, tiles, walls, props, spots, stones)
+apps/game/src/state/island/        pure TypeScript, no DOM (the state ratchets apply): tested in apps/game/test
+  types.ts         island layouts as data (grid, tiles, walls, props, spots, stones), resolveIsland
   rose-bed.ts      the Rose Bed's layout
   rules.ts         the placement rules (spec section 8) as checks over a layout
   catalog.ts       spots and prices (moved from scripts/economy-catalog.ts in slice 3)
@@ -152,13 +152,13 @@ the matching board, at 360 px and one wide size, with a reduced-motion pass.
 
 ### Slice 0: groundwork
 
-- [ ] Add the prototype renderer under `art/island/` (reference only, not built), with a README
+- [x] Add the prototype renderer under `art/island/` (reference only, not built), with a README
       on how it draws the boards.
-- [ ] The Rose Bed's palette tokens in `theme.css` and `view/tokens.ts`, with a theme test that
+- [x] The Rose Bed's palette tokens in `theme.css` and `view/tokens.ts`, with a theme test that
       every island token exists.
-- [ ] `garden/islands.ts` types and `garden/rose-bed.ts`: the round 6 layout (tiles, terraces,
+- [x] `state/island/types.ts` and `state/island/rose-bed.ts`: the round 6 layout (tiles, terraces,
       stairs, walls, props, spots, chapter stones).
-- [ ] `garden/rules.ts`, the placement rules as pure checks, plus a test that runs them over the
+- [x] `state/island/rules.ts`, the placement rules as pure checks, plus a test that runs them over the
       Rose Bed, and a mutation the test catches (a door onto air; a prop off its tile).
 
 ### Slice 1: the Rose Bed island as the home screen
@@ -210,7 +210,7 @@ the matching board, at 360 px and one wide size, with a reduced-motion pass.
 The building economy plan says its amounts are set by the simulated players before anything ships.
 So the new pay and the simulator's targets land before any price is shown.
 
-- [ ] `garden/catalog.ts` from `scripts/economy-catalog.ts`; the model imports it from there.
+- [ ] `state/island/catalog.ts` from `scripts/economy-catalog.ts`; the model imports it from there.
 - [ ] The new amounts in `PLAYER_CONFIG.economy`: pay by tier, leaf, clean chapter, daily garden,
       welcome gift, replay, and the doubler's rate. They replace the flat 10 per garden.
 - [ ] Extend the player simulator with building and add the targets to `tests/economy.test.ts`:
@@ -224,7 +224,7 @@ So the new pay and the simulator's targets land before any price is shown.
 
 ### Slice 4: planting
 
-- [ ] `garden/planted.ts`: the save's planted pieces (`spot → look`), parsed as untrusted against
+- [ ] `state/island/planted.ts`: the save's planted pieces (`spot → look`), parsed as untrusted against
       the island's spots and each spot's looks; unknown entries are dropped with a problem noted,
       as `save.ts` does for `mapSeen`. Unit tests for good, unknown, duplicate and wrong-type input.
       The save schema's version goes up, and older saves load with nothing planted. Garden codes

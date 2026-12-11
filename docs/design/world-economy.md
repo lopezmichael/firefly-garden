@@ -110,8 +110,8 @@ earned by each chapter's end, against the price of every spot open by then:
 | Chapter end | Earned | Open so far | Earned ÷ open |
 | --- | --- | --- | --- |
 | 1 | 299 | 115 | 2.6 |
-| 2 | 572 | 430 | 1.33 |
-| 3 | 908 | 700 | 1.30 |
+| 2 | 572 | 440 | 1.30 |
+| 3 | 908 | 710 | 1.28 |
 | 4 | 1,217 | 1,080 | 1.13 |
 | 5 | 1,516 | 1,515 | 1.00 |
 
@@ -123,8 +123,14 @@ earned by each chapter's end, against the price of every spot open by then:
   player finishes only if they used some of the extras.
 - **When a rule changes earnings, re-run D and put the difference late.** Doubling the leaf
   raised the Rose Bed's price from 1,480 to 1,515. The extra 35 went onto chapter 4 and 5 spots
-  (the gateway, the lantern string, the bridge, the far tree, the cliff wall and the border), so
+  (the chapter 4 wonder, the lantern string, the bridge, the far tree, the cliff wall and the
+  border), so
   chapters 1 to 3 stayed as generous as before.
+- **Spots that are built on other spots open after them.** The waterfall pours from the pool,
+  and the pond friend lives in it, so the pool opens in chapter 2 and both of them later. The
+  gateway stands on the path, and the lamps and the stairs line it. Each spot lists what it `requires`, and a test checks
+  the chapters. The first Rose Bed draft had the waterfall in chapter 2 and the pool in
+  chapter 4. Nobody noticed until the spots were laid out on real tiles.
 - **Open spots set the pace, prices set the total.** To fix a bad curve, change unlocks first.
   Change prices only when the total itself is wrong.
 
@@ -180,6 +186,7 @@ These come from the round 6 mock, and pricing assumes them.
 - [ ] The model has been run, and the island's D price read from it.
 - [ ] Bands are near 15 / 60 / 25%, with three wonders at most.
 - [ ] Ladders rise within each kind, and every price is rounded to 5.
+- [ ] Every spot opens no earlier than the spots it is built on (`requires`).
 - [ ] The first spot costs less than a new player has on reaching the island.
 - [ ] Unlocks keep earned ÷ open falling and ending between 1.0 and 1.1.
 - [ ] The gates in section 6 pass.

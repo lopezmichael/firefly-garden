@@ -101,6 +101,64 @@
   --ff-home-meadow: #1f4029;
   --ff-home-ground: #081013;
 
+  /* The island home (docs/design/garden-worlds.md). Pieces every world shares: */
+  --ff-isle-shadow: #20182e;  /* prop shadows (drawn at 28%) */
+  --ff-isle-glow: #fff1c4;  /* the centre of a warm glow, lamp and lantern lights */
+  --ff-isle-glow-edge: #ffd98a;  /* the edge of a warm glow; a lit burrow door */
+  --ff-isle-door-line: #e8b45e;  /* the split down a burrow door */
+  --ff-isle-wall: #f3e6d3;  /* the cottage's lit wall */
+  --ff-isle-wall-lo: #d8c3b0;  /* the cottage's shaded wall */
+  --ff-isle-chimney: #bfa694;
+  --ff-isle-cap: #e2777f;  /* the mushroom cap, lit */
+  --ff-isle-cap-lo: #c25563;  /* the mushroom cap, shaded */
+  --ff-isle-cap-spot: #fbf2e6;
+  --ff-isle-smoke: #e9dccb;
+  --ff-isle-cat: #a3a2b5;  /* the sleeping cat */
+  --ff-isle-cat-lo: #8b8a9e;
+  --ff-isle-cat-ear: #e7b3c0;
+  --ff-isle-pad: #4c8152;  /* lily and frog pads */
+  --ff-isle-frog: #7fae73;
+  --ff-isle-frog-eye: #9cc58c;
+  --ff-isle-shell: #e3b968;  /* the snail */
+  --ff-isle-shell-line: #b8893f;
+  --ff-isle-snail: #d9cfb8;
+  --ff-isle-mote: #fff6cf;  /* a firefly */
+  --ff-isle-lantern-1: #f2a7bd;  /* the lantern string, five colours */
+  --ff-isle-lantern-2: #ffe9a8;
+  --ff-isle-lantern-3: #a8e6bb;
+  --ff-isle-lantern-4: #ffc35e;
+  --ff-isle-lantern-5: #cdb8ff;
+  /* The Rose Bed's palette (spec section 6): read by name as --ff-world-<world>-<key>. */
+  --ff-world-rose-sky-top: #17163a;
+  --ff-world-rose-sky-mid: #2a2552;
+  --ff-world-rose-sky-low: #4a3866;
+  --ff-world-rose-line: #3b2745;
+  --ff-world-rose-grass: #86b89a;
+  --ff-world-rose-grass-alt: #7cb092;
+  --ff-world-rose-cap: #5f8f76;
+  --ff-world-rose-cap-lo: #4c7663;
+  --ff-world-rose-side: #e3b796;
+  --ff-world-rose-side-lo: #a8746f;
+  --ff-world-rose-path: #efe2cc;
+  --ff-world-rose-kerb: #f0d6bd;
+  --ff-world-rose-kerb-lo: #c4928a;
+  --ff-world-rose-soil: #5a3d44;
+  --ff-world-rose-water: #79c1cf;
+  --ff-world-rose-leaf: #6fae8c;
+  --ff-world-rose-leaf-lo: #4e8a72;
+  --ff-world-rose-bloom-1: #f4a3b8;
+  --ff-world-rose-bloom-2: #f7c1cd;
+  --ff-world-rose-bloom-3: #e98aa3;
+  --ff-world-rose-arch: #6f4a58;
+  --ff-world-rose-plinth-1: #c99a82;
+  --ff-world-rose-plinth-1-lo: #8f6170;
+  --ff-world-rose-plinth-2: #a57a79;
+  --ff-world-rose-plinth-2-lo: #74506a;
+  --ff-world-rose-plinth-3: #82606f;
+  --ff-world-rose-plinth-3-lo: #5b4061;
+  --ff-world-rose-plinth-4: #634a66;
+  --ff-world-rose-plinth-4-lo: #463357;
+
   --ff-font-display: 'Young Serif', Georgia, serif;
   --ff-font-body: 'Figtree', system-ui, sans-serif;
   /* The garden code: characters that must read apart (l, 1, I). */
