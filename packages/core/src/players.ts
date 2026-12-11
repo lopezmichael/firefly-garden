@@ -91,6 +91,15 @@ export interface PlayerProfile {
   readonly churnOnQuit: number;
 }
 
+/** A profile's play habits for the building simulation (`PLAYER_CONFIG.building`). */
+export interface Habits {
+  readonly minutes: number;
+  readonly daysPerWeek: number;
+  readonly daily: number;
+  readonly replays: number;
+  readonly adTake: number;
+}
+
 export interface Economy {
   /** Coins at the start. Coins plant the garden map; they never buy hints. */
   readonly startingCoins: number;
@@ -101,7 +110,25 @@ export interface Economy {
   readonly hintsPerAd: number;
   /** Coins for finishing a chapter's main path (the chapter card's bonus); none when absent. */
   readonly chapterBonus?: number;
+  /** A garden's pay by its difficulty tier (1 Easy to 4 Expert); `coinsPerSolve` for a tier not listed. */
+  readonly payByTier?: Readonly<Partial<Record<number, number>>>;
+  /** The no-hint leaf: coins the first time a garden is solved without a hint. */
+  readonly leaf?: number;
+  /** Finishing a whole chapter with every garden's leaf: once per chapter. */
+  readonly cleanChapter?: number;
+  /** The daily garden's coins. */
+  readonly daily?: number;
+  /** The welcome-back gift, on the first visit of a day. */
+  readonly welcome?: number;
+  /** Coins for replaying a finished garden, and how many replays a day pay. */
+  readonly replay?: number;
+  readonly replayCap?: number;
+  /** The garden doubler is offered on every this-many-th garden solved, never twice in a row. */
+  readonly doublerEvery?: number;
 }
+
+/** What solving a garden of this tier pays (before its leaf); `coinsPerSolve` for an unknown tier. */
+export const solvePay = (economy: Economy, tier: number | undefined): number => (tier === undefined ? undefined : economy.payByTier?.[tier]) ?? economy.coinsPerSolve;
 
 export const PLAYER_CONFIG = {
   /** Time multiplier for a step one tier above the player's skill. */
@@ -143,7 +170,40 @@ export const PLAYER_CONFIG = {
    * allowance sweep (2, 3 and 5 free per garden, in the difficulty report): two refuses too
    * many stuck players, five leaves the video almost no role.
    */
-  economy: { startingCoins: 60, coinsPerSolve: 10, freeHints: 3, hintsPerAd: 3, chapterBonus: 30 } as Economy,
+  economy: {
+    startingCoins: 60, coinsPerSolve: 10, freeHints: 3, hintsPerAd: 3, chapterBonus: 30,
+    // The building economy (docs/plans/2026-12-11-building-economy.md, decided 2026-12-11): gardens
+    // pay by difficulty, plus the extras. The extras' amounts are first estimates, checked by the
+    // building simulation's targets (tests/economy.test.ts).
+    payByTier: { 1: 8, 2: 10, 3: 14, 4: 20 },
+    leaf: 5, cleanChapter: 100, daily: 25, welcome: 10, replay: 3, replayCap: 10, doublerEvery: 5,
+  } as Economy,
+  /**
+   * The building simulation's assumptions (building.ts). ASSUMPTIONS until the playtest's analytics
+   * can refit them: how long each profile plays a day and how often, the share of play days they do
+   * the daily garden, replays on a play day, and how much more or less than their ad willingness
+   * they take a doubler. Each simulated player draws their own habits around these
+   * (`habitSpread`), so some never touch the extras.
+   */
+  building: {
+    days: 400,
+    /** Seconds the daily garden and one replay take a fluent player. */
+    dailySeconds: 120,
+    replaySeconds: 70,
+    /** Seconds between gardens (celebration, tap to continue). */
+    transitionSeconds: 8,
+    /** Time multiplier per tier above the player's skill. */
+    stretchPerTier: 0.75,
+    /** Chance of a no-hint first solve, by the garden's tier minus the player's skill (≤0, 1, ≥2). */
+    leafChance: [0.9, 0.55, 0.25] as readonly number[],
+    habits: {
+      newcomer: { minutes: 12, daysPerWeek: 4, daily: 0.5, replays: 0.5, adTake: 1.0 },
+      casual: { minutes: 18, daysPerWeek: 5, daily: 0.6, replays: 1.5, adTake: 1.0 },
+      puzzler: { minutes: 25, daysPerWeek: 5, daily: 0.75, replays: 1.0, adTake: 1.0 },
+      expert: { minutes: 35, daysPerWeek: 6, daily: 0.85, replays: 0.5, adTake: 1.0 },
+    } as Readonly<Record<string, Habits>>,
+    habitSpread: [0.0, 2.0] as readonly [number, number],
+  },
   /** Ad pacing from the project plan (Monetization, Ad placements). */
   ads: {
     /** No midgame ad until this many levels are complete (first session protection). */
@@ -266,7 +326,7 @@ export function simulate(levels: readonly SimLevel[], profile: PlayerProfile, ec
         if (r.solved) {
           t.solved++;
           t.solveSeconds += r.seconds;
-          state.coins += economy.coinsPerSolve;
+          state.coins += solvePay(economy, levels[i]!.tier);
           // The last level of a chapter finishes it: the chapter card's bonus.
           if (levels[i + 1]?.chapter !== levels[i]!.chapter) state.coins += economy.chapterBonus ?? 0;
           completed++;
@@ -568,7 +628,7 @@ export function simulateWithPolicy(
 
       if (r.solved) {
         solved.add(level.id);
-        state.coins += economy.coinsPerSolve;
+        state.coins += solvePay(economy, level.tier);
         // A main-path solve that finishes its chapter's main levels: the chapter card's bonus, once.
         if (mi !== undefined && !bonused.has(level.chapter) && (chapterMains.get(level.chapter) ?? []).every((id) => solved.has(id))) {
           bonused.add(level.chapter);

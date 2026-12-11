@@ -11,6 +11,8 @@ export interface CompleteView {
   /** "Garden 6 of 10 in the Rose Bed. Solved in 0:48." */
   readonly sub: string;
   readonly coins: number;
+  /** The no-hint leaf's share of `coins` (0 or absent: none). */
+  readonly leaf?: number;
   /** Whether another garden follows (false on the last one: no Next). */
   readonly more: boolean;
   /** The Next button's words, when not "Next garden" ("Finish the chapter"). */
@@ -37,6 +39,7 @@ export class CompleteCard {
   private readonly chip = el('div', 'ff-complete-chip');
   private readonly chipText = el('span');
   private readonly chipSr = el('span', 'ff-sr');
+  private readonly chipLeaf = icon('leaf');
   private readonly mapButton = el('button', 'ff-complete-map');
   private readonly nextButton = el('button', 'ff-complete-next');
   private readonly note = el('p', 'ff-complete-note');
@@ -55,7 +58,8 @@ export class CompleteCard {
     title.id = 'ff-complete-title';
     words.append(title, this.sub);
     this.chipText.setAttribute('aria-hidden', 'true');
-    this.chip.append(coin(), this.chipText, this.chipSr);
+    this.chipLeaf.classList.add('ff-complete-leaf');
+    this.chip.append(coin(), this.chipText, this.chipLeaf, this.chipSr);
     head.append(words, this.chip);
 
     const buttons = el('div', 'ff-complete-buttons');
@@ -96,7 +100,9 @@ export class CompleteCard {
     }
     this.sub.textContent = view.sub;
     this.chipText.textContent = `+${view.coins}`;
-    this.chipSr.textContent = `${view.coins} coins earned`;
+    const leaf = view.leaf ?? 0;
+    this.chipLeaf.style.display = leaf > 0 ? '' : 'none';
+    this.chipSr.textContent = leaf > 0 ? `${view.coins} coins earned, ${leaf} of them a leaf for no hints` : `${view.coins} coins earned`;
     this.nextButton.hidden = !view.more;
     this.nextText.textContent = view.nextLabel ?? 'Next garden';
     this.note.textContent = view.more ? '' : 'You lit every garden in this build.';

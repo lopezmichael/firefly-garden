@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { PLAYER_CONFIG, validateEvent } from '@firefly/core';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PLAYER_CONFIG, solvePay, validateEvent } from '@firefly/core';
 import type { E2EHooks } from '../src/ui/app.ts';
 import { everyStatus } from '../test/status-samples.ts';
 import { displayCell } from '../src/view/layout.ts';
@@ -19,7 +21,11 @@ declare global {
   }
 }
 
-const { startingCoins, coinsPerSolve, freeHints, hintsPerAd } = PLAYER_CONFIG.economy;
+const { startingCoins, freeHints, hintsPerAd } = PLAYER_CONFIG.economy;
+const economy = PLAYER_CONFIG.economy;
+const tiers = new Map((JSON.parse(readFileSync(join(import.meta.dirname, '../../../levels/launch.json'), 'utf8')) as { levels: { id: string; tier: number }[] }).levels.map((l) => [l.id, l.tier]));
+/** What solving this garden pays by its difficulty (before any leaf). */
+const payOf = (id: string): number => solvePay(economy, tiers.get(id));
 
 /** Every launch opens on the home screen: press its button to carry on into the garden. */
 async function pastHome(page: Page): Promise<void> {
@@ -105,7 +111,12 @@ test('solves the first garden by tapping its answer, the complete card credits t
   expect(await panel.evaluate((el) => (el as HTMLElement).inert)).toBe(true);
   await expect.poll(() => panel.evaluate((el) => (el as HTMLElement).inert)).toBe(false);
   await expect(page.locator('.ff-complete-next')).toBeFocused();
-  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(startingCoins + coinsPerSolve);
+  // Paid by the garden's difficulty, plus the leaf for a first solve without a hint.
+  const paid = payOf(l.id) + economy.leaf!;
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(startingCoins + paid);
+  await expect(page.locator('.ff-complete-chip')).toContainText(`+${paid}`);
+  await expect(page.locator('.ff-complete-leaf')).toBeVisible();
+  await expect(page.locator('.ff-complete-chip .ff-sr')).toHaveText(`${paid} coins earned, ${economy.leaf} of them a leaf for no hints`);
   // The taps unlocked sound and played it (the landing chimes and the flourish).
   const audio = await page.evaluate(() => window.__ff.audio());
   expect(audio.context).toBe('running');
@@ -117,6 +128,31 @@ test('solves the first garden by tapping its answer, the complete card credits t
   await expect.poll(async () => (await level(page)).id).not.toBe(l.id);
   const moves = (await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'continue');
   expect(moves).toEqual([expect.objectContaining({ level: l.id, choice: 'next' })]);
+});
+
+test('a hint on a board left for the island withholds the leaf when it is solved on return', async ({ page }) => {
+  await open(page);
+  const l = await level(page);
+  await tapCell(page, l.answer[0]!); // a move, so leaving is a quit and the board is parked
+  await page.getByRole('button', { name: /^Hint/ }).click();
+  await expect.poll(async () => (await level(page)).hints).toBe(1);
+  await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
+  await expect(page.locator('.ff-island')).toBeVisible();
+  await page.reload();
+  await pastHome(page);
+  await page.evaluate(() => document.fonts.ready);
+  // The parked board is back with its own counters fresh, but the earlier hint still counts.
+  expect((await level(page)).id).toBe(l.id);
+  expect((await level(page)).hints).toBe(0);
+  const before = (await page.evaluate(() => window.__ff.wallet())).coins;
+  for (const c of l.answer) {
+    if ((await level(page)).solved) break;
+    if (!(await level(page)).placed.includes(c)) await tapCell(page, c);
+  }
+  await expect.poll(async () => (await level(page)).solved).toBe(true);
+  await expect(page.locator('.ff-complete')).toBeVisible();
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(before + payOf(l.id));
+  await expect(page.locator('.ff-complete-leaf')).toBeHidden();
 });
 
 test('three free one-tap hints per garden, then a video: a cancelled ad credits nothing and is silent; a finished one credits hints; coins never pay', async ({ page }) => {
@@ -466,13 +502,15 @@ test('finishing a chapter: Finish the chapter, the card over the island with its
   const nextButton = page.locator('.ff-complete-next');
   await expect(nextButton).toHaveText(/Finish the chapter/);
   await expect(nextButton).toBeFocused();
-  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(coins + coinsPerSolve + PLAYER_CONFIG.economy.chapterBonus!);
+  // Every garden of the chapter without a hint (the skipped ones were recorded so): the leaf and the clean-chapter bonus too.
+  expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(coins + payOf(last) + economy.leaf! + economy.chapterBonus! + economy.cleanChapter!);
   await nextButton.click();
   // Tap 1: the island opens and the chapter card settles over it.
   const card = page.locator('.ff-chapter-card');
   await expect(card).toBeVisible();
   await expect(card).toContainText('Chapter 1 complete');
   await expect(card).toContainText(`+${PLAYER_CONFIG.economy.chapterBonus} chapter bonus`);
+  await expect(card.locator('.ff-chapter-clean')).toHaveText(`+${economy.cleanChapter} for no hints at all`);
   await expect(page.locator('.ff-island')).toBeVisible();
   // Only the card acts: the island behind it (Continue, Settings) is inert through both moves, the card is not.
   expect(await page.locator('.ff-island').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
@@ -627,7 +665,7 @@ test('a scripted play-through logs an event stream that matches the play', async
   expect(solved!.placements).toBe(first.answer.length + 1);
   expect(quit).toMatchObject({ level: second.id, outcome: 'quit', placements: 1, undos: 0, hints: 0 });
   expect(of('continue')).toEqual([expect.objectContaining({ level: first.id, choice: 'next' })]);
-  expect(of('coins').map((e) => e.why)).toEqual(['start', 'solve']);
+  expect(of('coins').map((e) => e.why)).toEqual(['start', 'solve', 'leaf']);
 });
 
 test('small delights change nothing: the moon follows the chapter, a bush tap is not a move', async ({ page }) => {

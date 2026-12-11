@@ -90,6 +90,8 @@ export interface SaveData {
    * chapters whose every level is solved; anything else is dropped.
    */
   readonly mapSeen: ReadonlySet<string>;
+  /** Gardens with their no-hint leaf. Only solved gardens; anything else is dropped. Absent in older saves. */
+  readonly leaves: ReadonlySet<string>;
 }
 
 export interface ParsedSave {
@@ -343,6 +345,8 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
     settings: parseSettings(own(json, 'settings'), problems),
     tips: new Set([...idSet(own(json, 'tips'), TIP_IDS, TIP_IDS.size, 'tips', problems)].filter(isTipId)),
     mapSeen: parseMapSeen(own(json, 'mapSeen'), catalog, solved, problems),
+    // A leaf is only for a solved garden: a save can't grant one for a garden it never finished.
+    leaves: idSet(own(json, 'leaves'), solved, solved.size, 'leaves', problems),
   };
   const rawParked = own(json, 'parked');
   if (rawParked !== undefined) {
@@ -408,6 +412,7 @@ export function serializeSave(d: SaveData, catalog: Catalog): string {
     settings: { sound: d.settings.sound, motion: d.settings.motion },
     tips: [...d.tips],
     mapSeen: [...d.mapSeen],
+    leaves: [...d.leaves],
   });
 }
 

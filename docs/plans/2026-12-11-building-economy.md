@@ -1,7 +1,8 @@
 # Coins that build the islands: the economy proposal
 
-**Status:** decided in principle (2026-12-11, see below). Nothing is built. The numbers are first
-estimates, to be set by the simulated players before anything ships.
+**Status:** decided (2026-12-11, see below), and being built (slices 3 and 4 of the island home
+plan). The extras' amounts are first estimates, held to the simulation's targets by
+`tests/economy.test.ts`.
 
 **What Michael asked for (2026-12-11):** work out how finishing gardens earns coins, and how coins
 build the garden islands (`docs/design/garden-worlds.md`). It should be **hard**, so people keep
@@ -33,7 +34,9 @@ playing to earn more, but **balanced**.
    - Older islands with pieces left show a quiet "3 pieces left" on the chain map, never a nag.
 10. **A clean-chapter bonus of 100 coins** for finishing a whole chapter without a hint. It is a
     skill reward, earned mostly by skilled players. In the model it lets about a fifth of skilled
-    players finish the Rose Bed on time, for about 3% on prices.
+    players finish the Rose Bed on time, for about 3% on prices. It is paid only when the chapter
+    finishes: a leaf earned later on a replay doesn't make a finished chapter clean after the fact,
+    and saves from before leaves existed start with none. The model pays it the same way.
 11. **Swapping a planted look is free.** A player can change any spot to another look that fits it,
     at no cost, whenever they like. The choice never feels final, and it costs nothing to balance.
 12. **Each island's hero and signature pieces are free and already placed** (the Rose Bed's cottage,
@@ -351,7 +354,8 @@ prices and rates come from the simulation and the Rose Bed mock.
       2026-12-11). The model checks it: 49% on time, first purchase within 3 gardens. The method and
       the lessons for later worlds are in `docs/design/world-economy.md`.
 - [ ] Price the other launch islands the same way (`docs/design/world-economy.md`, section 9).
-- [ ] Extend the simulation and report. Tune until the targets hold. Add the targets to
-      `tests/economy.test.ts`.
+- [x] Extend the simulation. The targets hold at today's amounts and are in
+      `tests/economy.test.ts` (`packages/core/src/building.ts`, 2026-12-11). The report panel
+      (coins over time, share built) is still to do.
 - [ ] Build it with the island home (slices 3 and 4 of `docs/plans/2026-12-11-island-home.md`). Saves for planted pieces are validated,
       and the change gets a `/security-review`.

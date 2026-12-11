@@ -1,4 +1,4 @@
-import { hintCell, hintStep, PLAYER_CONFIG } from '@firefly/core';
+import { hintCell, hintStep } from '@firefly/core';
 import type { Evaluation, NextLevel, Transform } from '@firefly/core';
 import { AudioEngine } from '../audio/engine.ts';
 import type { AudioState, Voice } from '../audio/engine.ts';
@@ -168,6 +168,8 @@ export class GameApp {
   private cueTimer: ReturnType<typeof setTimeout> | null = null;
   /** Chapters the island has already shown finished (their one-time stone flight played; the save key keeps the map's name). */
   private mapSeen: ReadonlySet<string> = new Set();
+  /** What the garden just solved paid (its tier's pay and any leaf), for the status line. */
+  private solvedCoins = 0;
   private readonly clock = { now: () => performance.now() };
   private readonly wallClock = { now: () => Date.now() };
   private readonly reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -295,7 +297,7 @@ export class GameApp {
     this.log = new EventLog(this.install, (save?.session ?? 0) + 1, new Set(this.catalog.levels.keys()), this.wallClock, events.events);
     this.log.dropped = events.dropped;
     this.session = new Session(this.catalog, save && {
-      solved: save.solved, history: save.history, playedReserve: save.playedReserve, quitMain: save.quitMain,
+      solved: save.solved, history: save.history, playedReserve: save.playedReserve, quitMain: save.quitMain, leaves: save.leaves,
     });
     this.wallet = new Wallet(save && { coins: save.coins, bank: save.bank }, {
       coins: (delta, balance, why) => this.emit({ type: 'coins', delta, balance, why }),
@@ -315,7 +317,7 @@ export class GameApp {
     return {
       install: this.install, session: this.log.session, coins: this.wallet.coins, bank: this.wallet.bank,
       solved: pr.solved, history: pr.history, playedReserve: pr.playedReserve, quitMain: pr.quitMain,
-      current, parked: this.parked, settings: this.settings, tips: this.tips, mapSeen: this.mapSeen,
+      current, parked: this.parked, settings: this.settings, tips: this.tips, mapSeen: this.mapSeen, leaves: pr.leaves ?? new Set(),
     };
   }
 
@@ -694,6 +696,7 @@ export class GameApp {
           { value: String(this.wallet.coins), label: 'coins saved' },
         ] as const,
         bonus,
+        clean: this.chapterClean(index) ? this.wallet.economy.cleanChapter ?? 0 : 0,
         doubler: this.platform.rewardedAds && bonus > 0,
         action: 'See the garden',
       }
@@ -706,6 +709,7 @@ export class GameApp {
           { value: String(totals.hints), label: 'hints used' },
         ] as const,
         bonus,
+        clean: this.chapterClean(index) ? this.wallet.economy.cleanChapter ?? 0 : 0,
         doubler: this.platform.rewardedAds && bonus > 0,
         action: `Start chapter ${index + 2}`,
       };
@@ -1108,12 +1112,16 @@ export class GameApp {
     const before = this.wallet.coins;
     // Asked before this solve is recorded: did it finish the chapter?
     const chapter = chapterFinishedBy(this.catalog.chapters, cur.id, (id) => this.session.isSolved(id));
-    this.wallet.creditSolve();
-    const garden = this.wallet.coins - before;
+    // Paid by difficulty, plus the no-hint leaf the first time this garden is solved without a hint.
+    const paid = this.wallet.creditSolve(this.catalog.levels.get(cur.id)?.tier, this.session.earnLeaf(cur.id, play.boardHints));
+    const garden = paid.pay + paid.leaf;
+    this.solvedCoins = garden;
     // The chapter bonus is credited (and saved) now, so a reload can't lose it; the chapter card shows it.
     if (chapter !== null) this.wallet.creditChapter();
     this.chapterMoment = chapter;
     this.session.record({ levelId: cur.id, reason: cur.reason, solved: true, seconds: play.seconds, hints: play.hints, endedAt: Date.now() });
+    // Every garden of the chapter with its leaf: the clean-chapter bonus, once (a chapter finishes once).
+    if (chapter !== null && this.chapterClean(chapter)) this.wallet.creditClean();
     this.emit({
       type: 'level_end', level: cur.id, reason: cur.reason, attempt: this.attempt, outcome: 'solved', seconds: play.seconds,
       placements: play.placements, undos: play.undos, restarts: play.restarts, hints: play.hints,
@@ -1144,9 +1152,15 @@ export class GameApp {
         this.screen.lightProgress(false);
       }, due);
     }
-    this.screen.showComplete({ sub, coins, more, ...(chapter !== null ? { nextLabel: 'Finish the chapter' } : {}) }, cardDelay, cardReady);
+    this.screen.showComplete({ sub, coins, leaf: paid.leaf, more, ...(chapter !== null ? { nextLabel: 'Finish the chapter' } : {}) }, cardDelay, cardReady);
     this.screen.announce(`Solved! The garden is glowing. ${sub} ${coins} coins earned.`);
     this.screen.focusNext();
+  }
+
+  /** Whether every garden of chapter `index` has its no-hint leaf (the clean-chapter bonus). */
+  private chapterClean(index: number): boolean {
+    const c = this.catalog.chapters[index];
+    return !!c && c.levels.every((id) => this.session.hasLeaf(id));
   }
 
   /** The complete card's line: which garden, how long, and any hints. */
@@ -1356,7 +1370,10 @@ export class GameApp {
         return out;
       },
       markSolved: (ids) => {
-        for (const id of ids) this.session.record({ levelId: id, reason: 'main', solved: true, seconds: 20, hints: 0, endedAt: Date.now() });
+        for (const id of ids) {
+          this.session.earnLeaf(id, 0);
+          this.session.record({ levelId: id, reason: 'main', solved: true, seconds: 20, hints: 0, endedAt: Date.now() });
+        }
         this.flushSave();
       },
       isSolved: (id) => this.session.isSolved(id),
@@ -1466,7 +1483,7 @@ export class GameApp {
     }) ? this.opening : null;
     const status = opening ? opening
       : ev.solved || !this.notice
-        ? boardStatus(ev, untouched, PLAYER_CONFIG.economy.coinsPerSolve, play.remaining)
+        ? boardStatus(ev, untouched, this.solvedCoins, play.remaining)
         : noticeStatus(this.notice);
     this.screen.setStatus(status);
     this.screen.setJar(play.remaining, play.jarSize);

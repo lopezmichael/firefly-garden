@@ -40,6 +40,7 @@ function good(): SaveData {
     settings: { sound: false, motion: 'off' },
     tips: new Set(['cross']),
     mapSeen: new Set(),
+    leaves: new Set(catalog.mainPath.slice(0, 2)),
   };
 }
 
@@ -216,6 +217,21 @@ describe('map seen chapters (the unlock flight plays once)', () => {
     const back = parseSave(serializeSave(finishedC1(), catalog), catalog, NOW, fresh);
     expect(back.problems).toEqual([]);
     expect([...back.data!.mapSeen]).toEqual([c1.id]);
+  });
+
+  it('keeps leaves only for solved gardens, and reads an older save with none as no leaves', () => {
+    const back = parseSave(serializeSave(good(), catalog), catalog, NOW, fresh);
+    expect([...back.data!.leaves]).toEqual(catalog.mainPath.slice(0, 2));
+    const raw = JSON.parse(serializeSave(good(), catalog)) as Record<string, unknown>;
+    // A leaf for an unsolved garden, an unknown id, junk: dropped, never a grant.
+    raw.leaves = [catalog.mainPath[0], catalog.mainPath[9], 'zz-99', 7, '__proto__'];
+    const odd = parseSave(JSON.stringify(raw), catalog, NOW, fresh);
+    expect([...odd.data!.leaves]).toEqual([catalog.mainPath[0]]);
+    expect(odd.problems.some((p) => p.includes('leaves'))).toBe(true);
+    raw.leaves = 'all';
+    expect(parseSave(JSON.stringify(raw), catalog, NOW, fresh).data!.leaves.size).toBe(0);
+    delete raw.leaves;
+    expect(parseSave(JSON.stringify(raw), catalog, NOW, fresh).data!.leaves.size).toBe(0);
   });
 
   it('reads an older save with no mapSeen as nothing seen', () => {

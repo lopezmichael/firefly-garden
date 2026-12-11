@@ -19,6 +19,7 @@ const ICONS = {
   sound: '<path d="M7 16 C7 9 8.5 6 12 6 C15.5 6 17 9 17 16 Z" stroke-width="1.9"></path><path d="M5.5 16 H18.5 M12 3.5 V6" stroke-width="1.9"></path><circle class="ff-i-ink" cx="12" cy="18.6" r="1.6"></circle>',
   muted: '<g opacity="0.55"><path d="M7 16 C7 9 8.5 6 12 6 C15.5 6 17 9 17 16 Z" stroke-width="1.9"></path><path d="M5.5 16 H18.5" stroke-width="1.9"></path></g><path class="ff-i-slash" d="M4 4 L20 20" stroke-width="2.2"></path>',
   map: '<path d="M5 19 C9 19 7 13 12 13 C17 13 15 7 19 7" stroke-width="1.9" stroke-dasharray="0.1 3.4"></path><circle class="ff-i-gold" cx="5" cy="19" r="2.2" stroke-width="1.5"></circle><circle cx="19" cy="7" r="2.2" stroke-width="1.5"></circle>',
+  leaf: '<path d="M5 19 C5 10 10 5 19 5 C19 14 14 19 5 19 Z" stroke-width="1.8"></path><path d="M5 19 L13 11" stroke-width="1.6"></path>',
   next: '<path d="M5 12 H18 M13 7 L18.5 12 L13 17" stroke-width="2"></path>',
   close: '<path d="M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5" stroke-width="2"></path>',
   locked: '<rect x="6" y="11" width="12" height="9" rx="2" stroke-width="1.9"></rect><path d="M8.5 11 V8.5 a3.5 3.5 0 0 1 7 0 V11" stroke-width="1.9"></path><circle class="ff-i-ink" cx="12" cy="15.5" r="1.3"></circle>',

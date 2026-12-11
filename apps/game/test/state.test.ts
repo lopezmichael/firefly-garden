@@ -311,14 +311,21 @@ describe('wallet', () => {
 
   it('caps the balance on every change, not only on load', () => {
     const w = new Wallet({ coins: 999_995, bank: 0 });
-    w.creditSolve();
+    w.creditSolve(4, true);
     expect(w.coins).toBe(1_000_000);
   });
 
-  it('credits a solve', () => {
-    const w = new Wallet({ coins: 5, bank: 0 });
-    w.creditSolve();
-    expect(w.coins).toBe(5 + eco.coinsPerSolve);
+  it('pays a solve by its tier, plus the leaf when asked, and logs each with its reason', () => {
+    const log: [number, string][] = [];
+    const w = new Wallet({ coins: 5, bank: 0 }, { coins: (d, _b, why) => log.push([d, why]) });
+    expect(w.creditSolve(3, false)).toEqual({ pay: eco.payByTier![3], leaf: 0 });
+    expect(w.creditSolve(4, true)).toEqual({ pay: eco.payByTier![4], leaf: eco.leaf });
+    // A tier the economy doesn't list pays the flat amount.
+    expect(w.creditSolve(undefined, false).pay).toBe(eco.coinsPerSolve);
+    expect(w.coins).toBe(5 + eco.payByTier![3]! + eco.payByTier![4]! + eco.leaf! + eco.coinsPerSolve);
+    expect(log.map(([, why]) => why)).toEqual(['solve', 'solve', 'leaf', 'solve']);
+    expect(w.creditClean()).toBe(eco.cleanChapter);
+    expect(log.at(-1)).toEqual([eco.cleanChapter, 'clean']);
   });
 });
 
@@ -330,6 +337,23 @@ describe('session', () => {
     expect(s.next(T0)).toEqual({ id: catalog.mainPath[0], reason: 'main' });
     s.record({ levelId: catalog.mainPath[0]!, reason: 'main', solved: true, seconds: 20, hints: 0, endedAt: T0 });
     expect(s.next(T0 + 1000)).toEqual({ id: catalog.mainPath[1], reason: 'main' });
+  });
+
+  it('gives a garden its leaf on its first solve without a hint, once', () => {
+    const s = new Session(catalog);
+    const [a, b] = catalog.mainPath;
+    // Any hint on the board, this play or a parked earlier one (boardHints), withholds it.
+    expect(s.earnLeaf(a!, 1)).toBe(false);
+    expect(s.hasLeaf(a!)).toBe(false);
+    expect(s.earnLeaf(a!, 0)).toBe(true);
+    s.record({ levelId: a!, reason: 'main', solved: true, seconds: 20, hints: 0, endedAt: T0 });
+    expect(s.hasLeaf(a!)).toBe(true);
+    expect(s.earnLeaf(a!, 0)).toBe(false);
+    // Recording a solve alone never grants a leaf: only earnLeaf does.
+    s.record({ levelId: b!, reason: 'main', solved: true, seconds: 20, hints: 0, endedAt: T0 });
+    expect(s.hasLeaf(b!)).toBe(false);
+    expect([...s.progress.leaves!]).toEqual([a]);
+    expect(new Session(catalog, s.progress).hasLeaf(a!)).toBe(true);
   });
 
   it('serves a reserve breather after a quit, then the quit level as a retry', () => {

@@ -25,6 +25,12 @@ interface Base {
 /** `free`: the garden's free allowance. `coins` is from builds before 2026-11-28 (hints cost coins then). */
 export type HintSource = 'free' | 'ad' | 'bank' | 'coins';
 export type AdKind = 'midgame' | 'rewarded';
+/**
+ * Why the coin balance changed. `doubler` is the chapter card's doubled bonus, `garden-doubler` a
+ * garden's doubled coins, `build` a planted piece (a negative delta).
+ */
+export const COIN_WHYS = ['solve', 'hint', 'doubler', 'start', 'chapter', 'leaf', 'clean', 'daily', 'welcome', 'replay', 'garden-doubler', 'build'] as const;
+export type CoinWhy = (typeof COIN_WHYS)[number];
 
 export type AnalyticsEvent =
   | (Base & { readonly type: 'session_start'; readonly platform: string; readonly coins: number })
@@ -45,7 +51,7 @@ export type AnalyticsEvent =
     })
   | (Base & { readonly type: 'hint'; readonly level: string; readonly source: HintSource; readonly step: number })
   | (Base & { readonly type: 'ad'; readonly kind: AdKind; readonly completed: boolean; readonly seconds: number })
-  | (Base & { readonly type: 'coins'; readonly delta: number; readonly balance: number; readonly why: 'solve' | 'hint' | 'doubler' | 'start' | 'chapter' })
+  | (Base & { readonly type: 'coins'; readonly delta: number; readonly balance: number; readonly why: CoinWhy })
   | (Base & {
       /** The player moves on from a solved garden: whether they lingered or rushed. */
       readonly type: 'continue';
@@ -146,7 +152,7 @@ export function validateEvent(e: unknown, options: { readonly levels?: ReadonlyS
     case 'coins':
       need('delta', (v) => typeof v === 'number' && Number.isInteger(v) && Math.abs(v) < 1e6, 'an integer');
       need('balance', isCount, 'a count');
-      need('why', (v) => v === 'solve' || v === 'hint' || v === 'doubler' || v === 'start' || v === 'chapter', 'a known reason');
+      need('why', (v) => typeof v === 'string' && (COIN_WHYS as readonly string[]).includes(v), 'a known reason');
       break;
     case 'continue':
       need('level', isText, 'a level id');

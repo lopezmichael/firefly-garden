@@ -1,8 +1,8 @@
-import { PLAYER_CONFIG } from '@firefly/core';
-import type { Economy } from '@firefly/core';
+import { PLAYER_CONFIG, solvePay } from '@firefly/core';
+import type { CoinWhy, Economy } from '@firefly/core';
 
 /**
- * Coins and the saved-hint bank. Coins plant the garden map; they never buy hints (each
+ * Coins and the saved-hint bank. Coins plant the island; they never buy hints (each
  * garden's free hints are counted by its play, then hints come from the bank or a rewarded
  * ad). Every number comes from the shipped economy
  * (`PLAYER_CONFIG.economy`); nothing is restated here. Every balance change
@@ -10,7 +10,7 @@ import type { Economy } from '@firefly/core';
  * event) so no change can go unlogged.
  */
 
-export type CoinReason = 'solve' | 'hint' | 'doubler' | 'start' | 'chapter';
+export type CoinReason = CoinWhy;
 
 export interface WalletListener {
   coins?(delta: number, balance: number, why: CoinReason): void;
@@ -59,8 +59,23 @@ export class Wallet {
     this.bankValue = Math.min(MAX_BANKED_HINTS, this.bankValue + this.economy.hintsPerAd - 1);
   }
 
-  creditSolve(): void {
-    this.change(this.economy.coinsPerSolve, 'solve');
+  /**
+   * A garden solved: its pay by tier, and the no-hint leaf when this is its first solve without a
+   * hint. Returns what each paid, for the complete card.
+   */
+  creditSolve(tier: number | undefined, leaf: boolean): { pay: number; leaf: number } {
+    const pay = solvePay(this.economy, tier);
+    const bonus = leaf ? this.economy.leaf ?? 0 : 0;
+    this.change(pay, 'solve');
+    if (bonus > 0) this.change(bonus, 'leaf');
+    return { pay, leaf: bonus };
+  }
+
+  /** A chapter finished with every garden's leaf: the clean-chapter bonus. Returns it (0 if none). */
+  creditClean(): number {
+    const bonus = this.economy.cleanChapter ?? 0;
+    if (bonus > 0) this.change(bonus, 'clean');
+    return bonus;
   }
 
   /** The chapter card's rewarded double (an ad that finished): the chapter bonus once more. */

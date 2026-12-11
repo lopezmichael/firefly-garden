@@ -36,7 +36,7 @@ far, so the last one per session counts. A level resumed after a reload logs no 
 | `level_end` | Solved or abandoned | outcome, active seconds, placements, undos, restarts, hints |
 | `hint` | A hint is used | source (`free` from the garden's allowance, `ad`, `bank`; `coins` in logs from before 2026-11-28), step (which grader step it revealed) |
 | `ad` | An ad finishes or fails | kind (`midgame`, `rewarded`), completed, seconds |
-| `coins` | Balance changes | delta, balance, why (`solve`, `hint`, `doubler`, `start`, `chapter`) |
+| `coins` | Balance changes | delta, balance, why (`solve`, `hint`, `doubler`, `start`, `chapter`, `leaf`, `clean`; schema also allows `daily`, `welcome`, `replay`, `garden-doubler`, `build` as those land) |
 | `continue` | The player moves on from a solved garden | level, choice (`next`, `map`: to the garden home, its name kept from the old map), seconds from the solve to the tap |
 
 ## Planned for the building economy (not built yet)
@@ -65,6 +65,6 @@ replay reason (a new `reason` value, `replay`).
 | Patience and churn | Per player kind | Quits and the last `level_end` before an install goes quiet |
 | Breather effect (policy) | Assumed 30% fewer leave after a quit | Return rate after `breather-after-quit` versus quits with no breather served |
 | Ad pacing | CrazyGames 3-minute cap, 15 s ads | `ad` events per session |
-| Economy | 3 free hints per garden, then 3 per rewarded ad; coins (60 to start, 10 per solve) will plant the island home | `coins` and `hint.source` |
-| Building economy habits (`MODEL.habits` in `scripts/economy-model.ts`) | Minutes a day, days a week, daily-garden habit, replays and ad take per player kind | `session_start` and `session_end`, `daily`, `level_start.reason`, `offer` and `ad`, `coins.why` and `build` |
+| Economy | 3 free hints per garden, then 3 per rewarded ad; coins (60 to start, then 8 to 20 a garden by difficulty, a 5-coin no-hint leaf and a 100-coin clean chapter) plant the island home | `coins` and `hint.source` |
+| Building economy habits (`PLAYER_CONFIG.building.habits`) | Minutes a day, days a week, daily-garden habit, replays and ad take per player kind | `session_start` and `session_end`, `daily`, `level_start.reason`, `offer` and `ad`, `coins.why` and `build` |
 | Plan targets | Breathers under 5%, peaks 10 to 25% hint use | `level_end.hints` by level role |

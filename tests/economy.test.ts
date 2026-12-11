@@ -8,9 +8,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  buildBoard, cellIndex, combine, gradeLevel, hint, hintCap, measure, parseLevel, PLAYER_CONFIG, rampRoles, simHintGroup, simSteps, simulate, type SimLevel,
+  buildBoard, buyPieces, cellIndex, chapterStart, combine, gradeLevel, hint, hintCap, mainPathPay, measure, parseLevel, PLAYER_CONFIG, rampRoles, simHintGroup,
+  simSteps, simulate, simulateBuilders, weightedShare, type BuildGarden, type Piece, type SimLevel,
 } from '../packages/core/src/index.ts';
 import { PLAYED_CHAPTERS } from '../apps/game/src/build.ts';
+import { ROSE_BED } from '../apps/game/src/state/island/catalog.ts';
 
 const DIR = join(import.meta.dirname, '..', 'levels');
 const pack = JSON.parse(readFileSync(join(DIR, 'launch.json'), 'utf8')) as { levels: unknown[] };
@@ -94,5 +96,50 @@ describe('hint economy (simulated, shipped economy)', () => {
     expect(n).toBeGreaterThan(300);
     expect(kind / n).toBeGreaterThanOrEqual(0.95);
     expect(exact / n).toBeGreaterThanOrEqual(0.45);
+  });
+});
+
+// The building economy (docs/plans/2026-12-11-building-economy.md, "Targets the simulation should
+// check"): simulated players earn through the main path this build plays and spend on the Rose
+// Bed's priced catalog. The share finishing by the end of the next island is checked by the
+// planning model (scripts/economy-model.ts) until the Orchard's catalog is priced and played.
+describe('building economy (simulated, shipped amounts and the Rose Bed catalog)', () => {
+  const rawLevels = pack.levels as { id: string; tier: number; seconds: number }[];
+  const meta = new Map(rawLevels.map((l) => [l.id, l]));
+  const gardens: BuildGarden[] = played.flatMap((c, k) => c.levels.map((id) => ({ island: 0, chapter: k, tier: meta.get(id)!.tier, seconds: meta.get(id)!.seconds })));
+  const pieces: Piece[] = ROSE_BED.map((sp) => ({ island: 0, unlockAt: chapterStart(gardens, 0, sp.chapter - 1), price: sp.price, band: sp.band }));
+  const runs = simulateBuilders(gardens, 600, 77);
+  const bought = runs.map((r) => buyPieces(gardens, r, pieces));
+  const plainRuns = simulateBuilders(gardens, 300, 78, false);
+  const plain = plainRuns.map((r) => buyPieces(gardens, r, pieces));
+  const finished = (r: { islandDoneDay: readonly number[] }) => r.islandDoneDay[0]! < Infinity;
+
+  it('lets at least 90% of players buy a first piece by their third garden', () => {
+    expect(weightedShare(runs, bought, (b) => b.firstPurchase <= 3)).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('never finishes the island on the main path alone, but about half of players finish it by its own end', () => {
+    // Not vacuous: plain players do reach the island's end, they just can't afford it all by then.
+    expect(plain.filter((_, k) => finished(plainRuns[k]!)).length).toBeGreaterThan(0);
+    expect(plain.filter((b) => b.builtByOwnEnd[0]).length).toBe(0);
+    const onTime = weightedShare(runs, bought, (b, r) => (finished(r) ? b.builtByOwnEnd[0]! : null));
+    expect(onTime).toBeGreaterThanOrEqual(0.4);
+    expect(onTime).toBeLessThanOrEqual(0.65);
+  });
+
+  it('keeps the basics in reach: at least 90% have every restore piece by the island\'s end', () => {
+    expect(weightedShare(runs, bought, (b, r) => (finished(r) ? b.restoredByOwnEnd[0]! : null))).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('never lets coins pile up: a typical player holds under a quarter of the island\'s pay at its end while pieces are left', () => {
+    // Only players with pieces still to buy: one who bought everything holds no idle coins by definition.
+    const idle = bought.filter((b, k) => finished(runs[k]!) && !b.builtByOwnEnd[0]).map((b) => b.idleAtEnd[0]!).sort((a, b) => a - b);
+    const median = idle[Math.floor(idle.length / 2)]!;
+    expect(median).toBeLessThan(mainPathPay(gardens)[0]! / 4);
+  });
+
+  it('prices the catalog above what the main path pays, so finishing needs the extras', () => {
+    const total = pieces.reduce((a, p) => a + p.price, 0);
+    expect(total).toBeGreaterThan(mainPathPay(gardens)[0]!);
   });
 });

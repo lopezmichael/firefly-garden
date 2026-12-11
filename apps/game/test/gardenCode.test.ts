@@ -27,7 +27,7 @@ function garden(): SaveData {
     history: catalog.mainPath.slice(0, 4).map((l, i) => ({ levelId: l, reason: 'main' as const, solved: true, seconds: 30 + i, hints: 0, endedAt: NOW - 1000 * (4 - i) })),
     playedReserve: new Set(), quitMain: new Set(),
     current: { levelId: id, key: catalog.levelKey(id), reason: 'main', placed: [solution[1]!], locked: [solution[0]!], crossed: [], marks: [], seconds: 12, placements: 3, undos: 1, restarts: 0, hints: 1, priorHints: 0 },
-    parked: [], settings: { sound: false, motion: 'off' }, tips: new Set(['cross']), mapSeen: new Set(),
+    parked: [], settings: { sound: false, motion: 'off' }, tips: new Set(['cross']), mapSeen: new Set(), leaves: new Set(catalog.mainPath.slice(0, 2)),
   };
 }
 
@@ -46,6 +46,7 @@ describe('garden code', () => {
     expect(r.problems).toEqual([]);
     const g = garden();
     expect([...r.save.solved]).toEqual([...g.solved]);
+    expect([...r.save.leaves]).toEqual([...g.leaves]);
     expect(r.save.coins).toBe(70);
     expect(r.save.bank).toBe(2);
     expect(r.save.current).toEqual(g.current);

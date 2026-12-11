@@ -51,6 +51,7 @@ line is swappable.
 | `policy.ts` | Next-level policy: main path by default, one detour (warm-up after a break; breather after a quit, a long solve or repeated hints) from a reserve pool, never two in a row |
 | `events.ts` | Analytics event schema and `validateEvent`; what Phase 2 logs and Phase 4 refits from (`docs/references/analytics.md`) |
 | `players.ts` | Simulated players (four kinds of portal player) walking grader traces (`simSteps`) with skill, learning, patience, hints and churn; a hint crosses out the open empty steps up to the level's cap and tier (it may re-find what the player already knew) or points; hints are free up to `freeHints` a garden, then saved or from a video; the shipped economy (`PLAYER_CONFIG`; coins never buy hints) |
+| `building.ts` | The building economy's simulation: players earn day by day from every coin source and buy an island's catalog, for the economy targets (first piece in three gardens, about half finishing an island on time, no pile-up); habits in `PLAYER_CONFIG.building` |
 
 Rules of the package: no DOM, no Node APIs, no dependencies, relative imports
 only (enforced by `tests/ratchets.test.ts` and its tsconfig). Everything is

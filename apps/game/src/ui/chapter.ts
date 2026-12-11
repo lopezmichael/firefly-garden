@@ -17,6 +17,8 @@ export interface ChapterCardView {
   readonly stats: readonly [ChapterStat, ChapterStat, ChapterStat];
   /** Coins credited for the chapter (0: no chip). */
   readonly bonus: number;
+  /** The clean-chapter bonus, when every garden was solved without a hint (0: none). */
+  readonly clean?: number;
   /** Offer the optional rewarded ad that doubles the bonus (only where rewarded ads exist). */
   readonly doubler: boolean;
   /** "Start chapter 2", or "See the garden" after the last chapter. */
@@ -53,6 +55,8 @@ export class ChapterCard {
   private readonly labels = [el('span', 'ff-chapter-stat-label'), el('span', 'ff-chapter-stat-label'), el('span', 'ff-chapter-stat-label')] as const;
   private readonly bonus = el('div', 'ff-chapter-bonus');
   private readonly bonusText = el('span');
+  private readonly clean = el('div', 'ff-chapter-bonus ff-chapter-clean');
+  private readonly cleanText = el('span');
   private readonly button = el('button', 'ff-chapter-go');
   /** The optional rewarded double, under the bonus: always secondary to the card's main button. */
   private readonly double = el('button', 'ff-chapter-double');
@@ -77,6 +81,7 @@ export class ChapterCard {
       stats.append(s);
     });
     this.bonus.append(coin(), this.bonusText);
+    this.clean.append(icon('leaf'), this.cleanText);
     this.button.type = 'button';
     this.button.append(this.buttonLabel, icon('next'));
     this.button.addEventListener('click', () => onGo());
@@ -91,7 +96,7 @@ export class ChapterCard {
       const at = live.indexOf(document.activeElement as HTMLButtonElement);
       live[(at + (e.shiftKey ? -1 : 1) + live.length) % live.length]?.focus({ preventScroll: true });
     });
-    this.card.append(seal, this.title, this.line, stats, this.bonus, this.double, this.button);
+    this.card.append(seal, this.title, this.line, stats, this.bonus, this.clean, this.double, this.button);
     this.root.append(scrim, this.card);
   }
 
@@ -108,6 +113,9 @@ export class ChapterCard {
     });
     this.bonus.hidden = view.bonus <= 0;
     this.bonusText.textContent = `+${view.bonus} chapter bonus`;
+    const clean = view.clean ?? 0;
+    this.clean.hidden = clean <= 0;
+    this.cleanText.textContent = `+${clean} for no hints at all`;
     this.double.hidden = !view.doubler;
     this.double.disabled = false;
     this.button.disabled = false;

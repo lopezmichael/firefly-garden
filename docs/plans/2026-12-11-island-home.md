@@ -47,7 +47,8 @@ Assumed here (Michael can overrule any of these; each is cheap to change before 
 4. **Today only the Rose Bed is playable.** The chain shows the Rose Bed sharp, the Orchard as a
    blurred "planned" island, and one "???" islet. Other islands join as their content ships.
 5. **Planting comes after the friends playtest unless Michael says otherwise.** Slices 1 and 2
-   (the home and the chain) can ship before the playtest without any economy risk.
+   (the home and the chain) can ship before the playtest without any economy risk. **Answered
+   (Michael, 2026-12-11): build slices 3 and 4 now, before the playtest.**
 6. **The island is drawn with 2D canvas, not Pixi.** The board is a Pixi (WebGL) app. During the
    chapter-end move the board and the island are on screen together, and a second WebGL context
    is a real risk on slow portal phones. The island is one baked bitmap plus about 20 small
@@ -259,13 +260,17 @@ The building economy plan says its amounts are set by the simulated players befo
 So the new pay and the simulator's targets land before any price is shown.
 
 - [x] `state/island/catalog.ts` from `scripts/economy-catalog.ts` (moved early, in slice 1: the island grows by chapter); the model imports it from there.
-- [ ] The new amounts in `PLAYER_CONFIG.economy`: pay by tier, leaf, clean chapter, daily garden,
-      welcome gift, replay, and the doubler's rate. They replace the flat 10 per garden.
-- [ ] Extend the player simulator with building and add the targets to `tests/economy.test.ts`:
-      about half on time, first purchase within 3 gardens, the falling earned ÷ open curve.
+- [x] The new amounts in `PLAYER_CONFIG.economy`: pay by tier, leaf, clean chapter, daily garden,
+      welcome gift, replay, and the doubler's rate. They replace the flat 10 per garden (3a).
+- [x] Extend the player simulator with building and add the targets to `tests/economy.test.ts`:
+      the simulation moved from the planning script into `packages/core/src/building.ts` (habits in
+      `PLAYER_CONFIG.building`); the test checks a first piece by the third garden, about half on
+      time (40 to 65%), never on the main path alone, the restore pieces in reach, and no pile-up.
+      The next-island share stays with the planning model until the Orchard is priced (3a).
 - [ ] The garden doubler on the complete card (*The garden doubler*), through the platform's
       rewarded ad, never twice in a row; it doubles base and leaf.
-- [ ] The no-hint leaf and the clean-chapter bonus on the complete and chapter cards.
+- [x] The no-hint leaf and the clean-chapter bonus on the complete and chapter cards. Leaves are
+      saved (`leaves`, only solved gardens) and travel in garden codes (3a).
 - [ ] The daily garden, the welcome-back gift and replay coins, each with its own short spec first.
 - [ ] `/security-review` (the doubler calls the rewarded-ad path; new saved fields for the daily
       garden and gifts).
