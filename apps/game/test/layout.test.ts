@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bandFor, fitBoard, flightPath, HILLS, hillsFor, keepOrTurn, MIN_TAP, orientFor, releasePath } from '../src/view/layout.ts';
+import { buildBoard, parseLevel } from '@firefly/core';
+import { bandFor, fitBoard, flightPath, gardenRuns, HILLS, hillsFor, keepOrTurn, MIN_TAP, orientFor, releasePath } from '../src/view/layout.ts';
 
 describe('layout bands follow the screen shape', () => {
   it.each([
@@ -122,3 +123,20 @@ describe('a released firefly flies to the progress track', () => {
   });
 });
 
+
+describe('the solve halo follows the garden', () => {
+  const level = (mask: string[]) => buildBoard(parseLevel({ id: 't', w: mask[0]!.length, h: mask.length, mask, bushes: [] }));
+  it('is one rectangle exactly the size of the tiles on a full board', () => {
+    expect(gardenRuns(level(['###', '###']), 'identity', 3, 2, 10, 2, 5)).toEqual([[5, 5, 34, 22]]);
+  });
+
+  it('covers only the garden on a shaped board, rows meeting across the gap', () => {
+    // An L: the top row's right cell is outside the garden.
+    const runs = gardenRuns(level(['##.', '###']), 'identity', 3, 2, 10, 2, 0);
+    expect(runs).toEqual([[0, 0, 23, 11], [0, 11, 34, 11]]);
+    // Nothing covers the missing cell (x 24 to 34, y 0 to 10).
+    const covers = (x: number, y: number) => runs.some(([rx, ry, w, h]) => x >= rx && x < rx + w && y >= ry && y < ry + h);
+    expect(covers(29, 5)).toBe(false);
+    expect(covers(5, 5) && covers(29, 16) && covers(5, 11)).toBe(true);
+  });
+});

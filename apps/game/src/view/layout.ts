@@ -1,4 +1,4 @@
-import type { Transform } from '@firefly/core';
+import type { Board, Transform } from '@firefly/core';
 
 /**
  * Layout math, kept pure (no DOM) so it is unit-tested. The layout follows the
@@ -235,4 +235,30 @@ export function hillsFor(band: Band, width: number, height: number, card: Rect):
     motes.push({ x: left + (right - left) * t + ((i * 37) % 23) - 11, y: duskTop - 18 + ((i * 53) % 44) });
   }
   return { left, right, duskTop, mossTop, bottom: height, motes };
+}
+
+/**
+ * The garden's outline for the solve halo, in the halo canvas (origin `at`): one rectangle per run
+ * of garden cells along a display row, each reaching half a gap past its cells so neighbours meet.
+ * A full board is a single rectangle exactly the size of the tiles.
+ */
+export function gardenRuns(b: Board, t: Transform, cols: number, rows: number, cell: number, gap: number, at: number): [number, number, number, number][] {
+  const step = cell + gap;
+  const full = b.kind.every((k) => k !== 'void');
+  if (full) return [[at, at, cols * step - gap, rows * step - gap]];
+  const out: [number, number, number, number][] = [];
+  for (let dr = 0; dr < rows; dr++) {
+    let start = -1;
+    for (let dc = 0; dc <= cols; dc++) {
+      const inside = dc < cols && b.kind[canonicalCell(t, b.w, b.h, dr, dc)] !== 'void';
+      if (inside && start < 0) start = dc;
+      if (!inside && start >= 0) {
+        const x0 = start === 0 ? 0 : start * step - gap / 2, x1 = dc === cols ? cols * step - gap : dc * step - gap / 2;
+        const y0 = dr === 0 ? 0 : dr * step - gap / 2, y1 = dr === rows - 1 ? rows * step - gap : (dr + 1) * step - gap / 2;
+        out.push([at + x0, at + y0, x1 - x0, y1 - y0]);
+        start = -1;
+      }
+    }
+  }
+  return out;
 }

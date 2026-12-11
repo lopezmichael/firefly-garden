@@ -98,13 +98,20 @@ export function drawLitTile(ctx: CanvasRenderingContext2D, c: Css, cell: number,
  * `margin` (CSS pixels), baked once (a canvas shadow, never a live filter). The rect itself is
  * cut out, so the gaps between tiles stay night and only the board's edge glows.
  */
-export function drawHalo(ctx: CanvasRenderingContext2D, c: Css, w: number, h: number, margin: number, radius: number, blur: number): void {
+export function drawHalo(ctx: CanvasRenderingContext2D, c: Css, rects: readonly (readonly [number, number, number, number])[], radius: number, blur: number): void {
   const res = Math.hypot(ctx.getTransform().a, ctx.getTransform().b) || 1;
   ctx.save();
   ctx.shadowColor = c.glowSoft;
   ctx.shadowBlur = blur * res;
   ctx.fillStyle = c.gold;
-  roundRect(ctx, margin, margin, w, h, radius);
+  // The garden's outline: one rounded rectangle for a full board, or the union of a shaped
+  // garden's rows (square, so the rows meet without notches), so the light follows its edge and
+  // never glows over cells it doesn't have.
+  ctx.beginPath();
+  for (const [x, y, w, h] of rects) {
+    if (rects.length === 1) ctx.roundRect(x, y, w, h, radius);
+    else ctx.rect(x, y, w, h);
+  }
   ctx.fill();
   ctx.shadowColor = 'transparent';
   ctx.shadowBlur = 0;

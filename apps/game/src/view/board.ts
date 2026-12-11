@@ -3,7 +3,7 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { conflictPairs, lightCounts } from '@firefly/core';
 import type { Board, Evaluation, Transform } from '@firefly/core';
-import { canonicalCell, displayDims, fitBoard } from './layout.ts';
+import { canonicalCell, displayDims, fitBoard, gardenRuns } from './layout.ts';
 import type { BoardFit } from './layout.ts';
 import type { Palette } from './theme.ts';
 import { BEAM, BEAM_SOURCE, beamEnds, beamRetract, beamReveal, bushLayout, gazeMotes, quiver, dotPositions, FACE_CENTER_Y, bloomDelays, cappedRipple, CELEBRATION, flightAt, FLY_BOXES, FLY_MOTION, haloStrength, MOTION_TIMING, outlinePolylines, pulse, rippleDelays, ROSE_SLOTS, roseVariants, SWAY_ORIGIN, syncFlash, UNIT, WING_ROOT } from './art/geometry.ts';
@@ -659,7 +659,7 @@ export class BoardView {
     if (reach >= 10) {
       const hm = Math.ceil(reach * 1.6);
       this.haloTexture = bake(cell,
-        (ctx) => drawHalo(ctx, this.pal.css, fit.width - 2 * pad, fit.height - 2 * pad, hm + pad, cell * 0.08, reach),
+        (ctx) => drawHalo(ctx, this.pal.css, gardenRuns(b, this.transform, cols, rows, cell, gap, hm + pad), cell * 0.08, reach),
         { w: fit.width + 2 * hm, h: fit.height + 2 * hm });
       this.halo = new Sprite(this.haloTexture);
       this.halo.position.set(-hm, -hm);
@@ -1430,3 +1430,4 @@ function dashed(g: Graphics, pts: readonly number[], dash: number, space: number
     }
   }
 }
+
