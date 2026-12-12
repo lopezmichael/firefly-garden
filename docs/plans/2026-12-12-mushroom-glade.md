@@ -17,6 +17,15 @@ Recommendations first. Record each answer here before the slice that needs it.
    all slump. Its four side tiles glow on its first garden and in hint reasons. Recommended: draw
    that, on two or three options for the counting glow, and Michael picks, as he did with the
    hero tree.
+   **Michael's pick (2026-12-12, after four rounds in `art/glade/board-mushroom/`):** the cluster
+   seen from above at the tiles' own angle (round 3, take C): caps foreshortened on short stems,
+   shadows straight down like the firefly's, a crescent of gills under each front rim, with more
+   pale spots on the great cap. The front view sat oddly beside the flat glows, and tipping caps
+   over for "too many" didn't work: instead every cap shrivels where it stands, grey and creased
+   on a sagging stem, and the moss wilts (round 4). The counting glow is **spore drifts**, rising
+   off the mushroom's own cap as a soft plume (a faint mist and loose specks, seeded, curling a
+   little) that widens and fades across each side tile, drawn as an
+   overlay above the tiles and below the clue's number and dots (round 4).
 2. **The Glade's hero (B1).** garden-worlds.md names a giant glowing mushroom. Recommended: three
    or four takes on it on the Glade's terrace (a mushroom house, a ring of giants, one great cap
    over a hollow log), and Michael picks.
@@ -34,7 +43,7 @@ Recommendations first. Record each answer here before the slice that needs it.
   side tiles. `evaluate`, `solve`, `grade` and hints handle them. The mushroom experiment's data
   is in `reports/archive/mushroom-experiment-2026-11-12.json`.
 - **Game:** `describe.ts` names a mushroom for screen readers, and the journal sketches one as a
-  bush. The board view (`view/board.ts`) draws bushes only: **a mushroom cell has no art yet.**
+  bush. The board view (`view/board.ts`) draws bushes only: **a mushroom cell has no art yet.** (Slice A1 adds it.)
 - **The home:** the chain ends at the mystery islet, `CHAIN[2]` (`state/island/chain.ts`). The
   island kit has mushroom caps (`--ff-isle-cap`, `--ff-isle-cap-lo`). The plantable islands
   (`HOMES`), the per-island save, the shared builders (`state/island/build.ts`) and the economy test
@@ -44,17 +53,21 @@ Recommendations first. Record each answer here before the slice that needs it.
 
 ### A. The Glade plays (no planting yet)
 
-1. **Mushroom art on the board.** A baked mushroom cluster per cell size (`view/art/`), in new
-   twist tokens (`--ff-mushroom-*` in theme.css and `view/tokens.ts`, contrast-ratcheted where the
-   number sits). It has three states: neutral, happy (spores puff) and too many (slumps), each
-   with a reduced-motion path. The number reads at 320 px.
+1. [x] **Mushroom art on the board.** A baked mushroom cluster per cell size (`view/art/mushroom.ts`), in new
+   twist tokens (`--ff-mushroom-*` and `--ff-spore*` in theme.css and `view/tokens.ts`, contrast-ratcheted where the
+   number sits). It has three states: wanting, happy (dots fill; spores puff at the solve) and too many (the caps
+   shrivel grey, as decision 1 picked), each landing under reduced motion. The number reads at 320 px.
+   Checked on c11's first garden in a local build that loaded c11 (not committed; A4 loads it).
 2. **The counting area.** The four side tiles glow on c11's first garden and whenever a hint's
    reason names a mushroom. Diagonals never glow: that is the whole lesson.
 3. **Hints and words.** Hint reasons and status lines say "mushroom" and "its four side tiles".
    The X tip and the conflict words cover a mushroom. Check every hint kind on a mushroom board.
-4. **Play c11 to c15.** `PLAYED_CHAPTERS` gains them (`apps/game/src/build.ts`), and the
+4. [x] **Play c11 to c15.** `PLAYED_CHAPTERS` gains them (`apps/game/src/build.ts`), and the
    card lines and the ending move to c15. The hint-economy gates hold over 155 gardens, and the
    hint model matches the game's hints on mushroom boards (the 95% kind gate).
+   *Done 2026-12-12:* every gate held with no fix to the hint model. On the Glade alone, hint kind
+   matches 98.6% of positions and exact tiles 53.6%. The journal presses a mushroom as a mushroom.
+   Until A5 the home stays on the Orchard while c11 to c15 play.
 5. **The world flight Orchard → Glade.** The Glade takes the mystery islet's place in `CHAIN`
    (shown blurred and planned until reached), a new "???" islet moves on up, and the bridge's
    landing is the Orchard's far landing (`landing`, at (0, 2), turned). `worldsSeen` and the c10
@@ -92,11 +105,11 @@ Recommendations first. Record each answer here before the slice that needs it.
 
 ## Checklist
 
-- [ ] Michael: the board mushroom picked (decision 1)
-- [ ] A1 Mushroom art on the board, three states, reduced motion
-- [ ] A2 The counting glow on c11 and in hint reasons
-- [ ] A3 Hints, status and conflict words for mushrooms
-- [ ] A4 c11 to c15 played; economy and hint-model gates hold
+- [x] Michael: the board mushroom and its counting glow picked (decision 1)
+- [x] A1 Mushroom art on the board, three states, reduced motion
+- [x] A2 The counting glow on c11 and in hint reasons
+- [x] A3 Hints, status and conflict words for mushrooms
+- [x] A4 c11 to c15 played; economy and hint-model gates hold
 - [ ] A5 The world flight Orchard → Glade; the chain moves on
 - [ ] A6 Evidence, reviews, docs
 - [ ] B1 Hero options; Michael picks

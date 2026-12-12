@@ -18,7 +18,7 @@ import type { Cue, Move } from '../state/cues.ts';
 import { describeCell } from '../state/describe.ts';
 import { boardStatus, completeLine, completeTitle, finishedStatus, gardenHeading, FIRST_GARDEN, introStatus, noticeStatus, opensUntouched } from '../state/status.ts';
 import type { Notice, StatusText } from '../state/status.ts';
-import { conflictWords, crossTipDue } from '../state/teach.ts';
+import { conflictWords, countingMushrooms, crossTipDue, mushroomLesson } from '../state/teach.ts';
 import type { TipId } from '../state/teach.ts';
 import { Wallet } from '../state/wallet.ts';
 import { CODE_MESSAGES, readGardenCode, writeGardenCode } from '../state/gardenCode.ts';
@@ -27,8 +27,9 @@ import type { CodeCheck } from './sheets.ts';
 import { BoardView } from '../view/board.ts';
 import { CELEBRATION } from '../view/art/geometry.ts';
 import { bandFor, canonicalCell, displayCell, displayDims, keepOrTurn, keyAction, orientFor, stepFocus } from '../view/layout.ts';
-import type { Palette } from '../view/theme.ts';
-import { cancelFlights, fly, FLIGHT_MS, release, RELEASE_MS } from './flight.ts';
+import { readBoardPalette } from '../view/theme.ts';
+import { boardWorldOf } from '../view/tokens.ts';
+import { cancelFlights, fly, FLIGHT_MS, release, RELEASE_MS, setFlightWorld } from './flight.ts';
 import { PlayScreen } from './screen.ts';
 import { HintSheet, SettingsSheet } from './sheets.ts';
 import { areaInPlay, unlockToShow } from '../state/mapProgress.ts';
@@ -105,6 +106,8 @@ export interface E2EHooks {
   events(): Record<string, unknown>[];
   /** Each chapter's level ids, in order. */
   chapters(): string[][];
+  /** Each chapter's area, in the same order as `chapters()`. */
+  areas(): string[];
   /** Render every voice offline: its peak and RMS level (each voice must sound, and never clip). */
   voices(): Promise<Record<string, { peak: number; rms: number }>>;
   /** Record these gardens as solved (to reach a chapter's last garden quickly), and save. */
@@ -175,6 +178,8 @@ export class GameApp {
   private notice: Notice | null = null;
   /** The untouched board's opening line (first garden, or a chapter's debut), or null. */
   private opening: StatusText | null = null;
+  /** The garden that teaches the mushroom (its counting glow stays on there), if this build has one. */
+  private readonly lessonId: string | null;
   /** When (Date.now()) the current garden was solved, until the player moves on (for `continue`). */
   private solvedAt: number | null = null;
   private readonly journal = new Journal();
@@ -225,8 +230,8 @@ export class GameApp {
     private readonly host: HTMLElement,
     private readonly catalog: Catalog,
     private readonly platform: Platform,
-    private readonly palette: Palette,
   ) {
+    this.lessonId = mushroomLesson(catalog.mainPath, (id) => catalog.level(id));
     this.screen = new PlayScreen({
       undo: () => this.undo(),
       reset: () => this.move('reset', () => {
@@ -248,7 +253,7 @@ export class GameApp {
       settings: () => this.openSettings(),
       map: () => this.openHome(),
       double: () => void this.doubleGardenCoins(),
-    }, palette);
+    }, readBoardPalette('rose'));
     this.homeScreen = new IslandHome({
       go: () => this.leaveHome(),
       settings: () => this.openSettings(),
@@ -289,7 +294,7 @@ export class GameApp {
     this.plantSheet.background = behind;
     this.updateBand();
     this.board = await BoardView.create(this.screen.boardHost, {
-      palette: this.palette,
+      palette: readBoardPalette('rose'),
       reducedMotion: this.reducedMotion(),
       onTap: (cell) => this.tap(cell),
       onHold: (cell) => this.tap(cell, false, true),
@@ -1422,13 +1427,18 @@ export class GameApp {
     this.focusRing = false;
     this.board.setFocus(null);
     const board = play.board;
-    const { clientWidth: w, clientHeight: h } = this.screen.boardHost;
-    this.transform = orientFor(board.w, board.h, w, h);
-    this.board.setLevel(board, this.transform);
-    this.board.resize(w, h);
-
     const place = this.catalog.place(next.id);
     const chapter = place?.chapter ?? this.chapterForProgress();
+    // The garden is drawn in its world's colours, and so is the scene behind it.
+    const world = boardWorldOf(chapter.area);
+    const palette = readBoardPalette(world);
+    this.screen.setPalette(palette);
+    setFlightWorld(world);
+    const { clientWidth: w, clientHeight: h } = this.screen.boardHost;
+    this.transform = orientFor(board.w, board.h, w, h);
+    this.board.setLevel(board, this.transform, palette);
+    this.board.resize(w, h);
+
     const level = this.catalog.levels.get(next.id);
     const difficulty = level ? difficultyOf(level.tier) : undefined;
     if (next.reason === 'daily') {
@@ -1939,6 +1949,7 @@ export class GameApp {
       frames: () => this.board.frameStats(),
       events: () => this.log.events.map((e) => ({ ...e })),
       chapters: () => this.catalog.chapters.map((c) => [...c.levels]),
+      areas: () => this.catalog.chapters.map((c) => c.area),
       voices: async () => {
         const out: Record<string, { peak: number; rms: number }> = {};
         const all: Voice[] = ['place', 'lift', 'bush', 'hint', 'conflict', 'empty', 'solve', 'land', 'chapter', 'opens'];
@@ -2063,12 +2074,14 @@ export class GameApp {
     if (!play) return;
     const ev = play.evaluation;
     const shown: ShownHint | null = play.shown;
+    // The ring: a point's bush or tile; for a cross, the lead reason's bush or tiles and the
+    // X marks that reason covers, so "this tile" in its line is the one ringed.
+    const because = new Set(shown?.kind === 'point' ? shown.because : shown?.kind === 'cross' ? [...shown.because, ...shown.parts[0]!.cells] : []);
     this.board.render({
       evaluation: ev,
       locked: play.locked,
-      // The ring: a point's bush or tile; for a cross, the lead reason's bush or tiles and the
-      // X marks that reason covers, so "this tile" in its line is the one ringed.
-      because: new Set(shown?.kind === 'point' ? shown.because : shown?.kind === 'cross' ? [...shown.because, ...shown.parts[0]!.cells] : []),
+      because,
+      counting: countingMushrooms(play.board, this.current?.id === this.lessonId && !ev.solved, because),
       crossed: play.crossed,
       marks: play.marks,
       solved: ev.solved,
@@ -2081,7 +2094,7 @@ export class GameApp {
     }) ? this.opening : null;
     const status = opening ? opening
       : ev.solved || !this.notice
-        ? boardStatus(ev, untouched, this.solvedCoins, play.remaining)
+        ? boardStatus(ev, play.board, untouched, this.solvedCoins, play.remaining)
         : noticeStatus(this.notice);
     this.screen.setStatus(status);
     this.screen.setJar(play.remaining, play.jarSize);

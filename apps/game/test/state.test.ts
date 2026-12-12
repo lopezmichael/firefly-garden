@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { PLAYER_CONFIG, POLICY_CONFIG } from '@firefly/core';
 import { PLAYED_CHAPTERS } from '../src/build.ts';
 import { CatalogError, createCatalog } from '../src/state/catalog.ts';
-import { Play } from '../src/state/play.ts';
+import { crossHint, Play } from '../src/state/play.ts';
 import { HISTORY_CAP, Session } from '../src/state/session.ts';
 import { MAX_BANKED_HINTS, Wallet } from '../src/state/wallet.ts';
 
@@ -33,17 +33,17 @@ function wrongCell(id: string): number {
 }
 
 describe('catalog', () => {
-  it('holds the played chapters (the Rose Bed and the Orchard) as the main path and the whole reserve', () => {
-    expect(catalog.chapters.map((c) => c.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10']);
-    expect(catalog.chapters.map((c) => c.area)).toEqual([...Array(5).fill('Rose Bed'), ...Array(5).fill('Orchard')]);
-    expect(catalog.mainPath).toHaveLength(100);
+  it('holds the played chapters (the Rose Bed, the Orchard and the Mushroom Glade) as the main path and the whole reserve', () => {
+    expect(catalog.chapters.map((c) => c.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11', 'c12', 'c13', 'c14', 'c15']);
+    expect(catalog.chapters.map((c) => c.area)).toEqual([...Array(5).fill('Rose Bed'), ...Array(5).fill('Orchard'), ...Array(5).fill('Mushroom Glade')]);
+    expect(catalog.mainPath).toHaveLength(155);
     expect(catalog.mainPath[0]).toBe(catalog.chapters[0]!.levels[0]);
     expect(catalog.reserve).toHaveLength(250);
     for (const id of catalog.mainPath) {
       const l = catalog.levels.get(id)!;
       expect(l.estimatedSeconds).toBeGreaterThan(0);
       expect(catalog.solution(id).size).toBe(catalog.level(id).solution!.length);
-      expect(catalog.place(id)?.chapter.id).toMatch(/^c([1-9]|10)$/);
+      expect(catalog.place(id)?.chapter.id).toMatch(/^c([1-9]|1[0-5])$/);
     }
   });
 
@@ -214,6 +214,20 @@ describe('play', () => {
       return;
     }
     throw new Error('no level opens with a cross hint');
+  });
+
+  it('in the Mushroom Glade, a hint X reads back exactly as the hint said it, piece words and all', () => {
+    const seen = new Set<string>();
+    for (const lid of catalog.mainPath.filter((l) => catalog.place(l)?.chapter.area === 'Mushroom Glade')) {
+      const p = playOf(lid);
+      const h = p.applyHint();
+      if (h.kind !== 'cross') continue;
+      for (const part of h.parts) {
+        seen.add(part.pieces);
+        expect(crossHint(p.board, part)).toEqual({ kind: 'cross', ...part, parts: [part] });
+      }
+    }
+    expect(seen).toContain('mushroom');
   });
 
   it('a pointing hint asked again on the same board is the same one, shown again for free', () => {

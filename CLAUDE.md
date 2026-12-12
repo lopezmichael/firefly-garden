@@ -49,7 +49,9 @@ about the code today.
   size (`view/art/`); never put a live SVG filter on screen. The island home is flat colour with a
   soft outline (`docs/design/garden-worlds.md`), drawn by `view/island/` and baked per size; only its
   sprites move. `node scripts/island-compare.ts` checks the drawing against the prototype that drew
-  the boards (`art/island/`). Every animation needs a reduced-motion
+  the boards (`art/island/`). A new board piece (a twist) follows `docs/design/board-pieces.md`:
+  drawn from the tiles' high three-quarter angle, its rule effects flat on the board under the
+  number, states changed in place, mocked in `art/<world>/` first. Every animation needs a reduced-motion
   path that still lands the state (`apps/game/test/motion-css.test.ts` checks the CSS).
 - Anything that changes the status card's or complete card's height resizes the board, which
   cancels a firefly in flight: measure wording and fonts against the reserved space.

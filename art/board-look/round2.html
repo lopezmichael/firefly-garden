@@ -1,0 +1,49 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Board look, round 2: colour only</title>
+<style>
+/* Each take overrides the game's own tokens on its panel; the board reads them with readPalette(panel).
+   Shapes are untouched: only colours move toward the island home (garden-worlds.md section 6). */
+.soft{
+  /* Plum ink: the island's soft outline instead of sumi, and the greens and pinks moved to the island's. */
+  --ff-sumi:#3b2745;
+  --ff-moss:#356a58; --ff-moss-lo:#2c5b4b; --ff-moss-hi:#7cc1a0; --ff-moss-plain:#2f5f50; --ff-moss-plain-lo:#284f43; --ff-leaf:#5f9e84;
+  --ff-rose:#f4a3b8; --ff-rose-deep:#e98aa3; --ff-rose-pale:#f7c1cd; --ff-rose-spiral:#9a3a5c; --ff-rose-leaf:#4e8a72;
+  --ff-wilt:#58503e; --ff-wilt-lo:#4a4334;
+  --panel:#1c2740;
+}
+.rose{
+  /* The Rose Bed: as soft, and the night, the cards and their front edges take the island's colours:
+     dusk violet from its sky, the lit edge in its lit stone, the dark edge in the plinth's deepest layer. */
+  --ff-sumi:#3b2745;
+  --ff-moss:#356a58; --ff-moss-lo:#2c5b4b; --ff-moss-hi:#7cc1a0; --ff-moss-plain:#2f5f50; --ff-moss-plain-lo:#284f43; --ff-leaf:#5f9e84;
+  --ff-rose:#f4a3b8; --ff-rose-deep:#e98aa3; --ff-rose-pale:#f7c1cd; --ff-rose-spiral:#9a3a5c; --ff-rose-leaf:#4e8a72;
+  --ff-wilt:#58503e; --ff-wilt-lo:#4a4334;
+  --ff-dusk:#34315f; --ff-dusk-edge:#1d1a3c; --ff-dusk-wash:#3d3a6c; --ff-night-deep:#100e24;
+  --ff-paper:#f3e6cf; --ff-gold-edge:#c48a63; --ff-gold-pool:#dca066; --ff-glow-warm:#fff1d0;
+  --panel:linear-gradient(#17163a,#2a2552 70%,#3a2f5e);
+}
+.glade{
+  /* The Mushroom Glade: the same mapping from the Glade's palette (teal night, sea-green stone). The
+     firefly gold stays: it is shared by every world. */
+  --ff-sumi:#14302f;
+  --ff-moss:#2f6a5c; --ff-moss-lo:#275b4f; --ff-moss-hi:#7fcfb6; --ff-moss-plain:#2a5e52; --ff-moss-plain-lo:#234f45; --ff-leaf:#57a08a;
+  --ff-rose:#c99be0; --ff-rose-deep:#b183cc; --ff-rose-pale:#dcbdf0; --ff-rose-spiral:#5d3a7c; --ff-rose-leaf:#3c7a68;
+  --ff-wilt:#4f5040; --ff-wilt-lo:#424334;
+  --ff-dusk:#1f4148; --ff-dusk-edge:#0c1d2a; --ff-dusk-wash:#26505a; --ff-night-deep:#071319;
+  --ff-paper:#f2ead2; --ff-gold-edge:#9a9a62; --ff-gold-pool:#d3b45e; --ff-glow-warm:#fff4d2;
+  --panel:linear-gradient(#0c1d2a,#14363f 70%,#1f4a4b);
+}
+.today{--panel:#1c2740}
+body{margin:0;background:#141c30;color:var(--ff-paper);font:15px/1.45 Figtree,system-ui,sans-serif;width:1640px;padding:32px 40px;box-sizing:border-box}
+h1{font:400 30px 'Young Serif',serif;margin:0 0 4px;color:#f1e8d4} h2{font:400 21px 'Young Serif',serif;margin:28px 0 6px;color:#f1e8d4}
+.lede{color:#d9cfb8;margin:0 0 12px;max-width:1350px}
+.boards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-items:start}
+.take{background:var(--panel);border-radius:14px;padding:14px 16px;color:#f1e8d4}
+.take h3{margin:0 0 2px;font-size:17px} .take p{margin:0 0 10px;color:#d9cfb8;font-size:13px;min-height:96px}
+.take .ratios{font-size:12px;color:#d9cfb8;margin-top:8px;min-height:0}
+.row{display:flex;gap:16px;align-items:flex-end}
+figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+figcaption{font-size:13px;color:#d9cfb8}
+.small .take{padding:10px}
+</style></head>
+<body><div id="app"></div><script type="module" src="./round2.ts"></script></body></html>

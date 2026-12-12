@@ -39,6 +39,21 @@ function codeOf(json: string | Uint8Array): string {
 }
 
 describe('garden code', () => {
+  it('a garden with every played garden grown still fits in a code', async () => {
+    // The fullest save a player reaches: every main-path garden solved with its leaf, a full play
+    // history and every reserve detour played. A code past the cap would be refused as not a code.
+    const all = catalog.mainPath;
+    const full: SaveData = {
+      ...garden(),
+      solved: new Set(all), leaves: new Set(all), playedReserve: new Set(catalog.reserve.map((l) => l.id)),
+      history: all.map((l, i) => ({ levelId: l, reason: 'main' as const, solved: true, seconds: 600 + i, hints: 3, endedAt: NOW - 1000 * (all.length - i) })),
+    };
+    const code = await writeGardenCode(full, catalog, browserCodec);
+    expect(code.length).toBeLessThan(MAX_CODE_CHARS / 2);
+    const r = await readGardenCode(code, catalog, NOW, device, browserCodec);
+    expect(r.ok && r.save.solved.size).toBe(all.length);
+  });
+
   it('carries the garden across, keeping this device’s id, sitting count and settings', async () => {
     const code = await writeGardenCode(garden(), catalog, browserCodec);
     expect(code).toMatch(/^FG1\.[A-Za-z0-9_-]+\.[0-9a-f]{8}$/);

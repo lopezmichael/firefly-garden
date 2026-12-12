@@ -58,6 +58,11 @@ const LINES: Readonly<Record<string, string>> = {
   c8: 'Two bushes at once, round a corner: nothing in the orchard hides from you now.',
   c9: 'Bigger orchard beds, every trick in play, and not one tile left dark.',
   c10: 'The whole Orchard is glowing. Every trick you learned here, you used.',
+  c11: 'A mushroom counts only its four side tiles, and now you read them at a glance.',
+  c12: 'Mushrooms and bushes side by side: you read each one by its own rule.',
+  c13: 'Crescent glades and mushrooms together: the light found every curve.',
+  c14: 'Bigger glades, longer moves ahead, and every mushroom just right.',
+  c15: 'The whole Mushroom Glade is glowing. Four sides or all eight, you read them all.',
 };
 
 export function chapterLine(chapterId: string): string {

@@ -18,6 +18,13 @@ four screens and the three play bands.
   in `apps/game/src/ui/`. Game logic does not change.
 - **One drawing, many uses.** Variations (rose shades, turns, sizes; tile textures per tile size)
   are generated from one source, never stored as separate files.
+- **New board pieces follow `board-pieces.md`**: the tiles' camera angle, rule effects flat on
+  the board under the clue layer, natural seeded scatter, states that change the piece in place,
+  and a check at real size on a board.
+- **The board wears its world's colours** (Michael, 2026-12-12; `docs/plans/2026-12-12-board-colours.md`):
+  the same shapes and ink and wash everywhere, in the Rose Bed's colours by default, and each world tints
+  its own gardens from its island palette (`[data-board-world]` blocks in `theme.css`, the tokens in
+  `BOARD_TINT_TOKENS`). The firefly's gold, the glow, the warn colour and the X never change.
 - **Shape plus colour for every state**, contrast checked on the canvas (numbers and text at
   4.5:1 or better, 3:1 for numbers of 24 px and up and for graphics).
 
@@ -96,7 +103,7 @@ canvas texture at startup from noise; **painted** = optional scan from Michael's
 
 | Asset | Method | Notes | Budget |
 | --- | --- | --- | --- |
-| Mushroom cluster | code | About eight mushrooms: broad rust cap with gills and frilled ring (number here), lilac cone, bolete, tiny caps behind and in front, moss; happy = gold speckles and spores; too many = all slump. No edge marks: the four side tiles glow on its debut level and in hint reasons | ~4 KB |
+| Mushroom cluster | code | Picked 2026-12-12 (`art/glade/board-mushroom/`, round 4): the cluster seen from the tiles' angle. A great rust cap with pale spots round its rim carries the number; a lilac cone, a pink cap, an orange bolete and tiny caps round it on moss, each cap foreshortened on a short stem, gills under its front rim, its shadow at its foot. Happy = gold speckles and a puff of spores; too many = every cap shrivels in place (grey, creased, sagging) and the moss wilts. No edge marks: on its debut level and in hint reasons, soft spore plumes drift off the cap into its four side tiles. How new pieces are drawn: `board-pieces.md` | ~4 KB |
 | Moonlit tile | code + procedural | Silver-blue wash with a crescent | ~0.5 KB |
 | Lantern (fixed) | code | The jar's lantern on a stake | ~0.5 KB (shared) |
 | Pond | code | Rounded water shape generated from the pond's mask cells (a smoothed outline that spills into the tile gaps), ink ripples, stepping stones (6 shapes, placed along the shore by seed), lily pads (notch and veins, some with a flower), koi seen from above | ~4 KB |
@@ -137,7 +144,7 @@ voice offline and fails if one is silent or clips.
 | Place a firefly | Flies out of the jar to the tile, drops, then bobs (3 px over 2.4 s) with wings flapping about twice a second; shadow breathes | Appears on the tile, still, wings level |
 | Light spreads | The wash spreads tile by tile along row and column, then settles | All lit tiles appear at once |
 | Bush satisfied | Roses open (mushrooms: spores puff) | Roses shown open |
-| Too many | Bush slumps and drops petals | Shown slumped |
+| Too many | Bush slumps and drops petals (mushrooms: the caps shrivel) | Shown slumped (shrivelled) |
 | Conflict | Slow uneasy sway; the beam between the pair shoots in, sparks stream toward the middle, the line quivers, a star flickers where they meet | Still; shiver lines, hatching, the beam and its star stay |
 | Solve | Sync flash, halo swells, light wave, bloom ripple with petals and motes, fireflies fly to the progress track and its dash turns gold; the card rises in with the bloom and takes taps from 1.1 s | Roses open, afterglow shown, fireflies stay on their tiles, the dash turns gold; card appears at once |
 | Ambient | Motes drift over the hills; ripples and koi in ponds | Still |

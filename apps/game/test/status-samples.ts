@@ -1,5 +1,5 @@
-import { HINT_CROSS_MAX, HINT_REASONS, PLAYER_CONFIG, REMOVE_REASONS, ruleOutReason, STUCK_REASONS, ZERO_BUSH_REASON } from '@firefly/core';
-import type { Evaluation, TechniqueId } from '@firefly/core';
+import { buildBoard, HINT_CROSS_MAX, HINT_REASONS, PLAYER_CONFIG, pointReason, REMOVE_REASONS, ruleOutReason, STUCK_REASONS, ZERO_BUSH_REASON, ZERO_MUSHROOM_REASON } from '@firefly/core';
+import type { Evaluation, Pieces, TechniqueId } from '@firefly/core';
 import { WRONG_X_REASON } from '../src/state/play.ts';
 import type { ShownHint } from '../src/state/play.ts';
 import { readFileSync } from 'node:fs';
@@ -12,6 +12,11 @@ import type { Notice, StatusText } from '../src/state/status.ts';
  */
 
 const coins = PLAYER_CONFIG.economy.coinsPerSolve;
+const PIECES: readonly Pieces[] = ['bush', 'mushroom', 'mixed'];
+
+/** A garden of bushes, and one with mushrooms: cell 0 a mushroom, cell 1 a bush. */
+export const BUSHES = buildBoard({ id: 'b', w: 3, h: 1, mask: ['###'], bushes: [[0, 0, 1], [0, 1, 1]] });
+export const GLADE = buildBoard({ id: 'm', w: 3, h: 1, mask: ['###'], bushes: [[0, 1, 1]], twists: { mushrooms: [[0, 0, 1]] } });
 
 /** A typed evaluation for wording tests: only what the status words read, nothing cast away. */
 export function evaluation(o: { solved?: boolean; conflicts?: number[]; over?: boolean; unlit?: number }): Evaluation {
@@ -46,37 +51,45 @@ export function everyStatus(): StatusText[] {
     'jar-empty': { kind: 'jar-empty' },
     'tip-cross': { kind: 'tip-cross' },
   };
-  const hint = (h: ShownHint) => noticeStatus({ kind: 'hint', hint: h });
-  const cross = (cells: number[], technique: TechniqueId, reason: string): ShownHint => {
-    const part = { cells, technique, reason, because: [0] };
+  const hint = (h: ShownHint, again = false) => noticeStatus({ kind: 'hint', hint: h, again });
+  const cross = (cells: number[], technique: TechniqueId, pieces: Pieces, reason: string): ShownHint => {
+    const part = { cells, technique, pieces, reason, because: [0] };
     return { kind: 'cross', ...part, parts: [part] };
   };
-  const out: StatusText[] = [
-    boardStatus(evaluation({ solved: true }), false, 1000),
-    boardStatus(evaluation({ conflicts: [1, 2] }), false, coins),
-    boardStatus(evaluation({ over: true }), false, coins),
-    boardStatus(dark, false, coins, 0),
-    boardStatus(dark, true, coins),
-    boardStatus(dark, false, coins),
-    boardStatus(evaluation({}), false, coins),
-    finishedStatus(),
-    FIRST_GARDEN,
-    // Every chapter intro the manifest ships (written in scripts/launch-plan.ts).
-    ...shippedIntros().map(introStatus),
-    ...Object.values(notices).map((n) => noticeStatus(n)),
-  ];
-  out.push(hint(cross([0, 1, 2, 3], 'T1-satisfied', ZERO_BUSH_REASON)));
+  const out: StatusText[] = [finishedStatus(), FIRST_GARDEN];
+  // The board's own lines, on a garden of bushes and on one with mushrooms.
+  for (const board of [BUSHES, GLADE]) {
+    out.push(
+      boardStatus(evaluation({ solved: true }), board, false, 1000),
+      boardStatus(evaluation({ conflicts: [1, 2] }), board, false, coins),
+      boardStatus(evaluation({ over: true }), board, false, coins),
+      boardStatus(dark, board, false, coins, 0),
+      boardStatus(dark, board, true, coins),
+      boardStatus(dark, board, false, coins),
+      boardStatus(evaluation({}), board, false, coins),
+    );
+  }
+  // Every chapter intro the manifest ships (written in scripts/launch-plan.ts).
+  out.push(...shippedIntros().map(introStatus), ...Object.values(notices).map((n) => noticeStatus(n)));
+  out.push(hint(cross([0, 1, 2, 3], 'T1-satisfied', 'bush', ZERO_BUSH_REASON)));
+  out.push(hint(cross([0, 1, 2, 3], 'T1-satisfied', 'mushroom', ZERO_MUSHROOM_REASON)));
   out.push(hint({ kind: 'wrong-x', cell: 0, reason: WRONG_X_REASON }));
-  for (const reason of Object.values(STUCK_REASONS)) out.push(hint({ kind: 'point', technique: null, reason, because: [0], target: 0 }));
-  out.push(noticeStatus({ kind: 'hint', hint: { kind: 'point', technique: null, reason: STUCK_REASONS.row, because: [0], target: 0 }, again: true }));
+  for (const reason of Object.values(STUCK_REASONS)) {
+    const point: ShownHint = { kind: 'point', technique: null, pieces: 'bush', reason, because: [0], target: 0 };
+    out.push(hint(point), hint(point, true));
+  }
   for (const reason of Object.values(REMOVE_REASONS)) out.push(hint({ kind: 'remove', cell: 0, reason }));
+  // Every technique's heading, line and closer look, worded for each kind of piece.
   for (const technique of Object.keys(HINT_REASONS) as TechniqueId[]) {
-    out.push(hint({ kind: 'point', technique, reason: HINT_REASONS[technique], because: [0], target: 0 }));
-    out.push(noticeStatus({ kind: 'hint', hint: { kind: 'point', technique, reason: HINT_REASONS[technique], because: [0], target: 0 }, again: true }));
-    for (const n of [1, HINT_CROSS_MAX]) {
-      out.push(hint(cross(Array.from({ length: n }, (_, i) => i), technique, ruleOutReason(technique, n))));
+    for (const pieces of PIECES) {
+      const point: ShownHint = { kind: 'point', technique, pieces, reason: pointReason(technique, pieces), because: [0], target: 0 };
+      out.push(hint(point), hint(point, true));
+      for (const n of [1, HINT_CROSS_MAX]) {
+        out.push(hint(cross(Array.from({ length: n }, (_, i) => i), technique, pieces, ruleOutReason(technique, n, pieces))));
+      }
     }
   }
-  return out;
+  // Each distinct message once (the browser test shows every one in the real card).
+  return [...new Map(out.map((st) => [`${st.tone}|${st.title}|${st.sub}`, st])).values()];
 }
 

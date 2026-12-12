@@ -1,4 +1,5 @@
-import type { Evaluation, TechniqueId } from '@firefly/core';
+import { hasMushrooms } from '@firefly/core';
+import type { Board, Evaluation, Pieces, TechniqueId } from '@firefly/core';
 import type { ShownHint } from './play.ts';
 
 /**
@@ -56,16 +57,66 @@ export const POINT_AGAIN: Readonly<Record<TechniqueId, string>> = {
   'T1-count-complete': 'The jar is empty: every tile still open stays empty.',
   'T3-count-bound': 'Add up what each bush and dark tile needs. It uses every firefly.',
 };
+/**
+ * The headings and closer looks worded for a mushroom or for both pieces (the hint's `pieces`);
+ * every other one is `POINT_TITLES`' or `POINT_AGAIN`'.
+ */
+const TITLE_BY_PIECES: Readonly<Record<Exclude<Pieces, 'bush'>, Partial<Record<TechniqueId, string>>>> = {
+  mushroom: {
+    'T1-needs-all': 'Look at this mushroom',
+    'T2-bush-room': 'Look at this mushroom',
+    'T1-satisfied': 'Look at this mushroom',
+    'T3-overlap': 'Look at these two mushrooms',
+  },
+  mixed: { 'T3-overlap': 'Look at this pair' },
+};
+const AGAIN_BY_PIECES: Readonly<Record<Exclude<Pieces, 'bush'>, Partial<Record<TechniqueId, string>>>> = {
+  mushroom: {
+    'T1-needs-all': 'Count its open side tiles, not diagonals. Each one needs a firefly.',
+    'T1-satisfied': 'Its dots are all gold, so its side tiles stay empty.',
+    'T3-overlap': 'Compare what each still needs. Their shared tiles decide it.',
+  },
+  mixed: {
+    'T3-overlap': 'Compare what each still needs. Their shared tiles decide it.',
+    'T3-count-bound': 'Add up what every piece and dark tile needs. It uses every firefly.',
+  },
+};
+const byPieces = (table: typeof TITLE_BY_PIECES, pieces: Pieces, technique: TechniqueId): string | undefined =>
+  pieces === 'bush' ? undefined : table[pieces][technique];
+
 /** The same, for a pointing hint with no technique (the grader was stuck). */
 export const POINT_AGAIN_STUCK = 'Look for a dark tile that only one spot can light.';
 
-/** `jarLeft`: fireflies still in the jar (an empty jar on an unsolved board gets its own line). */
-export function boardStatus(ev: Evaluation, firstMove: boolean, coinsPerSolve: number, jarLeft = 1): StatusText {
+/**
+ * `board`: the garden, so a line about its pieces names its mushrooms too.
+ * `jarLeft`: fireflies still in the jar (an empty jar on an unsolved board gets its own line).
+ */
+/** The board lines that name a garden's pieces: a garden of bushes, or one with mushrooms too. */
+const GARDEN_LINES = {
+  bushes: {
+    conflict: 'Fireflies in the same row or column need a bush between them.',
+    firstMove: 'Tap a tile to send out a firefly. Bush dots fill as fireflies land.',
+    dark: 'A bush blooms when all its dots are gold.',
+    lit: 'Now make each bush match its number.',
+  },
+  mushrooms: {
+    conflict: 'Fireflies in one row or column need a bush or mushroom between them.',
+    firstMove: 'Tap a tile to send out a firefly. The dots fill as fireflies land.',
+    dark: 'Each bush and mushroom is done when all its dots are gold.',
+    lit: 'Now make each bush and mushroom match its number.',
+  },
+} as const;
+
+export function boardStatus(ev: Evaluation, board: Pick<Board, 'kind' | 'numbered'>, firstMove: boolean, coinsPerSolve: number, jarLeft = 1): StatusText {
+  const lines = GARDEN_LINES[hasMushrooms(board) ? 'mushrooms' : 'bushes'];
   if (ev.solved) return { title: 'The garden is glowing!', sub: coinsPerSolve > 0 ? `Solved · +${coinsPerSolve} coins` : 'Solved', tone: 'solved' };
-  if (ev.conflicts.length > 0) {
-    return { title: 'Fireflies can see each other', sub: 'Fireflies in the same row or column need a bush between them.', tone: 'warn' };
+  if (ev.conflicts.length > 0) return { title: 'Fireflies can see each other', sub: lines.conflict, tone: 'warn' };
+  const over = ev.bushes.filter((b) => b.state === 'over');
+  // Only mushrooms over: the mushroom's words (a bush's otherwise, as the hint that lifts one says).
+  if (over.length > 0 && over.every((b) => board.kind[b.cell] === 'mushroom')) {
+    return { title: 'A mushroom has too many', sub: "Only its side tiles count. Its number turns pink when it's over.", tone: 'warn' };
   }
-  if (ev.bushes.some((b) => b.state === 'over')) {
+  if (over.length > 0) {
     return { title: 'A bush has too many fireflies', sub: "Diagonals count too. Its number turns pink when it's over.", tone: 'warn' };
   }
   if (jarLeft === 0) {
@@ -74,13 +125,11 @@ export function boardStatus(ev: Evaluation, firstMove: boolean, coinsPerSolve: n
   if (ev.unlit > 0) {
     return {
       title: `${ev.unlit} path ${ev.unlit === 1 ? 'tile' : 'tiles'} still dark`,
-      sub: firstMove
-        ? 'Tap a tile to send out a firefly. Bush dots fill as fireflies land.'
-        : 'A bush blooms when all its dots are gold.',
+      sub: firstMove ? lines.firstMove : lines.dark,
       tone: 'plain',
     };
   }
-  return { title: 'Every path is lit', sub: 'Now make each bush match its number.', tone: 'plain' };
+  return { title: 'Every path is lit', sub: lines.lit, tone: 'plain' };
 }
 
 /** Words for a notice. */
@@ -110,8 +159,12 @@ export function noticeStatus(n: Notice): StatusText {
         const n = h.parts[0]?.cells.length ?? h.cells.length;
         return { title: n === 1 ? 'No firefly on this tile' : 'No fireflies on these tiles', sub: h.reason, tone: 'glow' };
       }
-      if (n.again) return { title: 'Same hint, a closer look', sub: h.technique === null ? POINT_AGAIN_STUCK : POINT_AGAIN[h.technique], tone: 'glow' };
-      return { title: h.technique === null ? 'Look around here' : POINT_TITLES[h.technique], sub: h.reason, tone: 'glow' };
+      if (n.again) {
+        const sub = h.technique === null ? POINT_AGAIN_STUCK : byPieces(AGAIN_BY_PIECES, h.pieces, h.technique) ?? POINT_AGAIN[h.technique];
+        return { title: 'Same hint, a closer look', sub, tone: 'glow' };
+      }
+      const title = h.technique === null ? 'Look around here' : byPieces(TITLE_BY_PIECES, h.pieces, h.technique) ?? POINT_TITLES[h.technique];
+      return { title, sub: h.reason, tone: 'glow' };
     }
   }
 }
