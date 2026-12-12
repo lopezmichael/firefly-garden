@@ -255,20 +255,36 @@ export function drawSideGlow(ctx: CanvasRenderingContext2D, c: Css, f: Fungus, g
     ctx.strokeStyle = f.spore; ctx.lineWidth = 2; ctx.stroke();
     ctx.restore();
   } else if (glow === 'spores') {
-    // A drift of spores rises off the mushroom's own cap, crosses the gap and puffs at the
-    // tile's heart. Units are this side tile's: the mushroom's centre is one tile and a gap back.
+    // A cone of spores sprays off the mushroom's own cap: narrow at the cap, fanning out across
+    // the side tile. Units are this side tile's: the mushroom's centre is a tile and a gap back.
     const sx = 42 - dx * (84 + gapUnits) + dx * 22, sy = 39 - dy * (84 + gapUnits) + dy * 18;
-    const ex = 42 - dx * 13, ey = 39 - dy * 12;
-    for (let k = 0; k < 8; k++) {
-      const t = k / 7;
-      const wob = Math.sin(t * Math.PI * 2.2) * 3.5;
-      dot(ctx, f, sx + (ex - sx) * t + wob * Math.abs(dy), sy + (ey - sy) * t + wob * Math.abs(dx), 1.1 + t * 1.1);
+    const ex = 42 + dx * 26, ey = 39 + dy * 24;
+    const len = Math.hypot(ex - sx, ey - sy);
+    const at = (t: number, side: number): [number, number] => [sx + (ex - sx) * t - dy * side, sy + (ey - sy) * t + dx * side];
+    const spread = (t: number) => 3 + t * 30;
+    // A faint wash fills the cone, so it reads as one spray.
+    const [l0x, l0y] = at(0, -spread(0)), [r0x, r0y] = at(0, spread(0));
+    const [l1x, l1y] = at(1, -spread(1)), [r1x, r1y] = at(1, spread(1));
+    const g = ctx.createLinearGradient(sx, sy, ex, ey);
+    g.addColorStop(0, `${f.sporeWash}70`); g.addColorStop(0.75, `${f.sporeWash}30`); g.addColorStop(1, `${f.sporeWash}00`);
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(l0x, l0y); ctx.lineTo(l1x, l1y);
+    ctx.quadraticCurveTo(ex + dx * 6, ey + dy * 6, r1x, r1y); ctx.lineTo(r0x, r0y); ctx.closePath();
+    ctx.fillStyle = g; ctx.fill();
+    ctx.restore();
+    // Spores in rows across the cone, more and bigger as it widens; jittered by a fixed hash.
+    const rows = Math.max(6, Math.round(len / 12));
+    for (let k = 0; k < rows; k++) {
+      const t = (k + 0.4) / rows;
+      const n = 1 + Math.floor(t * 4.5);
+      for (let j = 0; j < n; j++) {
+        const h = Math.sin((k * 7 + j * 13 + dir * 31) * 12.9898) * 43758.5453;
+        const jit = h - Math.floor(h);
+        const side = n === 1 ? (jit - 0.5) * 3 : ((j / (n - 1)) * 2 - 1) * spread(t) * 0.85 + (jit - 0.5) * 5;
+        const [x, y] = at(t + (jit - 0.5) * 0.04, side);
+        dot(ctx, f, x, y, 0.9 + t * 1.3 + jit * 0.4);
+      }
     }
-    for (let k = 0; k < 7; k++) {
-      const a = (k / 7) * 2 * Math.PI + 0.3;
-      dot(ctx, f, 42 + Math.cos(a) * 11, 39 + Math.sin(a) * 10, 2.1);
-    }
-    dot(ctx, f, 42, 39, 3.2);
   } else {
     // Threads of mycelium cross the gap and creep into the tile, branching, with a faint glow.
     const path = new Path2D();

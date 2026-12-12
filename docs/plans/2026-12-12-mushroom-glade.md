@@ -23,7 +23,7 @@ Recommendations first. Record each answer here before the slice that needs it.
    pale spots on the great cap. The front view sat oddly beside the flat glows, and tipping caps
    over for "too many" didn't work: instead every cap shrivels where it stands, grey and creased
    on a sagging stem, and the moss wilts (round 4). The counting glow is **spore drifts**, rising
-   off the mushroom's own cap and crossing into each side tile to a puff at its heart, drawn as an
+   off the mushroom's own cap as a cone that fans out across each side tile, drawn as an
    overlay above the tiles and below the clue's number and dots (round 4).
 2. **The Glade's hero (B1).** garden-worlds.md names a giant glowing mushroom. Recommended: three
    or four takes on it on the Glade's terrace (a mushroom house, a ring of giants, one great cap

@@ -148,7 +148,7 @@ for (const [take, title, blurb] of TAKES) {
 // The counting glow, on a 5 × 5 garden: the mushroom in the middle wants 2; one firefly on its right.
 const GLOWS: [Glow, string, string][] = [
   ['wash', 'Glow 1: a lilac wash', 'The four side tiles take a soft spore-lilac wash from the mushroom\'s side, with a dotted spore rim. Quietest; reads as "these tiles belong to it".'],
-  ['spores', 'Glow 2: spore drifts', 'A drift of spores rises off the mushroom\'s own cap, crosses into each side tile and puffs at its heart. Points the way, so the four directions read even without colour.'],
+  ['spores', 'Glow 2: spore drifts', 'A cone of spores sprays off the mushroom\'s own cap, narrow at the cap and fanning out across each side tile. Points the way, so the four directions read even without colour.'],
   ['threads', 'Glow 3: mycelium threads', 'Pale threads cross the gap and root into each side tile, as if the mushroom\'s roots reach them.'],
 ];
 function board(cell: number, glow: Glow | null, take: AnyTake, withBush = false, state: State = 'neutral'): HTMLCanvasElement {
