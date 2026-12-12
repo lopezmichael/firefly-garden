@@ -52,9 +52,9 @@ function shadow(ctx: CanvasRenderingContext2D, c: Css, x: number, y: number, rx:
   ctx.restore();
 }
 
-function upright(ctx: CanvasRenderingContext2D, c: Css, f: Fungus, m: TopCap, seed: number, hero: boolean): void {
+function upright(ctx: CanvasRenderingContext2D, c: Css, f: Fungus, m: TopCap, seed: number, hero: boolean, cast = true): void {
   const { x, y, r } = m;
-  shadow(ctx, c, x, y, r, r);
+  if (cast) shadow(ctx, c, x, y, r, r);
   const shape = new Path2D();
   shape.ellipse(x, y, r, r, 0, 0, 2 * Math.PI);
   ctx.fillStyle = m.lo; ctx.fill(shape);
@@ -129,7 +129,39 @@ function moss(ctx: CanvasRenderingContext2D, c: Css, take: Overhead): void {
   ctx.stroke();
 }
 
-export function drawOverhead(ctx: CanvasRenderingContext2D, c: Css, f: Fungus, take: Overhead, state: State): void {
+/**
+ * Round 3: the same cap at the tiles' own angle (high, a little in front). The cap is
+ * foreshortened, lifted on a sliver of stem, a crescent of gills shows under its front rim, and
+ * its shadow falls straight down at its foot, like the firefly's.
+ */
+function tiltUpright(ctx: CanvasRenderingContext2D, c: Css, f: Fungus, m: TopCap, seed: number, hero: boolean): void {
+  const lift = hero ? 9 : Math.max(3, m.r * 0.6);
+  const base = m.y + lift * 0.45, capY = m.y - lift * 0.55, sq = 0.8;
+  ctx.save();
+  ctx.globalAlpha = 0.45; ctx.fillStyle = c.nightDeep;
+  ctx.beginPath(); ctx.ellipse(m.x, base, m.r * 0.85, m.r * 0.28, 0, 0, 2 * Math.PI); ctx.fill();
+  ctx.restore();
+  const w = m.r * 0.38;
+  ctx.beginPath(); ctx.roundRect(m.x - w / 2, capY, w, base - capY, w * 0.4);
+  ctx.fillStyle = f.stem; ctx.fill();
+  ctx.strokeStyle = c.sumi; ctx.lineWidth = 1; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(m.x, capY + m.r * sq * 0.16, m.r * 0.96, m.r * sq, 0, 0, 2 * Math.PI);
+  ctx.fillStyle = f.gill; ctx.fill(); ctx.stroke();
+  ctx.save();
+  ctx.translate(m.x, capY); ctx.scale(1, sq); ctx.translate(-m.x, -capY);
+  upright(ctx, c, f, { ...m, y: capY }, seed, hero, false);
+  ctx.restore();
+}
+
+export type View = 'top' | 'tilt';
+
+/** Number and dots at the tilted angle (the caps sit higher on their stems). */
+export const TILT_LAYOUT: Record<Overhead, { numberY: number; dotsY: number }> = {
+  above: { numberY: 28, dotsY: 66 },
+  compass: { numberY: 32, dotsY: 46 },
+};
+
+export function drawOverhead(ctx: CanvasRenderingContext2D, c: Css, f: Fungus, take: Overhead, state: State, view: View = 'top'): void {
   const { hero, small } = caps(f, take);
   if (state === 'over') {
     ctx.save();
@@ -138,9 +170,20 @@ export function drawOverhead(ctx: CanvasRenderingContext2D, c: Css, f: Fungus, t
     ctx.restore();
   }
   moss(ctx, c, take);
-  small.forEach((m, k) => (state === 'over' ? tipped(ctx, c, f, m, hero.x, hero.y, 11 + k, false) : upright(ctx, c, f, m, 11 + k, false)));
-  if (state === 'over') tipped(ctx, c, f, hero, hero.x, hero.y, 5, true);
-  else upright(ctx, c, f, hero, 5, true);
+  const tilt = view === 'tilt';
+  const fallen = (m: TopCap, seed: number, isHero: boolean): void => {
+    ctx.save();
+    if (tilt) { ctx.translate(0, m.y); ctx.scale(1, 0.82); ctx.translate(0, -m.y); }
+    tipped(ctx, c, f, m, hero.x, hero.y, seed, isHero);
+    ctx.restore();
+  };
+  const standing = (m: TopCap, seed: number, isHero: boolean): void => (tilt ? tiltUpright : upright)(ctx, c, f, m, seed, isHero);
+  // Back to front, so nearer caps overlap the ones behind them at the tilted angle.
+  const order = [...small].map((m, k) => [m, k] as const).sort((a, b) => a[0].y - b[0].y);
+  const behind = order.filter(([m]) => !tilt || m.y <= hero.y), before = order.filter(([m]) => tilt && m.y > hero.y);
+  for (const [m, k] of behind) (state === 'over' ? fallen : standing)(m, 11 + k, false);
+  (state === 'over' ? fallen : standing)(hero, 5, true);
+  for (const [m, k] of before) (state === 'over' ? fallen : standing)(m, 11 + k, false);
   if (state === 'happy') {
     for (const [x, y, r] of [[26, 22, 1.6], [56, 20, 1.4], [60, 36, 1.2], [24, 40, 1.1], [44, 14, 1.1], [14, 16, 1], [69, 13, 1]] as const) {
       ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fillStyle = c.gold; ctx.fill();

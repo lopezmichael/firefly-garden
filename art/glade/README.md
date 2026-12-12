@@ -7,7 +7,7 @@ with real `--ff-mushroom-*` tokens.
 | File | What it is |
 | --- | --- |
 | `board-mushroom/mushroom.ts` | Round 1, front facing: the spec's cluster and one great cap, their three states, and three counting-glow takes, in the board's 84-unit tile space |
-| `board-mushroom/overhead.ts` | Round 2, from above: the cluster (take C) and the compass (take D) |
+| `board-mushroom/overhead.ts` | Round 2, straight down: the cluster (take C) and the compass (take D); round 3, the same at the tiles' angle (`view: 'tilt'`) |
 | `board-mushroom/sheet.ts`, `index.html` | The options sheet, drawn on the game's own tiles, bush and firefly |
 | `board-mushroom/shoot.mjs` | Serves the sheet with Vite and screenshots it |
 
