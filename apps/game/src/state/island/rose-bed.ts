@@ -1,4 +1,5 @@
-import type { Face, Island, Look, Prop, SpotDef, Stair, Tile } from './types.ts';
+import { bedSpot, ground, pathLook, prop, tileAt, wallLook } from './build.ts';
+import type { Island, Look, SpotDef, Stair, Tile } from './types.ts';
 
 /**
  * The Rose Bed island (docs/design/garden-worlds.md section 3; the canvas's round 5 and 6 boards).
@@ -11,27 +12,11 @@ import type { Face, Island, Look, Prop, SpotDef, Stair, Tile } from './types.ts'
 
 const CUT = new Set(['8,0', '0,8']);
 const height = (i: number, j: number): number => (i <= 2 && j <= 2 ? 28 : i <= 5 && j <= 5 ? 14 : 0);
+const tile = tileAt(height);
 
-const ground: Tile[] = [];
-for (let i = 0; i < 9; i++) {
-  for (let j = 0; j < 9; j++) {
-    if (!CUT.has(`${i},${j}`)) ground.push({ i, j, e: height(i, j), kind: 'grass' });
-  }
-}
-
-const tile = (i: number, j: number, kind: Tile['kind'], extra: Partial<Tile> = {}): Tile => ({ i, j, e: height(i, j), kind, ...extra });
-const prop = (kind: Prop['kind'], i: number, j: number, sub: number, extra: Partial<Prop> = {}): Prop => ({ kind, i, j, sub, ...extra });
-
-/** A 2 x 2 bed whose back corner is (i, j): four planter tiles, a planting on each. */
-function bed(id: string, i: number, j: number): SpotDef {
-  const cells = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]] as const;
-  const look = (lookId: string, name: string, kind: Prop['kind']): Look => ({
-    id: lookId, name,
-    tiles: cells.map(([a, b]) => tile(a, b, 'planter')),
-    props: cells.map(([a, b]) => prop(kind, a, b, 0.6)),
-  });
-  return { id, at: { i, j }, size: 2, looks: [look('rose', 'Rose bed', 'rose-dome'), look('bloom', 'Bloom bed', 'bloom-dome'), look('seedling', 'Seedling bed', 'seedlings')] };
-}
+/** A 2 x 2 bed whose back corner is (i, j). */
+const bed = (id: string, i: number, j: number): SpotDef =>
+  bedSpot(id, [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]], tile, { id: 'rose', name: 'Rose bed' });
 
 function tree(id: string, i: number, j: number, first: 'fruit' | 'round'): SpotDef {
   const fruit: Look = { id: 'fruit', name: 'Fruit tree', props: [prop('fruit-tree', i, j, 0.6)] };
@@ -41,16 +26,14 @@ function tree(id: string, i: number, j: number, first: 'fruit' | 'round'): SpotD
 }
 
 const PATH = [[8, 4], [7, 4], [6, 4], [5, 4], [4, 4], [3, 4], [2, 4], [2, 3], [2, 2], [1, 2]] as const;
-const pathLook = (id: string, name: string): Look => ({ id, name, tiles: PATH.map(([i, j]) => tile(i, j, 'path')) });
 const STAIRS: readonly Stair[] = [{ i: 5, j: 4, axis: 'i', z0: 0, z1: 14 }, { i: 2, j: 3, axis: 'j', z0: 14, z1: 28 }];
 const POOL = (spill?: 'L'): Tile[] => [tile(4, 8, 'pool', spill ? { spill } : {}), tile(5, 8, 'pool', spill ? { spill } : {})];
-const wallLook = (i: number, j: number, side: Face['side']): Look => ({ id: 'window', name: 'Lit window', faces: [{ i, j, side, kind: 'window' }] });
 
 export const ROSE_BED_ISLAND: Island = {
   id: 'rose-bed',
   area: 'Rose Bed',
   world: 'rose',
-  tiles: ground,
+  tiles: ground(9, (i, j) => CUT.has(`${i},${j}`), height),
   // Burrow doors and the walls' fixed windows and arches (spec section 5's rules 1 to 3).
   faces: [
     { i: 0, j: 2, side: 'L', kind: 'door' }, { i: 1, j: 2, side: 'L', kind: 'window' },
@@ -70,7 +53,7 @@ export const ROSE_BED_ISLAND: Island = {
   // One per chapter, climbing from the gate to the cottage.
   stones: [{ i: 8, j: 5 }, { i: 5, j: 3 }, { i: 3, j: 5 }, { i: 1, j: 3 }, { i: 2, j: 1 }],
   spots: [
-    { id: 'path', at: { i: 6, j: 4 }, size: 1, looks: [pathLook('flagstones', 'Flagstones'), pathLook('gravel', 'Gravel'), pathLook('moss', 'Moss steps')] },
+    { id: 'path', at: { i: 6, j: 4 }, size: 1, looks: [pathLook('flagstones', 'Flagstones', PATH, tile), pathLook('gravel', 'Gravel', PATH, tile), pathLook('moss', 'Moss steps', PATH, tile)] },
     { id: 'pool', at: { i: 5, j: 8 }, size: 1, looks: [{ id: 'lily', name: 'Lily pool', tiles: POOL(), props: [prop('lily', 5, 8, 0.7, { u: 0.55, v: 0.55 })] }, { id: 'still', name: 'Still pool', tiles: POOL() }] },
     {
       id: 'lamps', at: { i: 6, j: 5 }, size: 1,

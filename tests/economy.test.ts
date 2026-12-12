@@ -12,7 +12,7 @@ import {
   simSteps, simulate, simulateBuilders, weightedShare, type BuildGarden, type Piece, type SimLevel,
 } from '../packages/core/src/index.ts';
 import { PLAYED_CHAPTERS } from '../apps/game/src/build.ts';
-import { ORCHARD, ROSE_BED } from '../apps/game/src/state/island/catalog.ts';
+import { HOMES } from '../apps/game/src/state/island/homes.ts';
 
 const DIR = join(import.meta.dirname, '..', 'levels');
 const pack = JSON.parse(readFileSync(join(DIR, 'launch.json'), 'utf8')) as { levels: unknown[] };
@@ -126,8 +126,8 @@ describe('building economy (simulated, shipped amounts and the island catalogs)'
     const chapter = played.filter((d) => d.area === c.area).indexOf(c);
     return c.levels.map((id) => ({ island, chapter, tier: meta.get(id)!.tier, seconds: meta.get(id)!.seconds }));
   });
-  const CATALOGS = [['Rose Bed', ROSE_BED], ['Orchard', ORCHARD]] as const;
-  const islands = CATALOGS.flatMap(([area, spots]) => (areas.includes(area) ? [{ area, i: areas.indexOf(area), spots }] : []));
+  // Each plantable island whose gardens this build plays (one not played yet has no main path to check).
+  const islands = HOMES.map((h) => ({ area: h.island.area, i: areas.indexOf(h.island.area), spots: h.catalog })).filter((h) => h.i >= 0);
   const pieces: Piece[] = islands.flatMap(({ i, spots }) => spots.map((sp) => ({ island: i, unlockAt: chapterStart(gardens, i, sp.chapter - 1), price: sp.price, band: sp.band })));
   const runs = simulateBuilders(gardens, 600, 77);
   const bought = runs.map((r) => buyPieces(gardens, r, pieces));
@@ -135,7 +135,7 @@ describe('building economy (simulated, shipped amounts and the island catalogs)'
   const plain = plainRuns.map((r) => buyPieces(gardens, r, pieces));
   const finished = (r: { islandDoneDay: readonly number[] }, i: number) => r.islandDoneDay[i]! < Infinity;
 
-  it('plays both islands', () => {
+  it('plays both islands, in order', () => {
     expect(islands.map((x) => x.area)).toEqual(['Rose Bed', 'Orchard']);
   });
 

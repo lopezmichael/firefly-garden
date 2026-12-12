@@ -8,6 +8,13 @@ import { circleD, ellipseD, n, polyD, rectD } from './paint.ts';
 import type { Motive, Shape, Token } from './paint.ts';
 import type { Theme } from './theme.ts';
 
+/** Where a fruit tree's fruit hangs, by its variant: offsets from the crown's centre at scale 1. */
+const FRUIT_HANGS = [
+  [[-6, -3], [4, 5], [-2, 7], [7, -6]],
+  [[-5, 4], [2, -6], [7, 2], [-1, 8], [-7, -4]],
+  [[-3, -7], [6, -1], [-7, 3], [2, 6]],
+] as const;
+
 /** A point on a tile's top, `du` and `dv` along i and j from where a piece stands (a tile is 40 x 20 at scale 1). */
 const iso = (x: number, y: number, s: number) => (du: number, dv: number): [number, number] => [x + (du - dv) * 20 * s, y + (du + dv) * 10 * s];
 
@@ -24,6 +31,16 @@ export class Kit {
 
   shadow(x: number, y: number, rx: number, ry: number): Shape {
     return { d: ellipseD(x, y, rx, ry), fill: 'isle-shadow', opacity: 0.28 };
+  }
+
+  /** A ball of leaves lit from the left: the shaded ball, its lit half, its outline (`width`). */
+  litBall(cx: number, cy: number, rx: number, ry = rx, width = 1): Shape[] {
+    const [c1, c2] = this.T.leaf;
+    return [
+      { d: ellipseD(cx, cy, rx, ry), fill: c2 },
+      { d: `M${n(cx)} ${n(cy - ry)} A${n(rx)} ${n(ry)} 0 0 0 ${n(cx)} ${n(cy + ry)} A${n(rx * 0.55)} ${n(ry)} 0 0 1 ${n(cx)} ${n(cy - ry)} Z`, fill: c1 },
+      { d: ellipseD(cx, cy, rx, ry), ...this.st(width) },
+    ];
   }
 
   /**
@@ -49,20 +66,10 @@ export class Kit {
       }
     } else {
       // Round, or an oval a little narrower and hung lower (its top stays where the round one's is).
-      const rx = crown === 1 ? R * 0.85 : R, ry = R, oy = crown === 1 ? 1.5 * s : 0;
-      out.push(
-        { d: ellipseD(x, cy + oy, rx, ry), fill: c2 },
-        { d: `M${n(x)} ${n(cy + oy - ry)} A${n(rx)} ${n(ry)} 0 0 0 ${n(x)} ${n(cy + oy + ry)} A${n(rx * 0.55)} ${n(ry)} 0 0 1 ${n(x)} ${n(cy + oy - ry)} Z`, fill: c1 },
-        { d: ellipseD(x, cy + oy, rx, ry), ...this.st() },
-      );
+      out.push(...(crown === 1 ? this.litBall(x, cy + 1.5 * s, R * 0.85, R) : this.litBall(x, cy, R)));
     }
     if (fruit) {
-      const hangs = [
-        [[-6, -3], [4, 5], [-2, 7], [7, -6]],
-        [[-5, 4], [2, -6], [7, 2], [-1, 8], [-7, -4]],
-        [[-3, -7], [6, -1], [-7, 3], [2, 6]],
-      ] as const;
-      const hang = variant === undefined ? hangs[0] : hangs[Math.floor(variant / 3) % 3]!;
+      const hang = variant === undefined ? FRUIT_HANGS[0] : FRUIT_HANGS[Math.floor(variant / 3) % 3]!;
       for (const [dx, dy] of hang) out.push({ d: circleD(x + dx * s, cy + dy * s, 2 * s), fill: fruit, ...this.st(0.6) });
     }
     return out;
@@ -82,17 +89,11 @@ export class Kit {
 
   /** A clipped topiary: two balls on a stem. Not on the boards; drawn in the kit's manner. */
   topiary(x: number, y: number, s = 1): Shape[] {
-    const [c1, c2] = this.T.leaf;
-    const ball = (cy: number, R: number): Shape[] => [
-      { d: circleD(x, cy, R), fill: c2 },
-      { d: `M${n(x)} ${n(cy - R)} A${n(R)} ${n(R)} 0 0 0 ${n(x)} ${n(cy + R)} A${n(R * 0.55)} ${n(R)} 0 0 1 ${n(x)} ${n(cy - R)} Z`, fill: c1 },
-      { d: circleD(x, cy, R), ...this.st() },
-    ];
     return [
       this.shadow(x, y, 8 * s, 3.2 * s),
       { d: `M${n(x - 1.5 * s)} ${n(y)} V${n(y - 30 * s)} H${n(x + 1.5 * s)} V${n(y)} Z`, fill: this.T.side[1], ...this.st() },
-      ...ball(y - 13 * s, 7.5 * s),
-      ...ball(y - 31 * s, 6 * s),
+      ...this.litBall(x, y - 13 * s, 7.5 * s),
+      ...this.litBall(x, y - 31 * s, 6 * s),
     ];
   }
 
@@ -388,7 +389,6 @@ export class Kit {
   swingTree(x: number, y: number, s = 1): Shape[] {
     const T = this.T, st = (w = 1) => this.st(w);
     const S = (v: number) => v * s;
-    const [c1, c2] = T.leaf;
     const out: Shape[] = [{ glow: 'warm', cx: x + S(20), cy: y - S(14), rx: S(40), ry: S(20), opacity: 0.35 }, this.shadow(x, y, S(30), S(10))];
     out.push({ d: `M${n(x - S(7))} ${n(y)} Q${n(x - S(5))} ${n(y - S(18))} ${n(x - S(10))} ${n(y - S(34))} L${n(x - S(4))} ${n(y - S(36))} Q${n(x)} ${n(y - S(26))} ${n(x + S(4))} ${n(y - S(36))} L${n(x + S(10))} ${n(y - S(33))} Q${n(x + S(5))} ${n(y - S(18))} ${n(x + S(7))} ${n(y)} Z`, fill: T.side[1], ...st(1.1) });
     out.push({ d: `M${n(x - S(2))} ${n(y - S(4))} Q${n(x - S(1))} ${n(y - S(18))} ${n(x - S(6))} ${n(y - S(32))}`, stroke: T.side[0], width: 1.4 * s, opacity: 0.8 });
@@ -396,10 +396,7 @@ export class Kit {
     for (const dx of [24, 32]) out.push({ d: `M${n(x + S(dx))} ${n(y - S(35))} L${n(x + S(dx - 1))} ${n(y - S(9))}`, stroke: 'isle-rope', width: 0.9 });
     out.push({ d: rectD(x + S(21), y - S(10), S(13), S(2.6)), fill: 'isle-plank', ...st(0.7) });
     for (const [dx, dy, r] of [[-16, -48, 17], [16, -50, 18], [0, -62, 20]] as const) {
-      const cx = x + S(dx), cy = y + S(dy), rr = S(r);
-      out.push({ d: circleD(cx, cy, rr), fill: c2 });
-      out.push({ d: `M${n(cx)} ${n(cy - rr)} A${n(rr)} ${n(rr)} 0 0 0 ${n(cx)} ${n(cy + rr)} A${n(rr * 0.55)} ${n(rr)} 0 0 1 ${n(cx)} ${n(cy - rr)} Z`, fill: c1 });
-      out.push({ d: circleD(cx, cy, rr), ...st(1.1) });
+      out.push(...this.litBall(x + S(dx), y + S(dy), S(r), S(r), 1.1));
     }
     for (const [dx, dy, k] of [[-22, -50, 0], [-8, -66, 1], [10, -58, 0], [22, -44, 2], [2, -46, 1], [-14, -38, 2], [16, -70, 0], [28, -56, 1]] as const) {
       out.push({ d: circleD(x + S(dx), y + S(dy), S(2.6)), fill: T.bloom[k], ...st(0.6) });

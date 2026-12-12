@@ -1,4 +1,5 @@
-import type { Face, Island, Look, Prop, SpotDef, Tile } from './types.ts';
+import { bedSpot, ground, one, pathLook, prop, tileAt, wallLook } from './build.ts';
+import type { Island, SpotDef, Tile } from './types.ts';
 
 /**
  * The Orchard island (Orchard plan, slice C; the mock Michael approved, `art/orchard/`). An L-shaped
@@ -10,28 +11,8 @@ import type { Face, Island, Look, Prop, SpotDef, Tile } from './types.ts';
 
 const CUT = (i: number, j: number): boolean => i >= 5 && j >= 5;
 const height = (i: number, j: number): number => (i <= 1 && j <= 1 ? 28 : i <= 4 && j <= 4 ? 14 : 0);
-
-const ground: Tile[] = [];
-for (let i = 0; i < 8; i++) {
-  for (let j = 0; j < 8; j++) {
-    if (!CUT(i, j)) ground.push({ i, j, e: height(i, j), kind: 'grass' });
-  }
-}
-
-const tile = (i: number, j: number, kind: Tile['kind']): Tile => ({ i, j, e: height(i, j), kind });
-const prop = (kind: Prop['kind'], i: number, j: number, sub = 0.6, extra: Partial<Prop> = {}): Prop => ({ kind, i, j, sub, ...extra });
-const one = (id: string, name: string, props: readonly Prop[]): Look => ({ id, name, props });
-
-/** A bed on these tiles (a 2 x 2, or a long bed of two): planter tiles, a planting on each. */
-function bed(id: string, cells: readonly (readonly [number, number])[]): SpotDef {
-  const look = (lookId: string, name: string, kind: Prop['kind']): Look => ({
-    id: lookId, name,
-    tiles: cells.map(([a, b]) => tile(a, b, 'planter')),
-    props: cells.map(([a, b]) => prop(kind, a, b)),
-  });
-  const [i, j] = cells[0]!;
-  return { id, at: { i, j }, size: cells.length === 4 ? 2 : 1, looks: [look('berry', 'Strawberry bed', 'rose-dome'), look('bloom', 'Bloom bed', 'bloom-dome'), look('seedling', 'Seedling bed', 'seedlings')] };
-}
+const tile = tileAt(height);
+const bed = (id: string, cells: readonly (readonly [number, number])[]): SpotDef => bedSpot(id, cells, tile, { id: 'berry', name: 'Strawberry bed' });
 
 /** A row of fruit trees: apples, pears or plums, `first` offered first. */
 function row(id: string, at: readonly (readonly [number, number])[], first: 'apple' | 'pear' | 'plum'): SpotDef {
@@ -43,14 +24,11 @@ function row(id: string, at: readonly (readonly [number, number])[], first: 'app
 
 // The path on the ground; the stairs bring the path tiles between and above their flights with them.
 const PATH = [[1, 7], [1, 6], [1, 5]] as const;
-const pathLook = (id: string, name: string): Look => ({ id, name, tiles: PATH.map(([i, j]) => tile(i, j, 'path')) });
-const wallLook = (i: number, j: number, side: Face['side']): Look => ({ id: 'window', name: 'Lit window', faces: [{ i, j, side, kind: 'window' }] });
-
 export const ORCHARD_ISLAND: Island = {
   id: 'orchard',
   area: 'Orchard',
   world: 'orchard',
-  tiles: ground,
+  tiles: ground(8, CUT, height),
   // Burrow doors (one in the hero's terrace wall, two in the L terrace's) and the fixed windows and arches.
   faces: [
     { i: 1, j: 0, side: 'R', kind: 'door' }, { i: 4, j: 1, side: 'R', kind: 'door' }, { i: 3, j: 4, side: 'L', kind: 'door' },
@@ -66,9 +44,9 @@ export const ORCHARD_ISLAND: Island = {
   // The hedgehog, at the door by the hives, once the Orchard is finished (Michael, 2026-12-11).
   friend: prop('hedgehog', 3, 5, 0.2, { u: 0.5, v: 0.25, scale: 0.9 }),
   spots: [
-    { id: 'path', at: { i: 1, j: 6 }, size: 1, looks: [pathLook('flagstones', 'Flagstones'), pathLook('bark', 'Bark chips'), pathLook('clover', 'Clover')] },
+    { id: 'path', at: { i: 1, j: 6 }, size: 1, looks: [pathLook('flagstones', 'Flagstones', PATH, tile), pathLook('bark', 'Bark chips', PATH, tile), pathLook('clover', 'Clover', PATH, tile)] },
     { id: 'well', at: { i: 6, j: 2 }, size: 1, looks: [one('stone', 'Stone well', [prop('well', 6, 2)])] },
-    { id: 'lamps', at: { i: 0, j: 6 }, size: 1, looks: [one('round', 'Round lamps', [[0, 6], [2, 6], [0, 4], [2, 4]].map(([i, j]) => prop('lamp', i!, j!, 0.7, { scale: 0.95 })))] },
+    { id: 'lamps', at: { i: 0, j: 6 }, size: 1, looks: [one('round', 'Round lamps', ([[0, 6], [2, 6], [0, 4], [2, 4]] as const).map(([i, j]) => prop('lamp', i, j, 0.7, { scale: 0.95 })))] },
     { id: 'stairs', at: { i: 1, j: 4 }, size: 1, looks: [{ id: 'stone', name: 'Stone', tiles: [tile(1, 3, 'path'), tile(1, 1, 'path')], stairs: [{ i: 1, j: 4, axis: 'j', z0: 0, z1: 14 }, { i: 1, j: 2, axis: 'j', z0: 14, z1: 28 }] }] },
     // The far landing: where the bridge on to the next island leaves, along i.
     {

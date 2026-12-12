@@ -8,7 +8,7 @@ import { EVENT_LOG_KEY, EventLog, parseEventLog } from '../state/events.ts';
 import type { EventBody } from '../state/events.ts';
 import { Play } from '../state/play.ts';
 import type { ShownHint } from '../state/play.ts';
-import { DEFAULT_SETTINGS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, plantOpen, SAVE_KEY, serializeSave, worldFinished } from '../state/save.ts';
+import { areaFinished, DEFAULT_SETTINGS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, plantOpen, SAVE_KEY, serializeSave, worldFinished } from '../state/save.ts';
 import type { CurrentPlay, MotionSetting, SaveData, Settings } from '../state/save.ts';
 import { Session } from '../state/session.ts';
 import { addDays, isDay, isLater, localDay, MAX_DAYS_AHEAD, welcomeGift } from '../state/days.ts';
@@ -37,11 +37,11 @@ import { Journal } from './journal.ts';
 import { IslandHome, MOVE_MS } from './island.ts';
 import type { DailyOffer, IslandView, SpotView } from './island.ts';
 import { PlantSheet } from './plantSheet.ts';
-import { grownSpots, ROSE_BED } from '../state/island/catalog.ts';
+import { grownSpots } from '../state/island/catalog.ts';
 import { draws, openSpots } from '../state/island/planted.ts';
-import { ROSE_BED_ISLAND } from '../state/island/rose-bed.ts';
 import { CHAIN } from '../state/island/chain.ts';
 import { HOMES, homeOf } from '../state/island/homes.ts';
+import type { Plantings } from '../state/island/homes.ts';
 import { homeWords } from '../state/home.ts';
 import type { HomeStart } from '../state/home.ts';
 import { difficultyOf } from '../state/difficulty.ts';
@@ -366,24 +366,31 @@ export class GameApp {
     this.wallet = new Wallet(save && { coins: save.coins, bank: save.bank }, {
       coins: (delta, balance, why) => this.emit({ type: 'coins', delta, balance, why }),
     });
-    // A save from before planting keeps what had grown by chapter, so nothing disappears (island home plan, assumption 11).
-    // (Only looks the island draws: the bridge's comes with the chain.)
-    const drawn = (id: string, look: string) => ROSE_BED_ISLAND.spots.some((s) => s.id === id && s.looks.some((l) => l.id === look && draws(l)));
-    this.planted = save?.planted
-      ? new Map([...save.planted].map(([island, planted]) => [island, new Map(planted)]))
-      : new Map([[ROSE_BED_ISLAND.id, new Map([...grownSpots(ROSE_BED, ROSE_BED_ISLAND, this.chaptersDone())].filter(([id, look]) => drawn(id, look)))]]);
+    // Every plantable island has an entry, bare until something is planted there (the chain draws an
+    // island with none as the fully planted preview of one not reached).
+    const saved = save?.planted ?? this.grown();
+    this.planted = new Map(HOMES.map((h) => [h.island.id, new Map(saved.get(h.island.id))]));
   }
 
-  /** Every garden of `area` glows (an area this build plays no chapters of is never done): its island's friend moves in. */
-  private areaDone(area: string): boolean {
-    const chapters = this.catalog.chapters.filter((c) => c.area === area);
-    return chapters.length > 0 && chapters.every((c) => c.levels.every((id) => this.session.isSolved(id)));
+  /**
+   * A save from before planting keeps what had grown by chapter on the island planting began on,
+   * so nothing disappears (island home plan, assumption 11). Only looks the island draws: the
+   * bridge's comes with the chain.
+   */
+  private grown(): Plantings {
+    const home = HOMES.find((h) => h.first);
+    if (!home) return new Map();
+    const chapters = this.catalog.chapters.filter((c) => c.area === home.island.area);
+    const done = new Set(chapters.flatMap((c, i) => (c.levels.every((id) => this.session.isSolved(id)) ? [i + 1] : [])));
+    const drawn = (id: string, look: string) => home.island.spots.some((s) => s.id === id && s.looks.some((l) => l.id === look && draws(l)));
+    return new Map([[home.island.id, new Map([...grownSpots(home.catalog, home.island, done)].filter(([id, look]) => drawn(id, look)))]]);
   }
 
-  /** The Rose Bed chapters finished (1 is the first), as `grownSpots` counts them. */
-  private chaptersDone(): Set<number> {
-    const chapters = this.catalog.chapters.filter((c) => c.area === ROSE_BED_ISLAND.area);
-    return new Set(chapters.flatMap((c, i) => (c.levels.every((id) => this.session.isSolved(id)) ? [i + 1] : [])));
+  /** A plantable island's planting, kept in `planted` (every home has one from the start). */
+  private plantedOn(islandId: string): Map<string, string> {
+    let planted = this.planted.get(islandId);
+    if (!planted) this.planted.set(islandId, (planted = new Map()));
+    return planted;
   }
 
   private snapshot(): SaveData {
@@ -1189,10 +1196,8 @@ export class GameApp {
       total: levels.length,
       chapters: views,
       planted: this.planted.get(island.id) ?? new Map(),
-      // Every other plantable island as the player has planted it, bare where nothing is yet (a
-      // missing entry would draw the fully planted preview, as for the mystery islet).
-      otherPlanting: new Map(HOMES.filter((h) => h.island.id !== island.id).map((h) => [h.island.id, this.planted.get(h.island.id) ?? new Map<string, string>()])),
-      friends: new Set(CHAIN.filter((c) => this.areaDone(c.island.area)).map((c) => c.island.id)),
+      otherPlanting: new Map([...this.planted].filter(([id]) => id !== island.id)),
+      friends: new Set(CHAIN.filter((c) => areaFinished(c.island.area, this.catalog, this.session.progress.solved)).map((c) => c.island.id)),
       spots: this.spotViews(),
       finished: start.kind === 'finished',
       daily: this.dailyState(),
@@ -1208,7 +1213,7 @@ export class GameApp {
     // The mystery islet has no spots to plant.
     const home = homeOf(this.shownIsland().id);
     if (!home) return [];
-    const planted = this.planted.get(home.island.id) ?? new Map<string, string>();
+    const planted = this.plantedOn(home.island.id);
     const coins = this.wallet.coins;
     const open = openSpots(planted, home.island, home.catalog, plantOpen(this.catalog, this.session.progress.solved, home.island.area))
       .map((s): SpotView => ({ id: s.id, name: s.name, state: 'open', price: s.price, afford: s.price <= coins }));
@@ -1251,9 +1256,7 @@ export class GameApp {
       if (!this.wallet.spend(entry.price)) return;
       price = entry.price;
     }
-    const planted = this.planted.get(island.id) ?? new Map<string, string>();
-    planted.set(id, look);
-    this.planted.set(island.id, planted);
+    this.plantedOn(island.id).set(id, look);
     this.emit({ type: 'build', island: island.id, spot: id, piece: look, price, balance: this.wallet.coins });
     this.screen.setCoins(this.wallet.coins);
     this.screen.announce(was === null ? `${entry.name} planted.` : `${entry.name} changed.`);

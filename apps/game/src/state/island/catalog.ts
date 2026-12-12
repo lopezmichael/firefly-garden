@@ -84,9 +84,6 @@ export const ORCHARD: readonly Spot[] = [
   { id: 'bunting', name: 'Harvest bunting', band: 'wonder', chapter: 5, price: 145, options: ['Bunting'], requires: ['row-1', 'row-2'] },
 ];
 
-export const ROSE_BED_TOTAL = ROSE_BED.reduce((a, s) => a + s.price, 0);
-export const ORCHARD_TOTAL = ORCHARD.reduce((a, s) => a + s.price, 0);
-
 /**
  * What grew on the island before planting shipped (the island home plan, assumption 11): every spot
  * whose chapter is finished, with the look its island lists first. A save from before planting is

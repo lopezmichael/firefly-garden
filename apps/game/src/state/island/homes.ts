@@ -10,10 +10,15 @@ import type { Island, Planted } from './types.ts';
 export interface Home {
   readonly island: Island;
   readonly catalog: readonly Spot[];
+  /**
+   * The island planting began on: a save from before planting is seeded with what had grown here
+   * by chapter, and one from before the Orchard kept only this island's planting, flat.
+   */
+  readonly first?: true;
 }
 
 export const HOMES: readonly Home[] = [
-  { island: ROSE_BED_ISLAND, catalog: ROSE_BED },
+  { island: ROSE_BED_ISLAND, catalog: ROSE_BED, first: true },
   { island: ORCHARD_ISLAND, catalog: ORCHARD },
 ];
 

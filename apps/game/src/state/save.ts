@@ -451,7 +451,12 @@ export function worldFinished(id: string, catalog: Catalog, solved: ReadonlySet<
   const n = CHAIN.findIndex((c) => c.island.id === id);
   const island = CHAIN[n];
   if (!island || island.mystery || !CHAIN[n + 1]) return false;
-  const chapters = catalog.chapters.filter((c) => c.area === island.island.area);
+  return areaFinished(island.island.area, catalog, solved);
+}
+
+/** Every garden of `area` is solved (an area this build plays no chapters of is never finished). */
+export function areaFinished(area: string, catalog: Catalog, solved: ReadonlySet<string>): boolean {
+  const chapters = catalog.chapters.filter((c) => c.area === area);
   return chapters.length > 0 && chapters.every((c) => c.levels.every((l) => solved.has(l)));
 }
 

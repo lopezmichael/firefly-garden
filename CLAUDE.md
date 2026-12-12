@@ -70,7 +70,9 @@ about the code today.
   tests, build, bundle budget, `npm audit`; a separate `e2e` job runs the Playwright smoke test.
 - **Reviews before every substantive commit:** two parallel reviewer subagents
   (correctness, security) given the diff and untracked files, and a `/simplify` pass
-  (reuse, simplification, efficiency, altitude) whose fixes land before the commit.
+  (reuse, simplification, efficiency, altitude) on every new file and script and on the code the
+  change touches, whose fixes land before the commit. Never a sweep of older code: it gets its
+  pass when a change touches it.
   `/security-review` for anything touching ad SDKs, purchases, storage or external input.
 - **Subagents** get a standalone brief and an explicit model, never an inherited one.
 - **Root cause, simplest proper fix.** No `--no-verify`, no catch-and-ignore, no widening
