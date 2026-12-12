@@ -5,6 +5,11 @@ import { drawBush, drawDarkTile, drawFlyBody, drawFlyGlow, drawFlyShadow, drawFl
 import { bushLayout, dotPositions, UNIT } from '../../../apps/game/src/view/art/geometry.ts';
 import { DOTS_Y, drawMushroom, drawSideGlow, NUMBER_Y, readFungus } from './mushroom.ts';
 import type { Glow, State, Take } from './mushroom.ts';
+import { drawOverhead, OVERHEAD_LAYOUT } from './overhead.ts';
+import type { Overhead } from './overhead.ts';
+
+type AnyTake = Take | Overhead;
+const isOverhead = (t: AnyTake): t is Overhead => t === 'above' || t === 'compass';
 
 await document.fonts.load("30px 'Young Serif'");
 await document.fonts.ready;
@@ -51,11 +56,17 @@ function clue(ctx: CanvasRenderingContext2D, want: number, have: number, numberY
 
 const HAVE: Record<State, number> = { neutral: 1, happy: 2, over: 3 };
 
-function mushroomTile(ctx: CanvasRenderingContext2D, cell: number, take: Take, state: State, want = 2): void {
+function mushroomTile(ctx: CanvasRenderingContext2D, cell: number, take: AnyTake, state: State, want = 2): void {
   drawDarkTile(ctx, c, cell);
   units(ctx, cell, () => {
-    drawMushroom(ctx, c, f, take, state);
-    clue(ctx, want, HAVE[state], NUMBER_Y[take] + (state === 'over' ? 5 : 0), DOTS_Y);
+    if (isOverhead(take)) {
+      drawOverhead(ctx, c, f, take, state);
+      const { numberY, dotsY } = OVERHEAD_LAYOUT[take];
+      clue(ctx, want, HAVE[state], numberY + (state === 'over' ? 3 : 0), dotsY + (state === 'over' ? 3 : 0));
+    } else {
+      drawMushroom(ctx, c, f, take, state);
+      clue(ctx, want, HAVE[state], NUMBER_Y[take] + (state === 'over' ? 5 : 0), DOTS_Y);
+    }
   });
 }
 
@@ -84,14 +95,16 @@ function el(tag: string, html: string): HTMLElement {
 
 const app = document.getElementById('app')!;
 app.append(
-  el('h1', 'The board mushroom: options for decision 1'),
-  el('p', 'The mushroom as assets.md specifies it, drawn on the game\'s own dark card and lit tiles, with the bush beside it for scale. A mushroom counts only its four side tiles. Each take has three states: wanting (2 wanted, 1 there), happy (gold number, gold speckles, spores puffing) and too many (everything slumps, the dashed warn border, like the wilted bush). The small row is the real size on a 320 px phone (about 42 px a tile).'),
+  el('h1', 'The board mushroom from above: round 2'),
+  el('p', 'Round 2 draws the mushroom from above (takes C and D), so it lies flat on the board like the spore and thread glows. Takes A and B from round 1 (front facing) are below for comparison. Everything is drawn on the game\'s own dark card and lit tiles, with the bush beside it for scale. A mushroom counts only its four side tiles. Each take has three states: wanting (2 wanted, 1 there), happy (gold number, gold speckles, spores puffing) and too many (everything slumps, the dashed warn border, like the wilted bush). The small row is the real size on a 320 px phone (about 42 px a tile).'),
 );
 app.lastElementChild!.className = 'lede';
 
-const TAKES: [Take, string, string][] = [
-  ['cluster', 'Take A: the cluster (the spec)', 'About eight mushrooms: a broad rust cap with gills and a frilled ring carries the number; a lilac cone and a little one behind on the left, a tall pink one behind on the right, a bolete in front on the right, tiny caps at the foot, moss.'],
-  ['great', 'Take B: one great cap', 'One big rust dome with pale spots carries the number, with three tiny caps at its foot and moss. Fewer parts, so it reads faster at phone size; less of a cluster.'],
+const TAKES: [AnyTake, string, string][] = [
+  ['above', 'Take C: the cluster from above', 'The spec\'s cluster seen from overhead: the broad rust cap with faint growth rings carries the number; a lilac cone (streaks from its tip), a pink cap, the orange bolete and tiny caps round it, on a moss patch. Each cap casts a soft shadow. Too many: every cap tips over and shows its gills.'],
+  ['compass', 'Take D: the compass', 'One great spotted cap carries the number and its dots, with one small cap on each side, north, east, south and west, and none on the diagonals: the drawing itself says which four tiles it counts. Too many: the small caps fall outward.'],
+  ['cluster', 'Round 1, take A: the cluster, front facing', 'About eight mushrooms: a broad rust cap with gills and a frilled ring carries the number; a lilac cone and a little one behind on the left, a tall pink one behind on the right, a bolete in front on the right, tiny caps at the foot, moss.'],
+  ['great', 'Round 1, take B: one great cap, front facing', 'One big rust dome with pale spots carries the number, with three tiny caps at its foot and moss. Fewer parts, so it reads faster at phone size; less of a cluster.'],
 ];
 const STATES: [State, string][] = [['neutral', 'Wanting: 2, has 1'], ['happy', 'Happy: 2 of 2'], ['over', 'Too many: 3 for 2']];
 
@@ -113,9 +126,9 @@ for (const [take, title, blurb] of TAKES) {
 const GLOWS: [Glow, string, string][] = [
   ['wash', 'Glow 1: a lilac wash', 'The four side tiles take a soft spore-lilac wash from the mushroom\'s side, with a dotted spore rim. Quietest; reads as "these tiles belong to it".'],
   ['spores', 'Glow 2: spore drifts', 'A drift of spores runs from the mushroom into each side tile and puffs at its heart. Points the way, so the four directions read even without colour.'],
-  ['threads', 'Glow 3: mycelium threads', 'Pale threads cross the gap and root into each side tile, as if the mushroom\'s roots reach them. The most "mushroom"; busiest on a lit tile.'],
+  ['threads', 'Glow 3: mycelium threads', 'Pale threads cross the gap and root into each side tile, as if the mushroom\'s roots reach them.'],
 ];
-function board(cell: number, glow: Glow): HTMLCanvasElement {
+function board(cell: number, glow: Glow, take: AnyTake): HTMLCanvasElement {
   const gap = Math.max(2, Math.round(cell * 0.06)), n = 5, size = n * cell + (n - 1) * gap;
   const [cv, ctx] = canvas(size, size);
   const fly = [2, 3];
@@ -123,7 +136,7 @@ function board(cell: number, glow: Glow): HTMLCanvasElement {
   const side = (r: number, col: number) => Math.abs(r - 2) + Math.abs(col - 2) === 1;
   for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) {
     at(ctx, col * (cell + gap), r * (cell + gap), cell, () => {
-      if (r === 2 && col === 2) { mushroomTile(ctx, cell, 'cluster', 'neutral'); return; }
+      if (r === 2 && col === 2) { mushroomTile(ctx, cell, take, 'neutral'); return; }
       if (lit(r, col)) drawLitTile(ctx, c, cell, r === 2 && col === 3); else drawDarkTile(ctx, c, cell);
       if (side(r, col)) {
         const dir = r < 2 ? 0 : col > 2 ? 1 : r > 2 ? 2 : 3;
@@ -141,14 +154,17 @@ function board(cell: number, glow: Glow): HTMLCanvasElement {
 app.append(el('h2', 'The counting glow: three takes'));
 app.append(el('p', 'Shown on the first mushroom garden and whenever a hint\'s reason names a mushroom. Only the four side tiles glow: the diagonals stay plain, which is the whole lesson. The left of each pair is enlarged; the right is the real size at 320 px.'));
 app.lastElementChild!.className = 'lede';
-const grid = document.createElement('div'); grid.className = 'boards';
-for (const [glow, title, blurb] of GLOWS) {
-  const box = el('div', `<h3>${title}</h3><p>${blurb}</p>`);
-  box.className = 'take';
-  const row = document.createElement('div'); row.className = 'row';
-  row.append(board(54, glow), board(40, glow));
-  box.append(row);
-  grid.append(box);
+for (const [take, label] of [['above', 'With take C'], ['compass', 'With take D']] as const) {
+  app.append(el('h3', label));
+  const grid = document.createElement('div'); grid.className = 'boards';
+  for (const [glow, title, blurb] of GLOWS) {
+    const box = el('div', `<h3>${title}</h3><p>${blurb}</p>`);
+    box.className = 'take';
+    const row = document.createElement('div'); row.className = 'row';
+    row.append(board(54, glow, take), board(40, glow, take));
+    box.append(row);
+    grid.append(box);
+  }
+  app.append(grid);
 }
-app.append(grid);
 document.body.dataset.ready = '1';
