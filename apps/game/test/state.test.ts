@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { PLAYER_CONFIG, POLICY_CONFIG } from '@firefly/core';
 import { PLAYED_CHAPTERS } from '../src/build.ts';
 import { CatalogError, createCatalog } from '../src/state/catalog.ts';
-import { Play } from '../src/state/play.ts';
+import { crossHint, Play } from '../src/state/play.ts';
 import { HISTORY_CAP, Session } from '../src/state/session.ts';
 import { MAX_BANKED_HINTS, Wallet } from '../src/state/wallet.ts';
 
@@ -214,6 +214,22 @@ describe('play', () => {
       return;
     }
     throw new Error('no level opens with a cross hint');
+  });
+
+  it('in the Mushroom Glade, a hint X reads back exactly as the hint said it, piece words and all', () => {
+    // The Glade's chapters (11 to 15) are not played yet, so open them in a catalog of their own.
+    const glade = createCatalog(DATA, ['c11', 'c12', 'c13', 'c14', 'c15']);
+    const seen = new Set<string>();
+    for (const lid of glade.mainPath) {
+      const p = new Play(glade.board(lid), glade.solution(lid), fakeClock());
+      const h = p.applyHint();
+      if (h.kind !== 'cross') continue;
+      for (const part of h.parts) {
+        seen.add(part.pieces);
+        expect(crossHint(p.board, part)).toEqual({ kind: 'cross', ...part, parts: [part] });
+      }
+    }
+    expect(seen).toContain('mushroom');
   });
 
   it('a pointing hint asked again on the same board is the same one, shown again for free', () => {

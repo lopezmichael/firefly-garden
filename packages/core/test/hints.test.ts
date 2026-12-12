@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  buildBoard, canPlace, cellIndex, createRng, evaluate, generate, grade, hint, hintCap, HINT_CROSS_MAX, HINT_REASONS, hintCell, hintStep,
-  parseLevel, REMOVE_REASONS, RULE_OUT_REASONS, ruleOutReason, STUCK_REASONS, TECHNIQUE_TIER, ZERO_BUSH_REASON, type Board, type Hint, type Level,
+  buildBoard, canPlace, cellIndex, createRng, crossPart, evaluate, generate, grade, hint, hintCap, HINT_CROSS_MAX, HINT_REASONS, hintCell, hintStep,
+  HINT_BY_PIECES, hasMushrooms, parseLevel, piecesOf, pointReason, REMOVE_REASONS, RULE_OUT_REASONS, ruleOutReason, STUCK_REASONS, TECHNIQUE_TIER, ZERO_BUSH_REASON,
+  ZERO_MUSHROOM_REASON, type Board, type Hint, type Level,
   type TechniqueId, type CrossPart,
 } from '../src/index.ts';
 
@@ -15,6 +16,8 @@ const launch = new Map(pack('launch.json').map((l) => [l.id, l]));
 // The chapters the game plays (apps/game/src/build.ts; core tests import nothing outside core): the Rose Bed.
 const firstChapters = manifest.chapters.slice(0, 5).flatMap((c) => c.levels.map((id) => launch.get(id)!));
 const reserve = pack('reserve.json');
+// The Mushroom Glade (chapters 11 to 15), where mushrooms first appear.
+const glade = manifest.chapters.slice(10, 15).flatMap((c) => c.levels.map((id) => launch.get(id)!));
 
 /** Generated boards with every twist (lanterns, moonlit, mushrooms), which the Rose Bed does not have. */
 const twisted: Level[] = [];
@@ -32,6 +35,25 @@ const answerOf = (board: Board, level: Level) => new Set(level.solution!.map((c)
 const truth = {
   multiReason: 0, crosses: 0, satisfied: 0, bushRoom: 0, countBound: 0, grouped: 0, needsAll: 0, oneSource: 0, false: [] as string[],
 };
+
+/**
+ * Each line names the piece it rings: a mushroom's never says "bush" or "diagonals too", a bush's
+ * never says "mushroom", and a bush and a mushroom together are both named.
+ */
+const words = { mushroom: new Set<string>(), mixed: 0, false: [] as string[] };
+function checkWords(level: Level, board: Board, reason: string, because: readonly number[], technique: string) {
+  const kinds = new Set(because.map((c) => board.kind[c]));
+  const say = (what: string) => words.false.push(`${level.id} ${technique}: "${reason}" ${what}`);
+  if (technique === 'T3-count-bound') {
+    if (hasMushrooms(board) !== /mushroom/.test(reason)) say('names the wrong pieces');
+  } else if (kinds.has('mushroom') && kinds.has('bush')) {
+    words.mixed++;
+    if (!/bush/.test(reason) || !/mushroom/.test(reason)) say('does not name both');
+  } else if (kinds.has('mushroom')) {
+    words.mushroom.add(technique);
+    if (/bush|diagonals too/.test(reason)) say('reads as a bush');
+  } else if (/mushroom/.test(reason)) say('names a mushroom');
+}
 
 /** What the player sees: fireflies (lanterns included), tiles they light, and the hint X marks. */
 function visible(board: Board, on: ReadonlySet<number>, crossed: ReadonlySet<number>) {
@@ -77,7 +99,7 @@ function checkCross(level: Level, board: Board, on: ReadonlySet<number>, crossed
 
 function checkPart(level: Level, board: Board, on: ReadonlySet<number>, crossed: ReadonlySet<number>, h: CrossPart) {
   const { fly, seen, open } = visible(board, on, crossed);
-  if (h.reason !== ruleOutReason(h.technique, h.cells.length, board, h.because)) truth.false.push(`${level.id}: reason is not the technique's`);
+  if (h.reason !== ruleOutReason(h.technique, h.cells.length, h.pieces, board, h.because)) truth.false.push(`${level.id}: reason is not the technique's`);
   if (h.cells.some((c) => !open(c))) truth.false.push(`${level.id}: crossed a tile the player already sees decided`);
   if (h.technique === 'T1-satisfied') {
     truth.satisfied++;
@@ -235,6 +257,7 @@ describe('hint', () => {
           if (answer.has(c) || board.kind[c] !== 'path' || crossed.has(c) || placed.has(c)) problems.push(`${level.id}: crossed cell ${c}`);
         }
         checkCross(level, board, placed, crossed, h);
+        for (const part of h.parts) checkWords(level, board, part.reason, part.because, part.technique);
         for (const c of h.cells) crossed.add(c);
       } else {
         if (!answer.has(h.target) || placed.has(h.target)) problems.push(`${level.id}: pointed at a step for ${h.target}`);
@@ -245,6 +268,7 @@ describe('hint', () => {
           problems.push(`${level.id}: a point rings only its target (${String(h.technique)})`);
         }
         checkPoint(level, board, placed, crossed, h);
+        checkWords(level, board, h.reason, h.because, h.technique ?? 'stuck');
         placed.add(h.target);
       }
     }
@@ -277,6 +301,27 @@ describe('hint', () => {
     // Hints come from the grader; the stuck fallback should be rare.
     expect(counts['cross']! + counts['point']!).toBeGreaterThan(20 * (counts['stuck'] ?? 0));
     expect(counts['remove']!).toBeGreaterThan(0);
+  });
+
+  it('in the Mushroom Glade, every hint is right and finishes the garden, and names the piece it rings', () => {
+    const problems: string[] = [];
+    glade.forEach((level, i) => {
+      for (let r = 0; r < RUNS; r++) problems.push(...play(level, 7000 + i * RUNS + r).problems);
+    });
+    expect(glade.length).toBe(55);
+    expect(problems).toEqual([]);
+    expect(truth.false).toEqual([]);
+    expect(words.false).toEqual([]);
+    // The mushroom lines the Glade's own gardens meet (a mushroom's room never decides one there;
+    // its line is checked in "hint wording"), and a bush and a mushroom read together.
+    expect([...words.mushroom]).toEqual(expect.arrayContaining(['T1-needs-all', 'T1-satisfied', 'T3-overlap']));
+    expect(words.mixed).toBeGreaterThan(0);
+  });
+
+  it('a firefly that overfills a mushroom says so', () => {
+    // 0 1 2 in a row: the mushroom at 1 wants one firefly, and the answer puts it at 0.
+    const board = buildBoard({ id: 'mo', w: 3, h: 1, mask: ['###'], bushes: [], twists: { mushrooms: [[0, 1, 1]] } });
+    expect(hint(board, new Set([0]), [0, 2])).toEqual({ kind: 'remove', cell: 2, reason: REMOVE_REASONS.overfullMushroom });
   });
 
   it('removes conflicting fireflies first, then ones that overfill a bush, then any wrong one', () => {
@@ -368,7 +413,7 @@ describe('hint', () => {
     const board = buildBoard(level);
     const answer = answerOf(board, level);
     const h = hint(board, answer, [], new Set(), [], { maxTier: 1 });
-    expect(h).toEqual({ kind: 'point', technique: 'T1-needs-all', reason: HINT_REASONS['T1-needs-all'], because: [3], target: 2 });
+    expect(h).toEqual({ kind: 'point', technique: 'T1-needs-all', pieces: 'bush', reason: HINT_REASONS['T1-needs-all'], because: [3], target: 2 });
     expect(hintCell(h as Exclude<Hint, { kind: 'none' }>)).toBe(2);
   });
 
@@ -395,7 +440,7 @@ describe('hint', () => {
     const level: Level = { id: 'stuck', w: 4, h: 1, mask: ['####'], bushes: [], solution: [[0, 0]] };
     const board = buildBoard(level);
     const h = hint(board, answerOf(board, level), []);
-    expect(h).toEqual({ kind: 'point', technique: null, reason: STUCK_REASONS.row, because: [0, 1, 2, 3], target: 0 });
+    expect(h).toEqual({ kind: 'point', technique: null, pieces: 'bush', reason: STUCK_REASONS.row, because: [0, 1, 2, 3], target: 0 });
   });
 });
 
@@ -410,6 +455,28 @@ describe('hint wording', () => {
     expect(ruleOutReason('T2-bush-room', 1)).toContain('this tile');
     expect(ruleOutReason('T2-bush-room', 2)).toContain('these tiles');
     expect(RULE_OUT_REASONS['T1-satisfied']).toMatch(/already has all its fireflies/);
+  });
+
+  it('a mushroom\'s lines say side tiles, a bush\'s diagonals, and one of each names both', () => {
+    // 0 mushroom (wants 0), 1 bush, 2 mushroom (wants 1), in a row of five.
+    const board = buildBoard({ id: 'w', w: 5, h: 1, mask: ['#####'], bushes: [[0, 1, 1]], twists: { mushrooms: [[0, 0, 0], [0, 2, 1]] } });
+    const reason = (t: TechniqueId, because: number[], n = 1) => crossPart(board, Array.from({ length: n }, (_, i) => i), t, because).reason;
+    expect(piecesOf(board, 'T1-needs-all', [2])).toBe('mushroom');
+    expect(piecesOf(board, 'T1-needs-all', [1])).toBe('bush');
+    expect(piecesOf(board, 'T3-overlap', [1, 2])).toBe('mixed');
+    expect(piecesOf(board, 'T3-count-bound', [])).toBe('mixed');
+    expect(pointReason('T1-needs-all', 'mushroom')).toBe(HINT_BY_PIECES.mushroom['T1-needs-all']);
+    expect(pointReason('T1-needs-all', 'mushroom')).toMatch(/side tile/);
+    expect(pointReason('T1-needs-all', 'bush')).toBe(HINT_REASONS['T1-needs-all']);
+    expect(pointReason('T3-overlap', 'mixed')).toMatch(/bush.*mushroom/);
+    // A technique with no mushroom wording (a dark tile's) keeps the one line.
+    expect(pointReason('T2-one-source', 'mushroom')).toBe(HINT_REASONS['T2-one-source']);
+    expect(reason('T1-satisfied', [0])).toBe(ZERO_MUSHROOM_REASON);
+    expect(reason('T1-satisfied', [2])).toMatch(/mushroom.*side tiles/);
+    expect(reason('T3-overlap', [1, 2], 2)).toMatch(/bush.*mushroom.*these tiles/);
+    expect(reason('T3-count-bound', [])).toMatch(/mushrooms/);
+    // Without pieces, the bush's words.
+    expect(ruleOutReason('T1-satisfied', 1)).toBe(RULE_OUT_REASONS['T1-satisfied']);
   });
 });
 

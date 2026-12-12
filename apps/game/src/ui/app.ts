@@ -2091,7 +2091,7 @@ export class GameApp {
     }) ? this.opening : null;
     const status = opening ? opening
       : ev.solved || !this.notice
-        ? boardStatus(ev, untouched, this.solvedCoins, play.remaining)
+        ? boardStatus(ev, play.board, untouched, this.solvedCoins, play.remaining)
         : noticeStatus(this.notice);
     this.screen.setStatus(status);
     this.screen.setJar(play.remaining, play.jarSize);

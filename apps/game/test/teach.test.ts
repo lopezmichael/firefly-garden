@@ -106,6 +106,8 @@ describe('cell words for screen readers', () => {
     const empty = evaluate(b, []);
     expect(describeCell(b, empty, new Set(), 0, 0, 0)).toBe('Row 1, column 1: dark path');
     expect(describeCell(b, empty, new Set(), 1, 0, 1)).toBe('Row 1, column 2: bush wants 1, done');
+    const m = buildBoard({ id: 'dm', w: 3, h: 1, mask: ['###'], bushes: [], twists: { mushrooms: [[0, 1, 1]] } });
+    expect(describeCell(m, evaluate(m, []), new Set(), 1, 0, 1)).toBe('Row 1, column 2: mushroom wants 1 on its side tiles, 0 so far');
     expect(describeCell(b, empty, new Set(), 2, 0, 2)).toBe('Row 1, column 3: lantern');
     const one = evaluate(b, [0]);
     expect(describeCell(b, one, new Set([0]), 0, 0, 0)).toBe('Row 1, column 1: hint firefly, locked');
