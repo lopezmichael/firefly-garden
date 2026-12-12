@@ -55,12 +55,19 @@ const PAIRS: readonly (readonly [string, string, number, string])[] = [
   ['paper', 'moss', LARGE, 'bush number, wanting'],
   ['gold', 'moss', LARGE, 'bush number, happy'],
   ['warn', 'wilt', LARGE, 'bush number, too many'],
+  ['paper', 'mushroom-cap', LARGE, 'mushroom number, wanting'],
+  ['gold', 'mushroom-cap', LARGE, 'mushroom number, happy'],
+  ['warn', 'mushroom-dry-lo', LARGE, 'mushroom number, too many (the shrivelled cap)'],
   // State graphics on the dark tile
   ['mark', 'dusk', LARGE, 'X mark on a dark tile'],
   ['mark-deep', 'gold', LARGE, 'X mark edge on a lit tile'],
   ['gold', 'dusk', LARGE, 'hint reason outline'],
   ['gold', 'moss', LARGE, 'filled bush dots'],
   ['paper', 'moss', LARGE, 'empty bush dots'],
+  ['gold', 'moss-plain-lo', LARGE, 'filled mushroom dots, on its moss'],
+  ['paper', 'moss-plain-lo', LARGE, 'empty mushroom dots, on its moss'],
+  ['gold', 'wilt-lo', LARGE, 'filled dots, too many (a wilted bush or mushroom)'],
+  ['warn', 'wilt-lo', LARGE, 'the extra dots, too many'],
 ];
 
 describe('contrast math', () => {

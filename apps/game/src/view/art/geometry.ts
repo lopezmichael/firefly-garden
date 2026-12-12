@@ -4,6 +4,8 @@
  */
 
 export type BushKind = 'numbered' | 'plain' | 'wilted';
+/** The numbered blockers: a bush counts its 8 neighbours, a mushroom its 4 side tiles. */
+export type Piece = 'bush' | 'mushroom';
 
 /** How many rose drawings there are (three shades and turns, and a small rose with leaves). */
 export const ROSE_VARIANTS = 4;
@@ -36,6 +38,39 @@ export function roseVariants(cell: number): [number, number, number] {
 /** Bush number centre and dot row, in units (a wilted bush sits lower). */
 export function bushLayout(kind: BushKind): { readonly numberY: number; readonly dotsY: number } {
   return kind === 'wilted' ? { numberY: 44, dotsY: 66 } : { numberY: 38, dotsY: 62 };
+}
+
+/**
+ * Where a piece's number and dots sit, in units. A mushroom's number is on its great cap and its
+ * dots on the moss below; shrivelled (too many), the cap sinks a little on its stem.
+ */
+export function pieceLayout(piece: Piece, kind: BushKind): { readonly numberY: number; readonly dotsY: number } {
+  if (piece === 'bush') return bushLayout(kind);
+  return kind === 'wilted' ? { numberY: 31, dotsY: 68 } : { numberY: 28, dotsY: 66 };
+}
+
+/**
+ * Where a happy mushroom's three spore puffs sit, in units (top-left and size of each 20-unit
+ * puff box): round the rim of its great cap, clear of the number and the dots.
+ */
+export const SPORE_SLOTS: readonly { readonly x: number; readonly y: number; readonly size: number }[] = [
+  { x: 2, y: 30, size: 18 },
+  { x: 56, y: 0, size: 20 },
+  { x: 64, y: 30, size: 18 },
+];
+
+/** A piece's bloom slots: a happy bush's roses, or a happy mushroom's spore puffs. */
+/**
+ * What leaves a piece, in particles: at the solve (petals thrown, sparks rising) and on a slump
+ * (petals falling). A mushroom has no petals: its spores rise as sparks of light, and it just shrivels.
+ */
+export const PIECE_PARTICLES: Readonly<Record<Piece, { solvePetals: number; solveSparks: number; slumpPetals: number }>> = {
+  bush: { solvePetals: 5, solveSparks: 4, slumpPetals: 2 },
+  mushroom: { solvePetals: 0, solveSparks: 7, slumpPetals: 0 },
+};
+
+export function bloomSlots(piece: Piece): typeof ROSE_SLOTS {
+  return piece === 'mushroom' ? SPORE_SLOTS : ROSE_SLOTS;
 }
 
 /**

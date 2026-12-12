@@ -43,7 +43,7 @@ Recommendations first. Record each answer here before the slice that needs it.
   side tiles. `evaluate`, `solve`, `grade` and hints handle them. The mushroom experiment's data
   is in `reports/archive/mushroom-experiment-2026-11-12.json`.
 - **Game:** `describe.ts` names a mushroom for screen readers, and the journal sketches one as a
-  bush. The board view (`view/board.ts`) draws bushes only: **a mushroom cell has no art yet.**
+  bush. The board view (`view/board.ts`) draws bushes only: **a mushroom cell has no art yet.** (Slice A1 adds it.)
 - **The home:** the chain ends at the mystery islet, `CHAIN[2]` (`state/island/chain.ts`). The
   island kit has mushroom caps (`--ff-isle-cap`, `--ff-isle-cap-lo`). The plantable islands
   (`HOMES`), the per-island save, the shared builders (`state/island/build.ts`) and the economy test
@@ -53,10 +53,11 @@ Recommendations first. Record each answer here before the slice that needs it.
 
 ### A. The Glade plays (no planting yet)
 
-1. **Mushroom art on the board.** A baked mushroom cluster per cell size (`view/art/`), in new
-   twist tokens (`--ff-mushroom-*` in theme.css and `view/tokens.ts`, contrast-ratcheted where the
-   number sits). It has three states: neutral, happy (spores puff) and too many (slumps), each
-   with a reduced-motion path. The number reads at 320 px.
+1. [x] **Mushroom art on the board.** A baked mushroom cluster per cell size (`view/art/mushroom.ts`), in new
+   twist tokens (`--ff-mushroom-*` and `--ff-spore*` in theme.css and `view/tokens.ts`, contrast-ratcheted where the
+   number sits). It has three states: wanting, happy (dots fill; spores puff at the solve) and too many (the caps
+   shrivel grey, as decision 1 picked), each landing under reduced motion. The number reads at 320 px.
+   Checked on c11's first garden in a local build that loaded c11 (not committed; A4 loads it).
 2. **The counting area.** The four side tiles glow on c11's first garden and whenever a hint's
    reason names a mushroom. Diagonals never glow: that is the whole lesson.
 3. **Hints and words.** Hint reasons and status lines say "mushroom" and "its four side tiles".

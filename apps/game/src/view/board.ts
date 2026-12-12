@@ -6,8 +6,9 @@ import type { Board, Evaluation, Transform } from '@firefly/core';
 import { canonicalCell, displayDims, fitBoard, gardenRuns } from './layout.ts';
 import type { BoardFit } from './layout.ts';
 import type { Palette } from './theme.ts';
-import { BEAM, BEAM_SOURCE, beamEnds, beamRetract, beamReveal, bushLayout, gazeMotes, quiver, dotPositions, FACE_CENTER_Y, bloomDelays, cappedRipple, CELEBRATION, flightAt, FLY_BOXES, FLY_MOTION, haloStrength, MOTION_TIMING, outlinePolylines, pulse, rippleDelays, ROSE_SLOTS, roseVariants, SWAY_ORIGIN, syncFlash, UNIT, WING_ROOT } from './art/geometry.ts';
-import type { BushKind, UnitBox } from './art/geometry.ts';
+import { BEAM, BEAM_SOURCE, beamEnds, beamRetract, beamReveal, gazeMotes, quiver, dotPositions, FACE_CENTER_Y, bloomDelays, bloomSlots, cappedRipple, CELEBRATION, flightAt, FLY_BOXES, FLY_MOTION, haloStrength, MOTION_TIMING, outlinePolylines, PIECE_PARTICLES, pieceLayout, pulse, rippleDelays, roseVariants, ROSE_SLOTS, SWAY_ORIGIN, syncFlash, UNIT, WING_ROOT } from './art/geometry.ts';
+import type { BushKind, Piece, UnitBox } from './art/geometry.ts';
+import { drawMushroom, drawSporePuff } from './art/mushroom.ts';
 import { drawBush, drawConflictTile, drawMote, drawPetal, drawDarkTile, drawFlyBody, drawFlyGlow, drawFlyShadow, drawFlyWing, drawHintHalo, drawLitTile, drawPollen, drawRose, drawXMark, drawHalo, drawSpark } from './art/pieces.ts';
 import type { FlyKind } from './art/pieces.ts';
 
@@ -170,12 +171,17 @@ interface CellView {
   mark?: Sprite;
   clue?: Text;
   pips?: Graphics;
-  /** The bush drawing (swapped for the wilted one when it has too many). */
+  /** The bush or mushroom drawing (swapped for the wilted one when it has too many). */
   bush?: Sprite;
+  /** Which numbered blocker this is: a bush (8 neighbours) or a mushroom (4 side tiles). */
+  piece?: Piece;
   bushKind?: BushKind;
   /** A tap's rustle is still running (a second tap waits for it). */
   rustling?: boolean;
-  /** The three roses a happy bush shows (and every bush, plain ones too, once the garden is solved). */
+  /**
+   * The three roses a happy bush shows (and every bush, plain ones too, once the garden is solved);
+   * a mushroom's are three puffs of spores.
+   */
   roses?: Container;
   /** A tile look still on its way (the light's wash travelling from the firefly), and its move. */
   pendingLook?: TileLook;
@@ -513,7 +519,7 @@ export class BoardView {
 
   /** Free textures drawn for other cell sizes (resizes and folds would otherwise pile them up). */
   private pruneTextures(cell: number): void {
-    const keep = new Set([`:${cell}:`, `:${this.roseSize(cell)}:`]);
+    const keep = new Set([`:${cell}:`, `:${this.bloomSize(cell, 'bush')}:`, `:${this.bloomSize(cell, 'mushroom')}:`]);
     for (const [k, t] of this.textures) {
       if ([...keep].some((tag) => k.includes(tag))) continue;
       t.destroy(true);
@@ -601,18 +607,24 @@ export class BoardView {
     }
   }
 
-  private bushTexture(cell: number, kind: BushKind): Texture {
+  private bushTexture(cell: number, piece: Piece, kind: BushKind): Texture {
+    if (piece === 'mushroom') {
+      const wilted = kind === 'wilted';
+      return this.texture(`mushroom-${wilted ? 'wilted' : 'numbered'}`, cell, (ctx) => drawMushroom(ctx, this.pal.css, cell, wilted));
+    }
     return this.texture(`bush-${kind}`, cell, (ctx) => drawBush(ctx, this.pal.css, cell, kind));
   }
 
-  /** Roses are drawn once at the largest slot size and scaled down for the smaller slots. */
-  private roseSize(cell: number): number {
-    return Math.max(6, Math.round((cell * Math.max(...ROSE_SLOTS.map((r) => r.size))) / UNIT));
+  /** A bloom (a rose, or a puff of spores) is drawn once at its piece's largest slot size and scaled down for the others. */
+  private bloomSize(cell: number, piece: Piece): number {
+    return Math.max(6, Math.round((cell * Math.max(...bloomSlots(piece).map((r) => r.size))) / UNIT));
   }
 
-  private roseTexture(cell: number, variant: number): Texture {
-    const px = this.roseSize(cell);
-    return this.texture(`rose${variant}`, px, (ctx) => drawRose(ctx, this.pal.css, px, variant));
+  private bloomTexture(cell: number, piece: Piece, variant: number): Texture {
+    const px = this.bloomSize(cell, piece);
+    return piece === 'mushroom'
+      ? this.texture(`spores${variant}`, px, (ctx) => drawSporePuff(ctx, this.pal.css, px, variant))
+      : this.texture(`rose${variant}`, px, (ctx) => drawRose(ctx, this.pal.css, px, variant));
   }
 
   /** Every firefly part for one cell size, each baked tight around its drawing (FLY_BOXES). */
@@ -734,8 +746,10 @@ export class BoardView {
           root.on('rightclick', () => this.onHold?.(i));
         } else if (v.kind === 'bush') {
           const numbered = b.clue[i] !== null;
-          v.bushKind = numbered ? 'numbered' : 'plain';
-          v.bush = new Sprite(this.bushTexture(cell, v.bushKind));
+          const piece: Piece = kind === 'mushroom' ? 'mushroom' : 'bush';
+          v.piece = piece;
+          v.bushKind = numbered ? 'numbered' : 'plain'; // core gives every mushroom a number
+          v.bush = new Sprite(this.bushTexture(cell, piece, v.bushKind));
           v.bush.width = v.bush.height = cell;
           root.addChild(v.bush);
           // Tap a bush: it rustles (rewards plan, small interactions). Not a move; reveals nothing.
@@ -745,8 +759,8 @@ export class BoardView {
           v.roses = new Container();
           v.roses.visible = false;
           roseVariants(i).forEach((variant, k) => {
-            const slot = ROSE_SLOTS[k]!;
-            const rose = new Sprite(this.roseTexture(cell, variant));
+            const slot = bloomSlots(piece)[k]!;
+            const rose = new Sprite(this.bloomTexture(cell, piece, variant));
             // Anchored at its centre, so opening scales it from the middle.
             rose.anchor.set(0.5);
             rose.position.set((slot.x + slot.size / 2) * u, (slot.y + slot.size / 2) * u);
@@ -761,7 +775,7 @@ export class BoardView {
               resolution: Math.min(3, (window.devicePixelRatio || 1) * 1.5),
             });
             v.clue.anchor.set(0.5);
-            v.clue.position.set(cell / 2, bushLayout('numbered').numberY * u);
+            v.clue.position.set(cell / 2, pieceLayout(piece, 'numbered').numberY * u);
             v.pips = new Graphics();
             root.addChild(v.clue, v.pips);
           }
@@ -876,10 +890,10 @@ export class BoardView {
         const kind: BushKind = st === 'over' ? 'wilted' : 'numbered';
         if (kind !== v.bushKind) {
           v.bushKind = kind;
-          v.bush.texture = this.bushTexture(cell, kind);
+          v.bush.texture = this.bushTexture(cell, v.piece ?? 'bush', kind);
           if (kind === 'wilted' && animate) this.slump(v, landAt);
         }
-        const { numberY, dotsY } = bushLayout(kind);
+        const { numberY, dotsY } = pieceLayout(v.piece ?? 'bush', kind);
         v.clue.position.y = numberY * u;
         // Happy: the number turns gold. A bush that wants none shows neither gold nor roses.
         v.clue.style.fill = st === 'over' ? this.pal.warn : st === 'met' && want > 0 ? this.pal.gold : this.pal.paper;
@@ -1094,16 +1108,17 @@ export class BoardView {
   /** Roses open one after another; at the solve, petals and motes rise from the bush. */
   private openRoses(v: CellView, at: number, solving: boolean): void {
     const roses = v.roses!.children as Sprite[];
-    const u = this.fit!.cell / UNIT;
+    const u = this.fit!.cell / UNIT, slots = bloomSlots(v.piece ?? 'bush');
     roses.forEach((rose, k) => {
-      const base = (ROSE_SLOTS[k]!.size * u) / rose.texture.width;
+      const base = (slots[k]!.size * u) / rose.texture.width;
       rose.scale.set(0);
       this.tweens.push({
         start: at + k * MOTION_TIMING.roseStagger, dur: MOTION_TIMING.roseOpen,
         step: (t) => rose.scale.set(base * easeOutBack(t)),
       });
     });
-    if (solving) this.particles(v, at, 5, 4, true);
+    const fx = PIECE_PARTICLES[v.piece ?? 'bush'];
+    if (solving) this.particles(v, at, fx.solvePetals, fx.solveSparks, true);
   }
 
   /**
@@ -1125,10 +1140,10 @@ export class BoardView {
       },
     });
     if (v.roses?.visible) {
-      const u = size / UNIT;
+      const u = size / UNIT, slots = bloomSlots(v.piece ?? 'bush');
       (v.roses.children as Sprite[]).forEach((rose, k) => {
         // Its resting size (as openRoses sets it), never its scale now: it may still be opening.
-        const base = (ROSE_SLOTS[k]!.size * u) / rose.texture.width;
+        const base = (slots[k]!.size * u) / rose.texture.width;
         // Still opening (or waiting to): leave it to its own tween.
         if (rose.scale.x < base * 0.95) return;
         this.tweens.push({ start: start + k * 70, dur: 380, step: (t) => rose.scale.set(base * (1 + 0.22 * Math.sin(t * Math.PI))) });
@@ -1139,7 +1154,7 @@ export class BoardView {
     this.wake();
   }
 
-  /** Too many: the bush sinks a little and springs back, and two petals fall. */
+  /** Too many: the bush sinks a little and springs back, and two petals fall (a mushroom just shrivels). */
   private slump(v: CellView, at: number): void {
     const bush = v.bush!, size = this.fit!.cell;
     this.tweens.push({
@@ -1150,20 +1165,19 @@ export class BoardView {
         bush.y = size * k;
       },
     });
-    this.particles(v, at, 2, 0, false);
+    this.particles(v, at, PIECE_PARTICLES[v.piece ?? 'bush'].slumpPetals, 0, false);
   }
 
   /**
    * Petals and sparks leaving a bush. Purely decorative. A `burst` (the solve's bloom) throws
    * petals up and out from the roses; they tumble back down under gravity, fluttering, while
    * small sparks of light rise from the leaves and twinkle out. Without a burst (a slump) the
-   * petals just fall. Seeded by cell, so a garden always plays the same.
+   * petals just fall. Seeded by cell, so a garden always plays the same. Textures are looked up
+   * only for the kinds thrown (a mushroom throws no petals).
    */
   private particles(v: CellView, at: number, petals: number, sparks: number, burst: boolean): void {
     const size = this.fit!.cell, c = this.pal.css, u = size / UNIT;
     const petalPx = Math.max(5, Math.round(size * 0.13)), sparkPx = Math.max(8, Math.round(size * 0.3));
-    const petalTex = this.texture('petal', petalPx, (ctx) => drawPetal(ctx, c, petalPx));
-    const sparkTex = this.texture('spark', sparkPx, (ctx) => drawSpark(ctx, c, sparkPx));
     const rnd = (k: number, n: number) => (Math.imul(v.cell * 131 + k * 17 + n * 7 + 1, 0x9e3779b1) >>> 0) / 4294967296;
     for (let k = 0; k < petals; k++) {
       const slot = ROSE_SLOTS[k % ROSE_SLOTS.length]!;
@@ -1173,7 +1187,7 @@ export class BoardView {
       const vy = burst ? -(0.85 + 0.55 * rnd(k, 2)) : 0.15;
       const g = burst ? 3 : 1.1;
       const spin = (rnd(k, 3) - 0.5) * 9, flutter = 7 + 5 * rnd(k, 4), dur = burst ? 1300 : 1100;
-      const sp = new Sprite(petalTex);
+      const sp = new Sprite(this.texture('petal', petalPx, (ctx) => drawPetal(ctx, c, petalPx)));
       sp.anchor.set(0.5);
       sp.width = sp.height = petalPx;
       const base = sp.scale.x;
@@ -1197,7 +1211,7 @@ export class BoardView {
     for (let k = 0; k < sparks; k++) {
       const x0 = v.root.x + size * (0.2 + 0.6 * rnd(k, 11)), y0 = v.root.y + size * (0.22 + 0.32 * rnd(k, 12));
       const rise = size * (0.6 + 0.45 * rnd(k, 13)), sway = (rnd(k, 14) - 0.5) * size * 0.3, dur = 1500 + 400 * rnd(k, 15);
-      const sp = new Sprite(sparkTex);
+      const sp = new Sprite(this.texture('spark', sparkPx, (ctx) => drawSpark(ctx, c, sparkPx)));
       sp.anchor.set(0.5);
       sp.blendMode = 'add';
       sp.width = sp.height = sparkPx;

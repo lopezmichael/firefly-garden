@@ -68,6 +68,24 @@
   --ff-warn-hatch: #e07a8a;
   --ff-warn-glow: #ffd6dc;
 
+  /* Mushrooms (twist, the Mushroom Glade): docs/design/board-pieces.md. The cluster seen from the
+     tiles' angle; too many shrivels it grey. */
+  --ff-mushroom-cap: #8c4430;       /* the great cap, which carries the number */
+  --ff-mushroom-cap-lo: #6e3324;
+  --ff-mushroom-cone: #a596c9;      /* the lilac cones */
+  --ff-mushroom-cone-lo: #84769f;
+  --ff-mushroom-bolete: #c0703f;
+  --ff-mushroom-bolete-lo: #9a5530;
+  --ff-mushroom-pink: #e6a7b5;      /* the tiny caps */
+  --ff-mushroom-sage: #9aa77a;
+  --ff-mushroom-stem: #efe4cf;      /* stems and the great cap's spots */
+  --ff-mushroom-gill: #dcc6a6;
+  --ff-mushroom-dry: #8e8a84;       /* too many: a shrivelled small cap */
+  --ff-mushroom-dry-lo: #5a5550;    /* its creases; the shrivelled great cap, under the warn number */
+  --ff-mushroom-dry-deep: #423e3a;  /* the shrivelled great cap's creases */
+  --ff-spore: #e9defc;              /* a spore speck */
+  --ff-spore-wash: #b9a6e8;         /* the mist round the specks */
+
   /* Marks */
   --ff-ruled: #b9c6dc;         /* locked icon */
   --ff-mark: #f88a6e;          /* the X mark (hints and the player's own): coral brush */
