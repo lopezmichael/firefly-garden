@@ -132,7 +132,7 @@ for (const [take, title, blurb] of TAKES) {
 }
 
 {
-  const box = el('div', '<h3>Round 4 on a board</h3><p>The first mushroom garden with spore drifts on (wanting 2, has 1), then happy (2 of 2) and too many (3 for 2) as play would show them, without the glow. A bush sits in the top row for scale.</p>');
+  const box = el('div', '<h3>Round 4 on a board</h3><p>The first mushroom garden with spore drifts on (wanting 2, has 1), the drifts rising off the mushroom\'s own cap, then happy (2 of 2) and too many (3 for 2) as play would show them, without the glow. A bush sits in the top row for scale.</p>');
   box.className = 'take';
   const row = document.createElement('div'); row.className = 'row';
   row.append(
@@ -148,7 +148,7 @@ for (const [take, title, blurb] of TAKES) {
 // The counting glow, on a 5 × 5 garden: the mushroom in the middle wants 2; one firefly on its right.
 const GLOWS: [Glow, string, string][] = [
   ['wash', 'Glow 1: a lilac wash', 'The four side tiles take a soft spore-lilac wash from the mushroom\'s side, with a dotted spore rim. Quietest; reads as "these tiles belong to it".'],
-  ['spores', 'Glow 2: spore drifts', 'A drift of spores runs from the mushroom into each side tile and puffs at its heart. Points the way, so the four directions read even without colour.'],
+  ['spores', 'Glow 2: spore drifts', 'A drift of spores rises off the mushroom\'s own cap, crosses into each side tile and puffs at its heart. Points the way, so the four directions read even without colour.'],
   ['threads', 'Glow 3: mycelium threads', 'Pale threads cross the gap and root into each side tile, as if the mushroom\'s roots reach them.'],
 ];
 function board(cell: number, glow: Glow | null, take: AnyTake, withBush = false, state: State = 'neutral'): HTMLCanvasElement {
@@ -164,15 +164,24 @@ function board(cell: number, glow: Glow | null, take: AnyTake, withBush = false,
       if (r === 2 && col === 2) { mushroomTile(ctx, cell, take, state); return; }
       if (withBush && r === 0 && col === 1) { bushTile(ctx, cell); return; }
       if (lit(r, col)) drawLitTile(ctx, c, cell, r === 2 && col === 3); else drawDarkTile(ctx, c, cell);
-      if (glow && side(r, col)) {
-        const dir = r < 2 ? 0 : col > 2 ? 1 : r > 2 ? 2 : 3;
-        units(ctx, cell, () => drawSideGlow(ctx, c, f, glow, dir));
-      }
-      const extra = state === 'neutral' ? [] : state === 'happy' ? [[2, 0]] : [[2, 0], [0, 2]];
-      if ((r === fly[0] && col === fly[1]) || extra.some(([a, b]) => a === r && b === col)) {
-        ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawFlyGlow(ctx, c, cell, 'player'); ctx.restore();
-        drawFlyShadow(ctx, c, cell); drawFlyWing(ctx, c, cell, 'left'); drawFlyWing(ctx, c, cell, 'right'); drawFlyBody(ctx, c, cell, 'player');
-      }
+    });
+  }
+  // The counting glow is an overlay over every tile, so a drift can start on the mushroom itself.
+  for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) {
+    if (!glow || !side(r, col)) continue;
+    const dir = r < 2 ? 0 : col > 2 ? 1 : r > 2 ? 2 : 3;
+    at(ctx, col * (cell + gap), r * (cell + gap), cell, () => units(ctx, cell, () => drawSideGlow(ctx, c, f, glow, dir, (gap / cell) * UNIT)));
+  }
+  // The number and dots sit above the glow, as the board's clue layer does.
+  if (glow && isTilted(take)) {
+    const { numberY, dotsY } = TILT_LAYOUT[take === 'above-tilt' ? 'above' : 'compass'];
+    at(ctx, 2 * (cell + gap), 2 * (cell + gap), cell, () => units(ctx, cell, () => clue(ctx, 2, HAVE[state], numberY, dotsY)));
+  }
+  const extra = state === 'neutral' ? [] : state === 'happy' ? [[2, 0]] : [[2, 0], [0, 2]];
+  for (const [r, col] of [fly, ...extra] as [number, number][]) {
+    at(ctx, col * (cell + gap), r * (cell + gap), cell, () => {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawFlyGlow(ctx, c, cell, 'player'); ctx.restore();
+      drawFlyShadow(ctx, c, cell); drawFlyWing(ctx, c, cell, 'left'); drawFlyWing(ctx, c, cell, 'right'); drawFlyBody(ctx, c, cell, 'player');
     });
   }
   return cv;

@@ -22,8 +22,9 @@ Recommendations first. Record each answer here before the slice that needs it.
    shadows straight down like the firefly's, a crescent of gills under each front rim, with more
    pale spots on the great cap. The front view sat oddly beside the flat glows, and tipping caps
    over for "too many" didn't work: instead every cap shrivels where it stands, grey and creased
-   on a sagging stem, and the moss wilts (round 4). The counting glow is still to pick
-   (recommended: spore drifts).
+   on a sagging stem, and the moss wilts (round 4). The counting glow is **spore drifts**, rising
+   off the mushroom's own cap and crossing into each side tile to a puff at its heart, drawn as an
+   overlay above the tiles and below the clue's number and dots (round 4).
 2. **The Glade's hero (B1).** garden-worlds.md names a giant glowing mushroom. Recommended: three
    or four takes on it on the Glade's terrace (a mushroom house, a ring of giants, one great cap
    over a hollow log), and Michael picks.
@@ -99,7 +100,7 @@ Recommendations first. Record each answer here before the slice that needs it.
 
 ## Checklist
 
-- [x] Michael: the board mushroom picked (decision 1; the counting glow still to pick)
+- [x] Michael: the board mushroom and its counting glow picked (decision 1)
 - [ ] A1 Mushroom art on the board, three states, reduced motion
 - [ ] A2 The counting glow on c11 and in hint reasons
 - [ ] A3 Hints, status and conflict words for mushrooms

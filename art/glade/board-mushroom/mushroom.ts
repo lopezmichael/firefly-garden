@@ -234,7 +234,7 @@ export type Glow = 'wash' | 'spores' | 'threads';
  * The counting area on one side tile: `dir` points from the mushroom to this tile
  * (0 up, 1 right, 2 down, 3 left). Drawn over the tile, in units.
  */
-export function drawSideGlow(ctx: CanvasRenderingContext2D, c: Css, f: Fungus, glow: Glow, dir: number): void {
+export function drawSideGlow(ctx: CanvasRenderingContext2D, c: Css, f: Fungus, glow: Glow, dir: number, gapUnits = 5): void {
   const [dx, dy] = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[dir]!;
   // The near edge of this tile, toward the mushroom.
   const nx = 42 - dx * 42, ny = 39 - dy * 39;
@@ -255,12 +255,14 @@ export function drawSideGlow(ctx: CanvasRenderingContext2D, c: Css, f: Fungus, g
     ctx.strokeStyle = f.spore; ctx.lineWidth = 2; ctx.stroke();
     ctx.restore();
   } else if (glow === 'spores') {
-    // A drift of spores from the near edge to a little puff at the tile's heart.
-    for (let k = 0; k < 4; k++) {
-      const t = (k + 0.5) / 4;
-      const x = nx + (42 - nx) * t + (k % 2 ? 3 : -3) * Math.abs(dy);
-      const y = ny + (39 - ny) * t + (k % 2 ? 3 : -3) * Math.abs(dx);
-      dot(ctx, f, x, y, 1.6 + t);
+    // A drift of spores rises off the mushroom's own cap, crosses the gap and puffs at the
+    // tile's heart. Units are this side tile's: the mushroom's centre is one tile and a gap back.
+    const sx = 42 - dx * (84 + gapUnits) + dx * 22, sy = 39 - dy * (84 + gapUnits) + dy * 18;
+    const ex = 42 - dx * 13, ey = 39 - dy * 12;
+    for (let k = 0; k < 8; k++) {
+      const t = k / 7;
+      const wob = Math.sin(t * Math.PI * 2.2) * 3.5;
+      dot(ctx, f, sx + (ex - sx) * t + wob * Math.abs(dy), sy + (ey - sy) * t + wob * Math.abs(dx), 1.1 + t * 1.1);
     }
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * 2 * Math.PI + 0.3;
