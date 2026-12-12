@@ -1,0 +1,154 @@
+import '../../../apps/game/src/fonts.css';
+import '../../../apps/game/src/theme.css';
+import { readPalette } from '../../../apps/game/src/view/theme.ts';
+import { drawBush, drawDarkTile, drawFlyBody, drawFlyGlow, drawFlyShadow, drawFlyWing, drawLitTile } from '../../../apps/game/src/view/art/pieces.ts';
+import { bushLayout, dotPositions, UNIT } from '../../../apps/game/src/view/art/geometry.ts';
+import { DOTS_Y, drawMushroom, drawSideGlow, NUMBER_Y, readFungus } from './mushroom.ts';
+import type { Glow, State, Take } from './mushroom.ts';
+
+await document.fonts.load("30px 'Young Serif'");
+await document.fonts.ready;
+const pal = readPalette();
+const c = pal.css;
+const f = readFungus();
+const dpr = window.devicePixelRatio || 1;
+
+function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const el = document.createElement('canvas');
+  el.width = Math.round(w * dpr); el.height = Math.round(h * dpr);
+  el.style.width = `${w}px`; el.style.height = `${h}px`;
+  const ctx = el.getContext('2d')!;
+  ctx.scale(dpr, dpr);
+  return [el, ctx];
+}
+
+/** Draw `fn` in unit space at (x, y), `cell` px wide. */
+function at(ctx: CanvasRenderingContext2D, x: number, y: number, cell: number, fn: () => void): void {
+  ctx.save(); ctx.translate(x, y); fn(); ctx.restore();
+  void cell;
+}
+function units(ctx: CanvasRenderingContext2D, cell: number, fn: () => void): void {
+  ctx.save(); ctx.scale(cell / UNIT, cell / UNIT); fn(); ctx.restore();
+}
+
+/** The number and dots, as the board writes them on a bush. */
+function clue(ctx: CanvasRenderingContext2D, want: number, have: number, numberY: number, dotsY: number): void {
+  const st = have > want ? 'over' : have === want ? 'met' : 'under';
+  ctx.font = "400 30px 'Young Serif'";
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = st === 'over' ? c.warn : st === 'met' ? c.gold : c.paper;
+  ctx.fillText(String(want), 42, numberY);
+  dotPositions(Math.max(want, have), dotsY).forEach((d, k) => {
+    ctx.beginPath();
+    if (k < have) {
+      ctx.arc(d.x, d.y, 3.6, 0, 2 * Math.PI); ctx.fillStyle = k < want ? c.gold : c.warn; ctx.fill();
+      ctx.strokeStyle = c.sumi; ctx.lineWidth = 1; ctx.stroke();
+    } else {
+      ctx.arc(d.x, d.y, 3.4, 0, 2 * Math.PI); ctx.strokeStyle = c.paper; ctx.lineWidth = 1.6; ctx.stroke();
+    }
+  });
+}
+
+const HAVE: Record<State, number> = { neutral: 1, happy: 2, over: 3 };
+
+function mushroomTile(ctx: CanvasRenderingContext2D, cell: number, take: Take, state: State, want = 2): void {
+  drawDarkTile(ctx, c, cell);
+  units(ctx, cell, () => {
+    drawMushroom(ctx, c, f, take, state);
+    clue(ctx, want, HAVE[state], NUMBER_Y[take] + (state === 'over' ? 5 : 0), DOTS_Y);
+  });
+}
+
+function piece(cell: number, fn: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  const [el, ctx] = canvas(cell, cell);
+  fn(ctx);
+  return el;
+}
+
+function bushTile(ctx: CanvasRenderingContext2D, cell: number): void {
+  drawBush(ctx, c, cell, 'numbered');
+  units(ctx, cell, () => clue(ctx, 2, 1, bushLayout('numbered').numberY, bushLayout('numbered').dotsY));
+}
+
+function fig(el: HTMLElement, caption: string): HTMLElement {
+  const fg = document.createElement('figure');
+  const cap = document.createElement('figcaption');
+  cap.textContent = caption;
+  fg.append(el, cap);
+  return fg;
+}
+
+function el(tag: string, html: string): HTMLElement {
+  const e = document.createElement(tag); e.innerHTML = html; return e;
+}
+
+const app = document.getElementById('app')!;
+app.append(
+  el('h1', 'The board mushroom: options for decision 1'),
+  el('p', 'The mushroom as assets.md specifies it, drawn on the game\'s own dark card and lit tiles, with the bush beside it for scale. A mushroom counts only its four side tiles. Each take has three states: wanting (2 wanted, 1 there), happy (gold number, gold speckles, spores puffing) and too many (everything slumps, the dashed warn border, like the wilted bush). The small row is the real size on a 320 px phone (about 42 px a tile).'),
+);
+app.lastElementChild!.className = 'lede';
+
+const TAKES: [Take, string, string][] = [
+  ['cluster', 'Take A: the cluster (the spec)', 'About eight mushrooms: a broad rust cap with gills and a frilled ring carries the number; a lilac cone and a little one behind on the left, a tall pink one behind on the right, a bolete in front on the right, tiny caps at the foot, moss.'],
+  ['great', 'Take B: one great cap', 'One big rust dome with pale spots carries the number, with three tiny caps at its foot and moss. Fewer parts, so it reads faster at phone size; less of a cluster.'],
+];
+const STATES: [State, string][] = [['neutral', 'Wanting: 2, has 1'], ['happy', 'Happy: 2 of 2'], ['over', 'Too many: 3 for 2']];
+
+for (const [take, title, blurb] of TAKES) {
+  const box = el('div', `<h3>${title}</h3><p>${blurb}</p>`);
+  box.className = 'take';
+  const row = document.createElement('div'); row.className = 'row';
+  row.append(fig(piece(150, (ctx) => bushTile(ctx, 150)), 'The bush, for scale'));
+  for (const [st, label] of STATES) row.append(fig(piece(150, (ctx) => mushroomTile(ctx, 150, take, st)), label));
+  const small = document.createElement('div'); small.className = 'small';
+  small.append(piece(42, (ctx) => bushTile(ctx, 42)));
+  for (const [st] of STATES) small.append(piece(42, (ctx) => mushroomTile(ctx, 42, take, st)));
+  row.append(fig(small, 'Real size at 320 px'));
+  box.append(row);
+  app.append(box);
+}
+
+// The counting glow, on a 5 × 5 garden: the mushroom in the middle wants 2; one firefly on its right.
+const GLOWS: [Glow, string, string][] = [
+  ['wash', 'Glow 1: a lilac wash', 'The four side tiles take a soft spore-lilac wash from the mushroom\'s side, with a dotted spore rim. Quietest; reads as "these tiles belong to it".'],
+  ['spores', 'Glow 2: spore drifts', 'A drift of spores runs from the mushroom into each side tile and puffs at its heart. Points the way, so the four directions read even without colour.'],
+  ['threads', 'Glow 3: mycelium threads', 'Pale threads cross the gap and root into each side tile, as if the mushroom\'s roots reach them. The most "mushroom"; busiest on a lit tile.'],
+];
+function board(cell: number, glow: Glow): HTMLCanvasElement {
+  const gap = Math.max(2, Math.round(cell * 0.06)), n = 5, size = n * cell + (n - 1) * gap;
+  const [cv, ctx] = canvas(size, size);
+  const fly = [2, 3];
+  const lit = (r: number, col: number) => (r === 2 && col >= 3) || col === 3;
+  const side = (r: number, col: number) => Math.abs(r - 2) + Math.abs(col - 2) === 1;
+  for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) {
+    at(ctx, col * (cell + gap), r * (cell + gap), cell, () => {
+      if (r === 2 && col === 2) { mushroomTile(ctx, cell, 'cluster', 'neutral'); return; }
+      if (lit(r, col)) drawLitTile(ctx, c, cell, r === 2 && col === 3); else drawDarkTile(ctx, c, cell);
+      if (side(r, col)) {
+        const dir = r < 2 ? 0 : col > 2 ? 1 : r > 2 ? 2 : 3;
+        units(ctx, cell, () => drawSideGlow(ctx, c, f, glow, dir));
+      }
+      if (r === fly[0] && col === fly[1]) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawFlyGlow(ctx, c, cell, 'player'); ctx.restore();
+        drawFlyShadow(ctx, c, cell); drawFlyWing(ctx, c, cell, 'left'); drawFlyWing(ctx, c, cell, 'right'); drawFlyBody(ctx, c, cell, 'player');
+      }
+    });
+  }
+  return cv;
+}
+
+app.append(el('h2', 'The counting glow: three takes'));
+app.append(el('p', 'Shown on the first mushroom garden and whenever a hint\'s reason names a mushroom. Only the four side tiles glow: the diagonals stay plain, which is the whole lesson. The left of each pair is enlarged; the right is the real size at 320 px.'));
+app.lastElementChild!.className = 'lede';
+const grid = document.createElement('div'); grid.className = 'boards';
+for (const [glow, title, blurb] of GLOWS) {
+  const box = el('div', `<h3>${title}</h3><p>${blurb}</p>`);
+  box.className = 'take';
+  const row = document.createElement('div'); row.className = 'row';
+  row.append(board(54, glow), board(40, glow));
+  box.append(row);
+  grid.append(box);
+}
+app.append(grid);
+document.body.dataset.ready = '1';
