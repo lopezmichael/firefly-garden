@@ -29,7 +29,7 @@ function svgEl(tag: string, attrs: Record<string, string | number>, className?: 
   return e;
 }
 
-/** A garden pressed into the page: path tiles, bushes and the fireflies that lit it. */
+/** A garden pressed into the page: path tiles, bushes, mushrooms and the fireflies that lit it. */
 function sketchSvg(s: Sketch): SVGElement {
   const g = svgEl('svg', { viewBox: `0 0 ${s.w} ${s.h}`, 'aria-hidden': 'true' }, 'ff-journal-sketch');
   s.cells.forEach((c, i) => {
@@ -37,6 +37,12 @@ function sketchSvg(s: Sketch): SVGElement {
     const x = i % s.w, y = Math.floor(i / s.w);
     if (c === 'bush') {
       g.append(svgEl('circle', { cx: x + 0.5, cy: y + 0.5, r: 0.42 }, 'ff-js-bush'));
+      return;
+    }
+    if (c === 'mushroom') {
+      // A cap on a short stem, the board mushroom's great cap seen pressed flat.
+      g.append(svgEl('rect', { x: x + 0.4, y: y + 0.45, width: 0.2, height: 0.4, rx: 0.06 }, 'ff-js-stem'));
+      g.append(svgEl('path', { d: `M${x + 0.1} ${y + 0.58}a0.4 0.4 0 0 1 0.8 0z` }, 'ff-js-cap'));
       return;
     }
     g.append(svgEl('rect', { x: x + 0.07, y: y + 0.07, width: 0.86, height: 0.86, rx: 0.12 }, 'ff-js-path'));
@@ -164,6 +170,9 @@ export class Journal {
       });
       return b;
     }));
+    // Keep the page's tab in view, centred where the strip scrolls.
+    const tab = this.tabs.children[this.at] as HTMLElement | undefined;
+    if (tab) this.tabs.scrollLeft = tab.offsetLeft - (this.tabs.clientWidth - tab.offsetWidth) / 2;
   }
 
   private renderPage(p: JournalPage): void {

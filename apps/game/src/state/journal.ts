@@ -80,7 +80,7 @@ export function openingPage(pages: readonly JournalPage[]): number {
   return last;
 }
 
-export type SketchCell = 'path' | 'bush' | 'firefly' | 'lantern';
+export type SketchCell = 'path' | 'bush' | 'mushroom' | 'firefly' | 'lantern';
 
 export interface Sketch {
   readonly w: number;
@@ -96,7 +96,7 @@ export interface Sketch {
 export function gardenSketch(board: Board, solution: ReadonlySet<number>): Sketch {
   const cells = board.kind.map((k, i): SketchCell | null => {
     if (k === 'void') return null;
-    if (k === 'bush' || k === 'mushroom') return 'bush';
+    if (k === 'bush' || k === 'mushroom') return k;
     if (board.lantern[i]) return 'lantern';
     return solution.has(i) ? 'firefly' : 'path';
   });

@@ -580,9 +580,16 @@
 }
 /* The stitched spine. */
 .ff-journal::before { content: ''; position: absolute; left: 12px; top: 10px; bottom: 10px; border-left: 2px dashed var(--ff-paper-rule); }
-.ff-journal-tabs { position: absolute; right: 16px; top: -2px; display: flex; gap: 6px; }
+/* The tabs hang from the book's top edge and scroll sideways inside it once there are more than fit
+   (15 chapters need 800 px), with the page's own tab kept in view. Few tabs sit to the right. */
+.ff-journal-tabs {
+  position: absolute; left: 30px; right: 16px; top: -2px; display: flex; gap: 6px; padding-bottom: 4px;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.ff-journal-tabs::-webkit-scrollbar { display: none; }
+.ff-journal-tab:first-child { margin-left: auto; }
 .ff-journal-tab {
-  width: 48px; height: 46px; border: 2px solid var(--ff-sumi); border-top: 0; border-radius: 0 0 10px 10px; padding: 0; cursor: pointer;
+  flex: none; width: 48px; height: 46px; border: 2px solid var(--ff-sumi); border-top: 0; border-radius: 0 0 10px 10px; padding: 0; cursor: pointer;
   background: var(--ff-paper); color: var(--ff-sumi); font: 400 20px var(--ff-font-display);
 }
 .ff-journal-tab[aria-current='page'] { background: var(--ff-seal); color: var(--ff-on-seal); }
@@ -617,6 +624,8 @@
 .ff-journal-sketch { width: 100%; height: 100%; display: block; }
 .ff-js-path { fill: var(--ff-paper); stroke: var(--ff-sumi-quiet); stroke-width: 0.05; }
 .ff-js-bush { fill: var(--ff-moss); stroke: var(--ff-sumi); stroke-width: 0.06; }
+.ff-js-cap { fill: var(--ff-mushroom-cap); stroke: var(--ff-sumi); stroke-width: 0.06; }
+.ff-js-stem { fill: var(--ff-mushroom-stem); stroke: var(--ff-sumi); stroke-width: 0.05; }
 .ff-js-fly { fill: var(--ff-gold); stroke: var(--ff-sumi); stroke-width: 0.09; }
 .ff-js-lantern { fill: var(--ff-seal); }
 .ff-journal-garden-n { font-size: 12px; font-weight: 700; color: var(--ff-sumi-soft); }

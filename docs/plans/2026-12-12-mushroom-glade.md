@@ -62,9 +62,12 @@ Recommendations first. Record each answer here before the slice that needs it.
    reason names a mushroom. Diagonals never glow: that is the whole lesson.
 3. **Hints and words.** Hint reasons and status lines say "mushroom" and "its four side tiles".
    The X tip and the conflict words cover a mushroom. Check every hint kind on a mushroom board.
-4. **Play c11 to c15.** `PLAYED_CHAPTERS` gains them (`apps/game/src/build.ts`), and the
+4. [x] **Play c11 to c15.** `PLAYED_CHAPTERS` gains them (`apps/game/src/build.ts`), and the
    card lines and the ending move to c15. The hint-economy gates hold over 155 gardens, and the
    hint model matches the game's hints on mushroom boards (the 95% kind gate).
+   *Done 2026-12-12:* every gate held with no fix to the hint model. On the Glade alone, hint kind
+   matches 98.6% of positions and exact tiles 53.6%. The journal presses a mushroom as a mushroom.
+   Until A5 the home stays on the Orchard while c11 to c15 play.
 5. **The world flight Orchard → Glade.** The Glade takes the mystery islet's place in `CHAIN`
    (shown blurred and planned until reached), a new "???" islet moves on up, and the bridge's
    landing is the Orchard's far landing (`landing`, at (0, 2), turned). `worldsSeen` and the c10
@@ -103,10 +106,10 @@ Recommendations first. Record each answer here before the slice that needs it.
 ## Checklist
 
 - [x] Michael: the board mushroom and its counting glow picked (decision 1)
-- [ ] A1 Mushroom art on the board, three states, reduced motion
+- [x] A1 Mushroom art on the board, three states, reduced motion
 - [x] A2 The counting glow on c11 and in hint reasons
 - [x] A3 Hints, status and conflict words for mushrooms
-- [ ] A4 c11 to c15 played; economy and hint-model gates hold
+- [x] A4 c11 to c15 played; economy and hint-model gates hold
 - [ ] A5 The world flight Orchard → Glade; the chain moves on
 - [ ] A6 Evidence, reviews, docs
 - [ ] B1 Hero options; Michael picks

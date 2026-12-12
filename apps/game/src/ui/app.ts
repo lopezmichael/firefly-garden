@@ -106,6 +106,8 @@ export interface E2EHooks {
   events(): Record<string, unknown>[];
   /** Each chapter's level ids, in order. */
   chapters(): string[][];
+  /** Each chapter's area, in the same order as `chapters()`. */
+  areas(): string[];
   /** Render every voice offline: its peak and RMS level (each voice must sound, and never clip). */
   voices(): Promise<Record<string, { peak: number; rms: number }>>;
   /** Record these gardens as solved (to reach a chapter's last garden quickly), and save. */
@@ -1947,6 +1949,7 @@ export class GameApp {
       frames: () => this.board.frameStats(),
       events: () => this.log.events.map((e) => ({ ...e })),
       chapters: () => this.catalog.chapters.map((c) => [...c.levels]),
+      areas: () => this.catalog.chapters.map((c) => c.area),
       voices: async () => {
         const out: Record<string, { peak: number; rms: number }> = {};
         const all: Voice[] = ['place', 'lift', 'bush', 'hint', 'conflict', 'empty', 'solve', 'land', 'chapter', 'opens'];

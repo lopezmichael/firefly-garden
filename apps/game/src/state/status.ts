@@ -91,14 +91,26 @@ export const POINT_AGAIN_STUCK = 'Look for a dark tile that only one spot can li
  * `board`: the garden, so a line about its pieces names its mushrooms too.
  * `jarLeft`: fireflies still in the jar (an empty jar on an unsolved board gets its own line).
  */
+/** The board lines that name a garden's pieces: a garden of bushes, or one with mushrooms too. */
+const GARDEN_LINES = {
+  bushes: {
+    conflict: 'Fireflies in the same row or column need a bush between them.',
+    firstMove: 'Tap a tile to send out a firefly. Bush dots fill as fireflies land.',
+    dark: 'A bush blooms when all its dots are gold.',
+    lit: 'Now make each bush match its number.',
+  },
+  mushrooms: {
+    conflict: 'Fireflies in one row or column need a bush or mushroom between them.',
+    firstMove: 'Tap a tile to send out a firefly. The dots fill as fireflies land.',
+    dark: 'Each bush and mushroom is done when all its dots are gold.',
+    lit: 'Now make each bush and mushroom match its number.',
+  },
+} as const;
+
 export function boardStatus(ev: Evaluation, board: Pick<Board, 'kind' | 'numbered'>, firstMove: boolean, coinsPerSolve: number, jarLeft = 1): StatusText {
-  const mushrooms = hasMushrooms(board);
+  const lines = GARDEN_LINES[hasMushrooms(board) ? 'mushrooms' : 'bushes'];
   if (ev.solved) return { title: 'The garden is glowing!', sub: coinsPerSolve > 0 ? `Solved · +${coinsPerSolve} coins` : 'Solved', tone: 'solved' };
-  if (ev.conflicts.length > 0) {
-    const sub = mushrooms ? 'Fireflies in one row or column need a bush or mushroom between them.'
-      : 'Fireflies in the same row or column need a bush between them.';
-    return { title: 'Fireflies can see each other', sub, tone: 'warn' };
-  }
+  if (ev.conflicts.length > 0) return { title: 'Fireflies can see each other', sub: lines.conflict, tone: 'warn' };
   const over = ev.bushes.filter((b) => b.state === 'over');
   // Only mushrooms over: the mushroom's words (a bush's otherwise, as the hint that lifts one says).
   if (over.length > 0 && over.every((b) => board.kind[b.cell] === 'mushroom')) {
@@ -113,13 +125,11 @@ export function boardStatus(ev: Evaluation, board: Pick<Board, 'kind' | 'numbere
   if (ev.unlit > 0) {
     return {
       title: `${ev.unlit} path ${ev.unlit === 1 ? 'tile' : 'tiles'} still dark`,
-      sub: firstMove
-        ? 'Tap a tile to send out a firefly. Bush dots fill as fireflies land.'
-        : 'A bush blooms when all its dots are gold.',
+      sub: firstMove ? lines.firstMove : lines.dark,
       tone: 'plain',
     };
   }
-  return { title: 'Every path is lit', sub: mushrooms ? 'Now make each bush and mushroom match its number.' : 'Now make each bush match its number.', tone: 'plain' };
+  return { title: 'Every path is lit', sub: lines.lit, tone: 'plain' };
 }
 
 /** Words for a notice. */

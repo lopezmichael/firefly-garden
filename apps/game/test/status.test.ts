@@ -117,7 +117,7 @@ describe('status wording fits the card', () => {
 
   it('every title fits on one line and every sub-line in two', () => {
     const all = everyStatus();
-    expect(all).toHaveLength(93);
+    expect(all).toHaveLength(95);
     for (const s of all) {
       expect(s.title.length, s.title).toBeLessThanOrEqual(TITLE_MAX);
       expect(s.sub.length, s.sub).toBeLessThanOrEqual(SUB_MAX);
@@ -158,6 +158,11 @@ describe('words on a garden with mushrooms', () => {
     expect(boardStatus(evaluation({ over: true }), GLADE, false, coins)).toMatchObject({ title: 'A mushroom has too many', sub: /side tiles/ });
     expect(boardStatus(evaluation({ conflicts: [1, 2] }), GLADE, false, coins).sub).toMatch(/bush or mushroom/);
     expect(boardStatus(evaluation({}), GLADE, false, coins).sub).toMatch(/bush and mushroom/);
+    // Dark tiles left: the dots belong to both kinds of piece.
+    const dark = evaluation({ unlit: 3 });
+    expect(boardStatus(dark, GLADE, true, coins).sub).not.toMatch(/Bush dots/);
+    expect(boardStatus(dark, GLADE, false, coins).sub).toMatch(/bush and mushroom/);
+    expect(boardStatus(dark, BUSHES, true, coins).sub).toMatch(/Bush dots/);
     // A garden of bushes only keeps the bush's words.
     expect(boardStatus(evaluation({ over: true }), BUSHES, false, coins).title).toBe('A bush has too many fireflies');
   });

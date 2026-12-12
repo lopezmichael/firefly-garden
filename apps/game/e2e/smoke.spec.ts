@@ -1444,6 +1444,29 @@ test('a garden code carries the garden to another device, after a yes; a bad cod
   await b.close();
 });
 
+test('the journal\'s tabs stay inside the book on a small phone: the page\'s tab in view, the first one a scroll away', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await open(page);
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  const glade = (await page.evaluate(() => window.__ff.areas())).indexOf('Mushroom Glade');
+  await page.evaluate((ids) => window.__ff.markSolved(ids), [...chapters.slice(0, glade).flat(), chapters[glade]![0]!]);
+  await page.reload();
+  await page.locator('.ff-home').getByRole('button', { name: 'Garden journal' }).click();
+  const journal = page.getByRole('dialog', { name: 'Garden journal' });
+  const current = journal.locator('.ff-journal-tab[aria-current="page"]');
+  await expect(current).toHaveText(String(glade + 1));
+  const inside = async (tab: typeof current) => {
+    const [t, b] = await Promise.all([tab.boundingBox(), journal.locator('.ff-journal').boundingBox()]);
+    return t!.x >= b!.x - 0.5 && t!.x + t!.width <= b!.x + b!.width + 0.5;
+  };
+  expect(await inside(current)).toBe(true);
+  // The first chapter's tab, far off to the left, scrolls into reach and opens its page.
+  const first = journal.getByRole('button', { name: /^Chapter 1,/ });
+  await first.click();
+  await expect(first).toHaveAttribute('aria-current', 'page');
+  expect(await inside(first)).toBe(true);
+});
+
 test('the garden journal: a page per chapter with its seal and pressed gardens, opened from the island home', async ({ page }) => {
   await open(page);
   const chapters = await page.evaluate(() => window.__ff.chapters());
@@ -1487,18 +1510,38 @@ test('the garden journal: a page per chapter with its seal and pressed gardens, 
   await expect(journal).toBeHidden();
 });
 
+test('after the Orchard the Glade plays before its island is built: Continue opens chapter 11, which teaches the mushroom', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await open(page);
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  const glade = (await page.evaluate(() => window.__ff.areas())).indexOf('Mushroom Glade');
+  await page.evaluate((ids) => window.__ff.markSolved(ids), chapters.slice(0, glade).flat());
+  await page.reload();
+  // No Glade island yet (slice A5): the home stays on the Orchard, every stone lit, and nothing flies.
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
+  await expect(page.locator('.ff-home')).not.toHaveAttribute('data-world-flight', /.*/);
+  await expect(page.locator('.ff-island-stone-item[data-state="lit"]')).toHaveCount(5);
+  await page.locator('.ff-home:not([hidden]) .ff-home-go').click();
+  await expect.poll(async () => (await level(page)).id).toBe(chapters[glade]![0]);
+  // Its first garden opens on the mushroom's teaching line, in the status card's own height.
+  await expect(page.locator('.ff-status-title')).toHaveText('New: mushrooms');
+  await expect(page.locator('.ff-status-sub')).toContainText('four side tiles');
+  await solveByTaps(page);
+  await expect(page.locator('.ff-complete')).toBeVisible();
+});
+
 test('the island shows its chapters on a small phone: a stone each, lit up to the chapter in play, the list whole', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await open(page);
   const chapters = await page.evaluate(() => window.__ff.chapters());
-  const last = chapters.length - 1;
-  // Every chapter but the last finished, a few gardens into the last.
+  const last = (await page.evaluate(() => window.__ff.areas())).lastIndexOf('Orchard');
+  // Every chapter before it finished, a few gardens into it.
   await page.evaluate((ids) => window.__ff.markSolved(ids), [...chapters.slice(0, last).flat(), ...chapters[last]!.slice(0, 3)]);
   await page.reload();
   await expect(page.locator('.ff-island')).toBeVisible();
   // Already into the Orchard's chapters: the home opens there, with no world flight to wait for.
   await expect(page.locator('.ff-home')).not.toHaveAttribute('data-world-flight', /.*/);
-  // The home is on the last chapter's island (the Orchard), with a stone for each of its five chapters.
+  // The home is on the Orchard, with a stone for each of its five chapters.
   await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
   const states = await page.locator('.ff-island-stone-item').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.state));
   expect(states).toEqual([...Array<string>(4).fill('lit'), 'current']);
