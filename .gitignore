@@ -22,3 +22,6 @@ art/orchard/out/
 art/glade/*/out/
 art/board-look/out/
 __pycache__/
+
+# Screenshots from `npm run screens` (uploaded to the UI review board, not committed)
+apps/game/e2e/screens-out/

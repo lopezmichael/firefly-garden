@@ -15,6 +15,7 @@ about the code today.
 | `npm run build` | Production build of `apps/game` to `apps/game/dist` |
 | `npm run check:bundle` | Fails if the build is over the 8 MB Poki budget |
 | `npm run e2e` | Playwright smoke test against the e2e build (own CI job; locally uses the preinstalled Chromium) |
+| `npm run screens` | Screenshot every screen and path to `apps/game/e2e/screens-out/` for the UI review board (the screen-map whiteboard); add a `shot()` in `apps/game/e2e/screens.capture.ts` when a screen lands |
 | `npm run check` | All of the above, in order. The pre-commit hook runs this |
 | `npm run dev` | Vite dev server for the game |
 | `npm run levels` | Regenerate `levels/` (launch + reserve packs) and `reports/` (deterministic, ~30 s). Never hand-edit packs; change `scripts/launch-plan.ts` |
