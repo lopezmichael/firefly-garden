@@ -5,6 +5,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **A browser test plays the mushroom** ([plan](docs/plans/2026-12-12-mushroom-glade.md), slice A6): at 320 px, chapter 11's first garden opens on "New: mushrooms" in the card's usual height, glows on each mushroom and its four side tiles and on no diagonal, takes no move for a tap on a mushroom, solves by taps and drops its glow once it glows. On chapter 11's other gardens nothing glows until a hint names a mushroom, and then its glow comes on, the card still the same height. The test reads what the board draws (`level().glowing`), and fails if the teaching garden loses its glow.
 - **The bridge to the Mushroom Glade** ([plan](docs/plans/2026-12-12-mushroom-glade.md), slice A5): the Glade joins the chain of islands, up and to the left of the Orchard, and the "???" islet moves one place on.
   - Until it is reached it shows blurred, labelled "The Mushroom Glade · Planned", in its own palette (teal, from garden-worlds.md section 6).
   - Chapter 10's card says the bridge to the Mushroom Glade is waiting, and **Build the bridge** sends the Orchard's fireflies across, from the Orchard's far landing to the foot of the Glade's path. The home then opens on the Glade, its five chapter stones climbing the path, and Continue goes on to chapter 11. A save that finished the Orchard, but not yet chapter 11, without the flight plays it once as the home opens, and under reduced motion it cuts straight there, as for the Orchard.

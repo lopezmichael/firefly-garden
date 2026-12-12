@@ -79,8 +79,13 @@ Recommendations first. Record each answer here before the slice that needs it.
    runs four tiles along i like the Rose Bed's runs along j. The islet moved to (-8, -18, 180), its
    ghost bridge leaving the Glade's terrace along j. Its palette is section 6's, as
    `--ff-world-glade-*`. The placement rules moved one cone tree that hid a lamp.
-6. **Evidence:** e2e for a mushroom board (solve by taps, a hint naming a mushroom, the glow, the
+6. [x] **Evidence:** e2e for a mushroom board (solve by taps, a hint naming a mushroom, the glow, the
    card height with the intro line), screenshots at 320, 360 and desktop, reviews, docs.
+   *Done 2026-12-12:* one browser test covers all four at 320 px (the card-height test already shows
+   every mushroom line at 320 and 360). Turning the teaching glow off fails it. Screenshots at 320,
+   360 and 1280 showed no page errors; c11's third garden is the first whose opening hint names a
+   mushroom. Seen in passing: on desktop the moon sits over the chapter's progress dashes in every
+   chapter, not only the Glade's (not fixed here).
 
 ### B. Design (Michael approves)
 
@@ -118,7 +123,7 @@ Recommendations first. Record each answer here before the slice that needs it.
 - [x] A3 Hints, status and conflict words for mushrooms
 - [x] A4 c11 to c15 played; economy and hint-model gates hold
 - [x] A5 The world flight Orchard → Glade; the chain moves on
-- [ ] A6 Evidence, reviews, docs
+- [x] A6 Evidence, reviews, docs
 - [ ] B1 Hero options; Michael picks
 - [ ] B2 The whole Glade mock (`art/glade/`)
 - [ ] B3 Michael's pick recorded

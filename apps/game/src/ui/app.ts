@@ -90,6 +90,8 @@ export interface E2EHooks {
     /** The answer's cells the player places (lanterns excluded). */
     answer: number[];
     canUndo: boolean; seconds: number; solved: boolean; remaining: number; notice: string | null; focus: number | null;
+    /** Cells the board draws a mushroom's counting plume on: the mushrooms and their side tiles. */
+    glowing: number[];
   } | null;
   cellPoint(cell: number): { x: number; y: number } | null;
   /** What the next hint would be (its kind), without buying it. */
@@ -1935,7 +1937,7 @@ export class GameApp {
           id: cur.id, transform: this.transform, w: p.board.w, h: p.board.h, placed: [...p.placed], locked: [...p.locked],
           crossed: [...p.crossed], marks: [...p.marks], paths: p.board.paths.filter((c) => !p.board.lantern[c]), hints: p.hints,
           answer: [...p.solution].filter((c) => !p.board.lantern[c]), canUndo: p.canUndo, seconds: p.seconds, solved: p.solved, remaining: p.remaining,
-          notice: this.notice?.kind ?? null, focus: this.focusRing ? this.focusCell : null,
+          notice: this.notice?.kind ?? null, focus: this.focusRing ? this.focusCell : null, glowing: this.board.plumedCells(),
         };
       },
       cellPoint: (cell) => this.board.cellScreenCenter(cell),

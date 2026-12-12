@@ -24,9 +24,17 @@ declare global {
 
 const { startingCoins, freeHints, hintsPerAd } = PLAYER_CONFIG.economy;
 const economy = PLAYER_CONFIG.economy;
-const tiers = new Map((JSON.parse(readFileSync(join(import.meta.dirname, '../../../levels/launch.json'), 'utf8')) as { levels: { id: string; tier: number }[] }).levels.map((l) => [l.id, l.tier]));
+/** Launch-pack levels by id: their tier, and their pieces (a mushroom is `[row, col, number]`). */
+const launchLevels = new Map((JSON.parse(readFileSync(join(import.meta.dirname, '../../../levels/launch.json'), 'utf8')) as {
+  levels: { id: string; w: number; tier: number; twists?: { mushrooms?: [number, number, number][] } }[];
+}).levels.map((l) => [l.id, l]));
+/** A launch level's mushroom cells. */
+const mushroomsOf = (id: string): number[] => {
+  const l = launchLevels.get(id)!;
+  return (l.twists?.mushrooms ?? []).map(([r, c]) => r * l.w + c);
+};
 /** What solving this garden pays by its difficulty (before any leaf). */
-const payOf = (id: string): number => solvePay(economy, tiers.get(id));
+const payOf = (id: string): number => solvePay(economy, launchLevels.get(id)?.tier);
 
 /** Every launch opens on the home screen: press its button to carry on into the garden. */
 async function pastHome(page: Page): Promise<void> {
@@ -1320,6 +1328,61 @@ test('a shaped garden plays like any other: solved by taps, a hint never crosses
   expect(after.crossed.some((c) => voids.includes(c))).toBe(false);
   await solveByTaps(page);
   await expect(page.locator('.ff-complete-next')).toBeVisible();
+});
+
+test('the mushroom: its first garden glows on the four side tiles only, keeps the card\'s height, and solves by taps; elsewhere a hint that names one lights its glow', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await open(page);
+  const height = () => page.locator('.ff-status').evaluate((el) => el.getBoundingClientRect().height);
+  const plain = await height();
+  const areas = await page.evaluate(() => window.__ff.areas());
+  const glade = (await page.evaluate(() => window.__ff.chapters()))[areas.indexOf('Mushroom Glade')]!;
+  const lesson = glade[0]!;
+  await page.evaluate((id) => window.__ff.openLevel(id), lesson);
+  await expect.poll(async () => (await level(page)).id).toBe(lesson);
+  await page.evaluate(() => document.fonts.ready);
+  // It opens on the mushroom's teaching line, in the same card.
+  await expect(page.locator('.ff-status-title')).toHaveText('New: mushrooms');
+  expect(await height()).toBe(plain);
+  // Every mushroom glows, on itself and its four side tiles (those that are garden), never a diagonal.
+  const l = await level(page);
+  const garden = new Set([...l.paths, ...l.locked]);
+  const mushrooms = mushroomsOf(lesson);
+  expect(mushrooms.length).toBeGreaterThan(0);
+  // Neighbours by (rows, columns) step that are garden, never wrapping round a row's end.
+  const across = (m: number, dc: number) => (m % l.w) + dc >= 0 && (m % l.w) + dc < l.w;
+  const near = (m: number, steps: [number, number][]) => steps.filter(([, dc]) => across(m, dc)).map(([dr, dc]) => m + dr * l.w + dc).filter((c) => garden.has(c));
+  const sides = (m: number) => near(m, [[-1, 0], [1, 0], [0, -1], [0, 1]]);
+  // As the board draws it: a mushroom glows with each garden side tile it has.
+  const expected = [...new Set(mushrooms.flatMap((m) => (sides(m).length ? [m, ...sides(m)] : [])))].sort((a, b) => a - b);
+  expect(l.glowing).toEqual(expected);
+  const diagonals = mushrooms.flatMap((m) => near(m, [[-1, -1], [-1, 1], [1, -1], [1, 1]])).filter((c) => !expected.includes(c));
+  expect(diagonals.length, 'the lesson garden has a diagonal tile that must stay dark').toBeGreaterThan(0);
+  // A tap on a mushroom is not a move.
+  await tapCell(page, mushrooms[0]!);
+  expect((await level(page)).canUndo).toBe(false);
+  await solveByTaps(page);
+  await expect(page.locator('.ff-complete-next')).toBeVisible();
+  // A solved garden has nothing left to teach: the glow goes.
+  await expect.poll(async () => (await level(page)).glowing).toEqual([]);
+
+  // On chapter 11's other gardens nothing glows until a hint's reason names a mushroom.
+  let named = false;
+  for (const id of glade.slice(1)) {
+    await page.evaluate((i) => window.__ff.openLevel(i), id);
+    await expect.poll(async () => (await level(page)).id).toBe(id);
+    expect((await level(page)).glowing).toEqual([]);
+    await page.getByRole('button', { name: /^Hint/ }).click();
+    await expect.poll(async () => (await level(page)).hints).toBe(1);
+    const words = `${await page.locator('.ff-status-title').textContent()} ${await page.locator('.ff-status-sub').textContent()}`;
+    if (!/mushroom/i.test(words)) continue;
+    expect(await height()).toBe(plain);
+    const glowing = (await level(page)).glowing;
+    expect(glowing.some((c) => mushroomsOf(id).includes(c)), `a hint saying "${words}" lights its mushroom`).toBe(true);
+    named = true;
+    break;
+  }
+  expect(named, 'some garden of chapter 11 opens on a hint that names a mushroom').toBe(true);
 });
 
 test('every voice makes a sound and none clips (rendered offline)', async ({ page }) => {

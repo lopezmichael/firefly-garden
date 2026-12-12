@@ -1472,6 +1472,11 @@ export class BoardView {
     this.outline.stroke({ width: Math.max(1.5, 2.6 * u), color: this.pal.gold, cap: 'round' });
   }
 
+  /** Cells a counting plume is drawn on now, the mushrooms' own and their side tiles (for tests). */
+  plumedCells(): number[] {
+    return [...this.plumed].map((v) => v.cell).sort((a, b) => a - b);
+  }
+
   /** A cell's centre in viewport pixels (for flights between the jar and the board). */
   cellScreenCenter(cell: number): { x: number; y: number } | null {
     const v = this.cells.find((c) => c.cell === cell);
