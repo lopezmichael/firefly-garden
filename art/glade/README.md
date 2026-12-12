@@ -10,9 +10,14 @@ with real `--ff-mushroom-*` tokens.
 | `board-mushroom/overhead.ts` | Round 2, straight down: the cluster (take C) and the compass (take D); round 3, the same at the tiles' angle (`view: 'tilt'`) |
 | `board-mushroom/sheet.ts`, `index.html` | The options sheet, drawn on the game's own tiles, bush and firefly |
 | `board-mushroom/shoot.mjs` | Serves the sheet with Vite and screenshots it |
+| `hero/heroes.ts` | Slice B1: four hero takes (the great glow-cap, a ring of giants, the cap over a hollow log, the shelf stump), in the island kit's manner |
+| `hero/sheet.ts` | Draws each on the Glade's terrace with the island renderer and screenshots the options sheet |
 
 ```sh
 node art/glade/board-mushroom/shoot.mjs   # art/glade/board-mushroom/out/board-mushroom.png
+node art/glade/hero/sheet.ts               # art/glade/hero/out/glade-heroes.png
 ```
 
 The mushroom colours are mock values in `index.html` (`--mock-*`, from assets.md's fungus row).
+
+The hero's cap, gill and bark colours are mock values in `hero/sheet.ts` (`mock-*`), and its teal glow is a gradient the sheet adds; slice C makes them tokens.
