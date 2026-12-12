@@ -60,7 +60,7 @@ export const WORLD_KEYS = [
 ] as const;
 
 /** The worlds whose palettes are in theme.css. A world is added here when its island is drawn. */
-export const WORLDS = ['rose', 'orchard'] as const;
+export const WORLDS = ['rose', 'orchard', 'glade'] as const;
 
 export type IsleToken = (typeof ISLE_TOKENS)[number];
 export type WorldKey = (typeof WORLD_KEYS)[number];

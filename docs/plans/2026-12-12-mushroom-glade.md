@@ -68,10 +68,17 @@ Recommendations first. Record each answer here before the slice that needs it.
    *Done 2026-12-12:* every gate held with no fix to the hint model. On the Glade alone, hint kind
    matches 98.6% of positions and exact tiles 53.6%. The journal presses a mushroom as a mushroom.
    Until A5 the home stays on the Orchard while c11 to c15 play.
-5. **The world flight Orchard → Glade.** The Glade takes the mystery islet's place in `CHAIN`
+5. [x] **The world flight Orchard → Glade.** The Glade takes the mystery islet's place in `CHAIN`
    (shown blurred and planned until reached), a new "???" islet moves on up, and the bridge's
    landing is the Orchard's far landing (`landing`, at (0, 2), turned). `worldsSeen` and the c10
    card's "Build the bridge" follow the Orchard's pattern.
+   *Done 2026-12-12:* the Glade's playable form is a stand-in (`state/island/glade.ts`), as the
+   Orchard's was before its design: a 7 x 7 grid with its front corner cut, a 3 x 3 terrace at the
+   back, the path and stairs up from the bridge's foot, five stones, lamps and cone trees, and a
+   round tree in the hero's place. No spots, no friend. It sits at (-8, -11, 120), so the bridge
+   runs four tiles along i like the Rose Bed's runs along j. The islet moved to (-8, -18, 180), its
+   ghost bridge leaving the Glade's terrace along j. Its palette is section 6's, as
+   `--ff-world-glade-*`. The placement rules moved one cone tree that hid a lamp.
 6. **Evidence:** e2e for a mushroom board (solve by taps, a hint naming a mushroom, the glow, the
    card height with the intro line), screenshots at 320, 360 and desktop, reviews, docs.
 
@@ -110,7 +117,7 @@ Recommendations first. Record each answer here before the slice that needs it.
 - [x] A2 The counting glow on c11 and in hint reasons
 - [x] A3 Hints, status and conflict words for mushrooms
 - [x] A4 c11 to c15 played; economy and hint-model gates hold
-- [ ] A5 The world flight Orchard → Glade; the chain moves on
+- [x] A5 The world flight Orchard → Glade; the chain moves on
 - [ ] A6 Evidence, reviews, docs
 - [ ] B1 Hero options; Michael picks
 - [ ] B2 The whole Glade mock (`art/glade/`)

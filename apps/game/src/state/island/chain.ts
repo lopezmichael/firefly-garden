@@ -1,3 +1,4 @@
+import { GLADE_ISLAND } from './glade.ts';
 import { MYSTERY_ISLET, ORCHARD_ISLAND } from './orchard.ts';
 import { ROSE_BED_ISLAND } from './rose-bed.ts';
 import type { Island } from './types.ts';
@@ -19,7 +20,7 @@ export interface ChainIsland {
   readonly mystery?: boolean;
 }
 
-/** A bridge from a terrace of one island to a terrace of the next, along j. */
+/** A bridge from a terrace of one island to a terrace of the next, straight along i or j. */
 export interface ChainBridge {
   /** The chain islands it joins (indexes). */
   readonly from: number;
@@ -34,14 +35,17 @@ export interface ChainBridge {
 export const CHAIN: readonly ChainIsland[] = [
   { island: ROSE_BED_ISLAND, at: { i: 0, j: 0, z: 0 } },
   { island: ORCHARD_ISLAND, at: { i: 3, j: -12, z: 60 } },
-  { island: MYSTERY_ISLET, at: { i: -4, j: -11, z: 120 }, mystery: true },
+  { island: GLADE_ISLAND, at: { i: -8, j: -11, z: 120 } },
+  { island: MYSTERY_ISLET, at: { i: -8, j: -18, z: 180 }, mystery: true },
 ];
 
 export const BRIDGES: readonly ChainBridge[] = [
   // From the Rose Bed's middle terrace, beside tree 1, to the foot of the Orchard's path.
   { from: 0, to: 1, a: { i: 4.5, j: 0, z: 14 }, b: { i: 4.5, j: -4, z: 60 } },
-  // From the Orchard's terrace on to the islet.
-  { from: 1, to: 2, a: { i: 3, j: -9.5, z: 74 }, b: { i: -1, j: -9.5, z: 120 }, ghost: true },
+  // From the Orchard's far landing, along i, to the foot of the Glade's path.
+  { from: 1, to: 2, a: { i: 3, j: -9.5, z: 74 }, b: { i: -1, j: -9.5, z: 120 } },
+  // From the Glade's terrace on to the islet.
+  { from: 2, to: 3, a: { i: -6.5, j: -11, z: 134 }, b: { i: -6.5, j: -15, z: 180 }, ghost: true },
 ];
 
 /** The tile of chain island `n` that a point in the Rose Bed's tile space falls on, and its top's height there. */

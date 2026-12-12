@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { BRIDGES, CHAIN, chainStates, tileUnder } from '../src/state/island/chain.ts';
 import { along, bridgeShapes, chainBodies, chainCentre, chainFrame, chainOrigin, flightPath, plankCount, PLANNED_BLUR, silhouetteTheme } from '../src/view/island/chain.ts';
 import { chainContent, CONTENT } from '../src/view/island/fit.ts';
+import { GLADE_ISLAND } from '../src/state/island/glade.ts';
+import { MYSTERY_ISLET } from '../src/state/island/orchard.ts';
 import { ROSE_BED_ISLAND } from '../src/state/island/rose-bed.ts';
 import { ISLAND_FRAME } from '../src/view/island/island.ts';
 import { GLOW_STOPS, isGlow } from '../src/view/island/paint.ts';
@@ -30,12 +32,14 @@ describe('the chain of islands (state/island/chain.ts)', () => {
 
   it('climbs: each island higher than the last, and only the last a mystery', () => {
     CHAIN.forEach((c, n) => { if (n > 0) expect(c.at.z).toBeGreaterThan(CHAIN[n - 1]!.at.z); });
-    expect(CHAIN.map((c) => !!c.mystery)).toEqual([false, false, true]);
+    expect(CHAIN.map((c) => !!c.mystery)).toEqual([...Array<boolean>(CHAIN.length - 1).fill(false), true]);
   });
 
   it('names each island\'s state from the current one', () => {
-    expect(chainStates(0)).toEqual(['current', 'planned', 'mystery']);
-    expect(chainStates(1)).toEqual(['reached', 'current', 'mystery']);
+    for (let now = 0; now < CHAIN.length - 1; now++) {
+      expect(chainStates(now)).toEqual(CHAIN.map((c, n) => (c.mystery ? 'mystery' : n < now ? 'reached' : n === now ? 'current' : 'planned')));
+    }
+    expect(chainStates(0)).toEqual(['current', 'planned', 'planned', 'mystery']);
   });
 });
 
@@ -64,13 +68,17 @@ describe('drawing the chain (view/island/chain.ts)', () => {
     const now = chainBodies(chainStates(0), 0);
     const orchard = now.find((b) => b.id.startsWith(`island-${CHAIN[1]!.island.id}`))!;
     expect(orchard.blur).toBe(PLANNED_BLUR);
-    const islet = now.find((b) => b.id.startsWith(`island-${CHAIN[2]!.island.id}`))!;
+    const islet = now.find((b) => b.id.startsWith(`island-${MYSTERY_ISLET.id}`))!;
     const silhouette = new Set(Object.values(silhouetteTheme()).flat(2));
     expect([...tokensOf(islet.shapes)].filter((t) => !silhouette.has(t) && !t.startsWith('isle-light'))).toEqual([]);
-    expect(now.map((b) => b.id).filter((id) => id.startsWith('bridge'))).toEqual(['bridge-1-2-ghost', 'bridge-0-1-ghost']);
+    expect(now.map((b) => b.id).filter((id) => id.startsWith('bridge'))).toEqual(['bridge-2-3-ghost', 'bridge-1-2-ghost', 'bridge-0-1-ghost']);
     const after = chainBodies(chainStates(0), 0, new Set([1]));
-    expect(after.map((b) => b.id).filter((id) => id.startsWith('bridge'))).toEqual(['bridge-1-2-ghost', 'bridge-0-1-built']);
+    expect(after.map((b) => b.id).filter((id) => id.startsWith('bridge'))).toEqual(['bridge-2-3-ghost', 'bridge-1-2-ghost', 'bridge-0-1-built']);
     expect(chainBodies(chainStates(1), 1).find((b) => b.id.startsWith('bridge-0-1'))!.id).toBe('bridge-0-1-built');
+    // On the Orchard the Glade is planned and blurred; once the Glade is reached its bridge stands, and the one on to the islet stays a ghost.
+    expect(chainBodies(chainStates(1), 1).find((b) => b.id.startsWith(`island-${GLADE_ISLAND.id}`))!.blur).toBe(PLANNED_BLUR);
+    const glade = chainBodies(chainStates(2), 2).map((b) => b.id).filter((id) => id.startsWith('bridge'));
+    expect(glade).toEqual(['bridge-2-3-ghost', 'bridge-1-2-built', 'bridge-0-1-built']);
   });
 
   it('paints the chain only with tokens declared in theme.css', () => {

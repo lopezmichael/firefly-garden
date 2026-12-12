@@ -1,5 +1,5 @@
 // The islands a player plants (Orchard plan, C2): each with its priced catalog. The chain's mystery
-// islet has no spots and isn't here. The save keeps one planting per island here, by island id.
+// islet has no spots and isn't here, nor is the Mushroom Glade until it is built (its plan, slice C). The save keeps one planting per island here, by island id.
 
 import { ORCHARD, ROSE_BED } from './catalog.ts';
 import type { Spot } from './catalog.ts';

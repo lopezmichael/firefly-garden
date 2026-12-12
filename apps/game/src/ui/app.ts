@@ -1215,7 +1215,7 @@ export class GameApp {
    * then every planted spot with another look to change to.
    */
   private spotViews(): SpotView[] {
-    // The mystery islet has no spots to plant.
+    // An island with nothing to plant yet: the mystery islet, and the Glade until its slice C.
     const home = homeOf(this.shownIsland().id);
     if (!home) return [];
     const planted = this.plantedOn(home.island.id);

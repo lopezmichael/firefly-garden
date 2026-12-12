@@ -119,7 +119,7 @@ export interface Island {
   readonly id: string;
   /** The levels' area this island belongs to (`manifest.json` chapters' `area`). */
   readonly area: string;
-  readonly world: 'rose' | 'orchard';
+  readonly world: 'rose' | 'orchard' | 'glade';
   readonly tiles: readonly Tile[];
   readonly faces: readonly Face[];
   readonly stairs: readonly Stair[];

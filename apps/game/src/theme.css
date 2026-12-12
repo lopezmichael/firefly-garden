@@ -207,6 +207,37 @@
   --ff-world-orchard-plinth-4: #6a4a5c;
   --ff-world-orchard-plinth-4-lo: #48334a;
 
+  /* The Mushroom Glade's palette (spec section 6): drawn blurred until it is reached. */
+  --ff-world-glade-sky-top: #0c1d2a;
+  --ff-world-glade-sky-mid: #14363f;
+  --ff-world-glade-sky-low: #285757;
+  --ff-world-glade-line: #14302f;
+  --ff-world-glade-grass: #5fa596;
+  --ff-world-glade-grass-alt: #56998b;
+  --ff-world-glade-cap: #3f7a6e;
+  --ff-world-glade-cap-lo: #33665c;
+  --ff-world-glade-side: #93b8a6;
+  --ff-world-glade-side-lo: #5b8274;
+  --ff-world-glade-path: #d8e6d6;
+  --ff-world-glade-kerb: #a9c7b4;
+  --ff-world-glade-kerb-lo: #6d8f80;
+  --ff-world-glade-soil: #2f3f3a;
+  --ff-world-glade-water: #6fd0c8;
+  --ff-world-glade-leaf: #57a08a;
+  --ff-world-glade-leaf-lo: #3c7a68;
+  --ff-world-glade-bloom-1: #8ff0e0;
+  --ff-world-glade-bloom-2: #c99be0;
+  --ff-world-glade-bloom-3: #bdf5ec;
+  --ff-world-glade-arch: #2c4a45;
+  --ff-world-glade-plinth-1: #6f9688;
+  --ff-world-glade-plinth-1-lo: #47685f;
+  --ff-world-glade-plinth-2: #56786e;
+  --ff-world-glade-plinth-2-lo: #38544d;
+  --ff-world-glade-plinth-3: #425d57;
+  --ff-world-glade-plinth-3-lo: #2c433f;
+  --ff-world-glade-plinth-4: #324744;
+  --ff-world-glade-plinth-4-lo: #223432;
+
   --ff-font-display: 'Young Serif', Georgia, serif;
   --ff-font-body: 'Figtree', system-ui, sans-serif;
   /* The garden code: characters that must read apart (l, 1, I). */

@@ -5,8 +5,13 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **The bridge to the Mushroom Glade** ([plan](docs/plans/2026-12-12-mushroom-glade.md), slice A5): the Glade joins the chain of islands, up and to the left of the Orchard, and the "???" islet moves one place on.
+  - Until it is reached it shows blurred, labelled "The Mushroom Glade · Planned", in its own palette (teal, from garden-worlds.md section 6).
+  - Chapter 10's card says the bridge to the Mushroom Glade is waiting, and **Build the bridge** sends the Orchard's fireflies across, from the Orchard's far landing to the foot of the Glade's path. The home then opens on the Glade, its five chapter stones climbing the path, and Continue goes on to chapter 11. A save that finished the Orchard, but not yet chapter 11, without the flight plays it once as the home opens, and under reduced motion it cuts straight there, as for the Orchard.
+  - The island is a stand-in until its design (slice B): a 7 x 7 grid with a terrace at the back, stone stairs, lamps and cone trees, and a round tree holding the hero's place. It has nothing to plant yet (slice C).
+  - The home caption "Chapter N is glowing. Come and see!" on the Orchard after a Glade chapter is gone: Glade chapters now light the Glade's own stones.
 - **The Mushroom Glade plays: chapters 11 to 15** ([plan](docs/plans/2026-12-12-mushroom-glade.md), slice A4). The build plays 155 gardens instead of 100, and chapter 15 now ends it on the ending card. The Glade's gardens mix bushes and mushrooms, and its first garden teaches the mushroom ("A mushroom counts only its four side tiles, never the diagonals."). Each chapter has its own line on the card.
-  - The Glade's island comes with the world flight (slice A5). Until then, finishing the Orchard keeps the home on the Orchard, every stone lit, and Continue goes on to chapter 11.
+  - The Glade's island comes with the world flight (slice A5, above).
   - The journal presses a mushroom as a small rust cap on a stem, no longer as a bush.
   - The journal's chapter tabs scroll sideways inside the book, with the page's own tab centred. Before, they hung off the book's left edge once there were more than fit (already at 10 chapters on a phone), and the first chapters' tabs couldn't be reached.
   - A garden code for a save with every garden grown stays well under the code's size cap (a test holds it).
