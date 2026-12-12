@@ -255,35 +255,37 @@ export function drawSideGlow(ctx: CanvasRenderingContext2D, c: Css, f: Fungus, g
     ctx.strokeStyle = f.spore; ctx.lineWidth = 2; ctx.stroke();
     ctx.restore();
   } else if (glow === 'spores') {
-    // A cone of spores sprays off the mushroom's own cap: narrow at the cap, fanning out across
-    // the side tile. Units are this side tile's: the mushroom's centre is a tile and a gap back.
+    // A puff of spores drifts off the mushroom's own cap like a breath of smoke: a soft mist
+    // that widens and fades along a gently curving path, with loose motes scattered through it.
+    // Seeded, so a garden always looks the same. Units are this side tile's: the mushroom's centre
+    // is a tile and a gap back.
     const sx = 42 - dx * (84 + gapUnits) + dx * 22, sy = 39 - dy * (84 + gapUnits) + dy * 18;
-    const ex = 42 + dx * 26, ey = 39 + dy * 24;
-    const len = Math.hypot(ex - sx, ey - sy);
-    const at = (t: number, side: number): [number, number] => [sx + (ex - sx) * t - dy * side, sy + (ey - sy) * t + dx * side];
-    const spread = (t: number) => 3 + t * 30;
-    // A faint wash fills the cone, so it reads as one spray.
-    const [l0x, l0y] = at(0, -spread(0)), [r0x, r0y] = at(0, spread(0));
-    const [l1x, l1y] = at(1, -spread(1)), [r1x, r1y] = at(1, spread(1));
-    const g = ctx.createLinearGradient(sx, sy, ex, ey);
-    g.addColorStop(0, `${f.sporeWash}70`); g.addColorStop(0.75, `${f.sporeWash}30`); g.addColorStop(1, `${f.sporeWash}00`);
-    ctx.save();
-    ctx.beginPath(); ctx.moveTo(l0x, l0y); ctx.lineTo(l1x, l1y);
-    ctx.quadraticCurveTo(ex + dx * 6, ey + dy * 6, r1x, r1y); ctx.lineTo(r0x, r0y); ctx.closePath();
-    ctx.fillStyle = g; ctx.fill();
-    ctx.restore();
-    // Spores in rows across the cone, more and bigger as it widens; jittered by a fixed hash.
-    const rows = Math.max(6, Math.round(len / 12));
-    for (let k = 0; k < rows; k++) {
-      const t = (k + 0.4) / rows;
-      const n = 1 + Math.floor(t * 4.5);
-      for (let j = 0; j < n; j++) {
-        const h = Math.sin((k * 7 + j * 13 + dir * 31) * 12.9898) * 43758.5453;
-        const jit = h - Math.floor(h);
-        const side = n === 1 ? (jit - 0.5) * 3 : ((j / (n - 1)) * 2 - 1) * spread(t) * 0.85 + (jit - 0.5) * 5;
-        const [x, y] = at(t + (jit - 0.5) * 0.04, side);
-        dot(ctx, f, x, y, 0.9 + t * 1.3 + jit * 0.4);
-      }
+    const ex = 42 + dx * 22, ey = 39 + dy * 20;
+    const rand = seeded(17 + dir * 101);
+    const curl = (rand() < 0.5 ? -1 : 1) * (3 + rand() * 3);
+    const along = (t: number, side: number): [number, number] => {
+      const off = side + Math.sin(t * Math.PI * 1.2) * curl;
+      return [sx + (ex - sx) * t - dy * off, sy + (ey - sy) * t + dx * off];
+    };
+    const spread = (t: number) => 3 + t * 26;
+    // The mist: overlapping soft puffs, faint, widening, fading at the far end.
+    for (let k = 0; k < 11; k++) {
+      const t = 0.04 + (k / 10) * 0.96;
+      const [x, y] = along(t, (rand() - 0.5) * spread(t) * 0.6);
+      const r = 6 + t * 22 + rand() * 4;
+      const a = Math.round((0.42 - t * 0.2) * 255).toString(16).padStart(2, '0');
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `${f.sporeWash}${a}`); g.addColorStop(1, `${f.sporeWash}00`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
+    }
+    // The motes: denser near the cap, loosening as they drift; a few catch the light.
+    for (let k = 0; k < 72; k++) {
+      const t = Math.pow(rand(), 0.75);
+      const side = (rand() + rand() + rand() - 1.5) * spread(t) * 1.15;
+      const [x, y] = along(t, side);
+      const r = (0.5 + rand() * 1.0) * (0.75 + t * 0.55);
+      const fade = 1 - Math.pow(t, 3) * 0.7;
+      mote(ctx, f, x, y, r, fade * (0.55 + rand() * 0.45), rand() < 0.12);
     }
   } else {
     // Threads of mycelium cross the gap and creep into the tile, branching, with a faint glow.
@@ -310,6 +312,32 @@ export function drawSideGlow(ctx: CanvasRenderingContext2D, c: Css, f: Fungus, g
     ctx.restore();
     void c;
   }
+}
+
+/** A small seeded random source (mulberry32). */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** One spore: a soft glowing speck, no outline; a bright one gets a wider halo. */
+function mote(ctx: CanvasRenderingContext2D, f: Fungus, x: number, y: number, r: number, alpha: number, bright: boolean): void {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const halo = r * (bright ? 4.5 : 2.6);
+  const g = ctx.createRadialGradient(x, y, 0, x, y, halo);
+  g.addColorStop(0, `${f.spore}${bright ? 'dd' : '99'}`); g.addColorStop(1, `${f.spore}00`);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, halo, 0, 2 * Math.PI); ctx.fill();
+  ctx.fillStyle = f.spore; ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
+  // A hair of deeper lilac under the speck, so it still reads on a lit tile.
+  ctx.globalAlpha = alpha * 0.35;
+  ctx.strokeStyle = f.lilacLo; ctx.lineWidth = 0.5; ctx.stroke();
+  ctx.restore();
 }
 
 function dot(ctx: CanvasRenderingContext2D, f: Fungus, x: number, y: number, r: number): void {
