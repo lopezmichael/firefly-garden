@@ -5,24 +5,45 @@ review board (claude.ai whiteboard "Firefly Garden screen map", made from `npm r
 screenshots, Claude's critique to their right, and Michael's answers and decisions there.
 
 Read first: `docs/design/assets.md` (the look), `docs/design/garden-worlds.md` (the island home),
-`docs/design/world-economy.md` and `docs/plans/2026-12-11-building-economy.md` (coins), and
+`docs/design/world-economy.md` and `docs/plans/2026-12-11-building-economy.md` (coins),
+`docs/plans/2026-12-11-return-coins.md` (the welcome gift and today's garden), and
 `docs/plans/2026-12-12-board-colours.md` (the board's colours, already done).
+
+The plan was reviewed against the code and the design docs on 2026-12-12 (two independent
+reviews); their confirmed findings are folded in below.
 
 ## Decisions (Michael, 2026-12-12)
 
 | # | Decision |
 | --- | --- |
-| 1 | **A wrong firefly shows nothing until the end.** Players work out where fireflies belong. Only a real rule break (fireflies seeing each other, a clue over its count) warns, as today |
+| 1 | **A wrong firefly shows nothing until the end.** Players work out where fireflies belong. Only a real rule break (fireflies seeing each other, a clue over its count) warns, as today. No change: this is already true, and a hint still removes a wrong firefly (`2026-11-28-hints-coins-journal.md`) |
 | 2 | **Garden titles go by chapter and place; the running number stays**, smaller and stylized |
 | 3 | **The game's name appears on the first screen** |
-| 4 | **First-launch intro:** the Rose Bed in full bloom under the game's title fades to the bare, dark island as Pip says "The garden's gone dark. Shall we light it?" It runs 4 to 6 s, on first launch only. A tap skips it, and under reduced motion it is one crossfade |
+| 4 | **First-launch intro:** the Rose Bed in full bloom under the game's title fades to the bare, dark island as Pip says "The garden's gone dark. Shall we light it?" It runs 4 to 6 s, on first launch only. A tap skips it, and under reduced motion it is one crossfade. Replaces the home-screen plan's "about 3 s" intro line |
 | 5 | **The 60 starting coins come after garden 1.** Pip hands them over once the first garden glows, and only then do the plant spots light. The path (30) is still affordable at once |
 | 6 | **The coin double moves.** It comes off the island-finished card and stays on ordinary chapter cards. It is added to the plant sheet when you're short, to the welcome-back gift and to today's garden when it's done. The economy model must count the new sources before they ship |
-| 7 | **Yes to the critique's fixes**, as listed in the slices below |
+| 7 | **Yes to the critique's fixes**, as listed in slices A to D and E1, E2, E6 to E8. E3, E4 and E5 are proposals until Michael picks from mocks (questions 6 and 8) |
+
+### Earlier decisions these change
+
+Each is updated in its own doc when the slice lands (F3).
+
+| Earlier rule | Where | Changed by |
+| --- | --- | --- |
+| "a player can plant on their first visit"; the checklist line "The first spot costs less than a new player has on reaching the island" | `world-economy.md` §4, §9 | D2 |
+| First-purchase target counts "the 60 starting coins plus two solves" | `2026-12-11-building-economy.md` target 1 | D2 |
+| The welcome gift skips day one because "a new player already gets the starting coins" | `2026-12-11-return-coins.md` §1 | D2 (the reason changes; the rule can stay) |
+| Chapter doubler and garden doubler "Both stay, even when a chapter's last garden offers both" | `2026-12-11-building-economy.md` decision 5 | D3 (island-ending cards lose theirs) |
+| "A daily never earns a leaf, the doubler or a chapter bonus" | `2026-12-11-return-coins.md` §3 | D3 |
+| The welcome gift has "no claim button" | `2026-12-11-return-coins.md` §1 | D3 |
+| The gift "under reduced motion simply stays until the island next opens" | `2026-12-11-return-coins.md` §1 | B5 |
+| "The only boost is the optional garden doubler ad"; the doubler shows on about one garden in five | `world-economy.md` §1, §7 | D3 |
+| "Unaffordable spots stay plain grass… a glow always means you can do this now", every affordable spot glows | `world-economy.md` §7 | B3 |
+| "Finished": Continue stays, disabled, "Every garden glows / More gardens on the way" | `2026-12-11-island-home.md` decision 7 | B4 |
+| Intro "about 3 s, a tap skips it" | `2026-11-28-home-screen.md` Order | D1 |
+| The board keeps ink and wash and does not sit on an island (round 1 set aside) | `garden-worlds.md` decision log 2026-12-12; `2026-12-12-board-colours.md` | E4, only if Michael picks it |
 
 ## Corrections after reading the code
-
-Three of the critique's points look different once the code is read:
 
 - **"Restore" on the plant sheet is not a button.** It is the spot's band label (Restore, Grow or
   Wonder, `plantSheet.ts` `BANDS`). The problem is that nothing explains it. Slice A2 adds the
@@ -32,14 +53,20 @@ Three of the critique's points look different once the code is read:
   that break the flat style. Ask before changing them (question 1).
 - **The home showing the Orchard while Glade gardens play** is already covered by the Glade plan
   (A5 world flight, B and C the island). Nothing to do here.
-
-The hint and "New:" titles are red because the status card's `glow` tone uses `--ff-seal-ink`
-(`game.css`, `.ff-status[data-tone='glow']`). Real rule breaks use the `warn` tone. Slice C2 is
-about colour only.
+- **The red titles are the `glow` tone,** which colours the title with `--ff-seal-ink`
+  (`game.css`, `.ff-status[data-tone='glow']`). It covers hints, chapter intros ("New:"), and the
+  tips `locked`, `tip-hold` and `tip-cross`. Real rule breaks use `warn` (`--ff-rose-spiral`).
+  Slice C2 is about colour only.
+- **Settings' Done is already sticky** (`game.css` `.ff-sheet .ff-sheet-done`). Text shows past it
+  because the sheet's bottom padding lies under it and only a 12 px shadow covers what's above.
+- **The jar already counts in words** ("N of M fireflies left", `screen.ts`) and its lantern already
+  fills. C3 only drops the slots above 10.
+- **Blank bushes first appear in chapter 1, garden 7** (`c1-teach-2`), not chapter 2.
 
 ## Questions to ask Michael
 
-A recommendation for each. Record the answer here before the slice that needs it.
+A recommendation for each. Record the answer here before the slice that needs it; a slice marked
+"blocked on Qn" waits for it.
 
 1. **The Glade's spore drifts (E9).** Keep them as picked, or thin the loose specks so the plume
    reads flatter? Recommended: keep them, and thin the specks only if a side-by-side with the
@@ -48,201 +75,290 @@ A recommendation for each. Record the answer here before the slice that needs it
    gold pill with ink text? Recommended: mock both on the settings sheet and pick.
 3. **How the running number looks (C1).** Recommended: three takes on the play screen at 360 px:
    a small "No. 155" under the title, a seal-style tag beside it, and a number in the top bar. All
-   keep the status card's height.
-4. **The game's wordmark (D1, B8).** The intro and the home need a title treatment. Recommended:
-   three wordmark takes in `art/wordmark/` (Young Serif set by hand, a firefly as a dot, the
-   paper-and-ink seal), on the full-bloom island.
-5. **How much each new double pays (D3).** Recommended: let the model decide. The plant sheet's
-   video pays a fixed amount (start at 30, one Medium garden's pay three times over). The welcome
-   gift and the daily double their own amounts. Then re-run the price search and keep the targets
-   in `tests/economy.test.ts`.
-6. **The board on an island slab (E4).** This is the biggest change to the look. Recommended: mock
-   it as round 3 of `art/board-look/` before any code. It keeps the lit paper tile, which rounds 1
-   and 2 showed must stay.
+   keep the title on one line.
+4. **The game's wordmark (D1, B8).** Recommended: three wordmark takes in `art/wordmark/` (Young
+   Serif set by hand, a firefly as a dot, the paper-and-ink seal), on the full-bloom island.
+5. **How much each new double pays, and how often (D3).** Recommended:
+   - The plant sheet's video: +30, at most once a day, offered only when the shortfall is 30 or
+     less, so one video always makes the spot affordable.
+   - The welcome double: doubles the gift (+10), once per gift.
+   - Today's garden: doubles its 25, at most every other day, and never right after a garden
+     doubler.
+   - Then re-run the price search and keep the targets in `tests/economy.test.ts`.
+6. **The board on an island slab (E3, E4).** This reopens the 12 Dec pick that the board keeps ink
+   and wash and does not sit on an island. Recommended: mock it as round 3 of `art/board-look/`,
+   keeping the lit paper tile, and change nothing unless round 3 wins.
 7. **When Play log leaves Settings (A3).** It is tester tooling. Recommended: keep it while
-   friends test; behind a build flag, it is off for the portal release.
+   friends test; behind a build flag, off for the portal release.
+8. **Which red wins (E5).** Paper text on the cap's pink is 2.6:1, below the 4.5:1 rule; turning
+   the cap seal red changes the island palette and the hint halo. Recommended: keep `--ff-seal` for
+   the button, deepen the cap slightly toward it, and leave Expert's red difficulty word as it is.
+9. **Ad prompts a day (D3).** With the garden, chapter, plant, welcome and daily offers, a
+   returning player could see several optional videos a day; the project plan says "monetize
+   lightly". Recommended: at most one new-style offer (plant, welcome, daily) shown per visit.
 
 ## Slices
 
 Order: A (bugs and words, no design needed), then B and C (the home and the garden), then D
 (coins and the intro, which touch the economy and ads), then E (the look, which needs mocks
-first). Each slice is checked off when it lands with its evidence. The rules from CLAUDE.md still
-hold for every slice:
+first). D3 lands before the Glade is priced (`2026-12-12-mushroom-glade.md` slice C), so the Glade
+is priced once, on the new economy. Each slice is checked off when it lands with its evidence. The
+rules from CLAUDE.md still hold for every slice:
 
-- The status card and complete card keep their height (the e2e checks at 320 and 360 px).
-- Every animation has a reduced-motion path.
-- Colours and fonts come from tokens only.
+- The status card and complete card keep their height (the e2e checks at 320 and 360 px); the
+  title keeps one line, since a resize cancels a firefly in flight.
+- Every animation has a reduced-motion path (`motion-css.test.ts`).
+- Colours and fonts come from tokens only; every new colour pair goes in the contrast ratchet.
+- Every new control has a spoken name, works from the keyboard, and needs no hover.
 - Reviews run before each commit.
 
 ### A. Bugs and words
 
-- [ ] **A1 Settings: Done gets a solid footer.** Today Done is the last child of the scrolling
-  `.ff-sheet` (`sheets.ts:302`), so text scrolls under it and shows past it (screens 02, 03, 20).
-  Put Done in a footer that doesn't scroll, on paper, with the body scrolling above it. Same for
-  any sheet taller than the screen.
+- [ ] **A1 Settings: Done gets a solid footer.** Done is already sticky, but the sheet's bottom
+  padding (`max(26px, safe-area)`) lies under it, so text shows past it (screens 02, 03, 20). Put
+  Done in a footer that doesn't scroll, on opaque paper, with the body scrolling above it; drop the
+  old sticky rule and its shadow. Same for any sheet taller than the screen.
   - e2e: at 390 × 844 and 320 × 568, Done's box overlaps no text, and the last line of the play
     log scrolls fully into view above it.
 - [ ] **A2 Player-facing words.**
   - Island banner and dot labels (`island.ts:897`, `:1275`): "Planned" becomes "Finish the Rose
     Bed to cross" (named from the island before it), and "Not yet designed" becomes "More to come".
+    Tests: `smoke.spec.ts` 1733, 1749, 1783, 1788, 1824.
   - "this build" becomes "so far" (`app.ts:954`, `complete.ts:127`, `status.ts:199`).
   - Garden code, before a garden grows (`sheets.ts:408`): the disabled "Grow a garden first"
     becomes a line, "Your code appears once a garden glows", with no dead button.
-  - Reduce motion's "Device" becomes "Match my device".
+  - Reduce motion's "Device" becomes "Match my device" only if it fits one of three equal segments
+    at 320 px (about 90 px each); otherwise "System".
   - The plant sheet's band label gets one line under the title: "Restore: mends the island" /
     "Grow: makes it yours" / "Wonder: something to save for".
-  - Arriving on a new island after the world flight, the home card stops saying "Welcome back!"
-    (`home.ts`). The new line: "A new island! The Orchard's gardens are waiting."
-  - Today's garden is titled "Today's garden", not its area's name (screen 29).
+  - Arriving on a new island after the world flight: today the `next` case says "Welcome back!"
+    (`home.ts`). Add a home-start kind for a first visit to an island (keyed off the worlds seen):
+    title "A new island!", line "The Orchard's gardens are waiting." (both within `HOME_LIMITS`).
+    Tests: `home.test.ts`, and the "Welcome back!" asserts in `smoke.spec.ts` (1164, 1565) if those
+    paths change.
+  - Today's garden is titled "Today's garden", not its area's name (`app.ts:1447`, screen 29).
   - Today's garden's complete card stops saying it twice. Title: "Today's garden is glowing!";
     sub: the time.
-- [ ] **A3 Play log behind a build flag.** On in the friends build, off in the portal release
-  (question 7). The settings sheet loses a section in release.
+- [ ] **A3 Play log behind a build flag** (blocked on Q7). There is one production build today;
+  the only mode branch is `e2e`. Add a Vite define or mode for the friends build. The e2e build
+  keeps the play log, which its tests use. The settings sheet loses a section in release.
 - [ ] **A4 Labels that wrap.**
   - "Finish the chapter" wraps in the complete card's button (screen 22). Shorten it to "Finish
-    chapter", or give the button the row's width when it is the only forward action.
-  - "Hint · 2 free" wraps on phones. Put the free count in a badge on the button's corner.
+    chapter", or give the button the row's width when it is the only forward action. Tests:
+    `smoke.spec.ts` 1060, 1067; `screens.capture.ts` 234, 236.
+  - "Hint · 2 free" wraps on phones. Put the free count in a badge on the button's corner; the
+    count stays in the button's spoken label.
   - Check both at 320 px.
 
 ### B. The home screen
 
-- [ ] **B1 The top card follows the camera.**
-  - When the island nearest the centre isn't the current one, the card shrinks to a pill with the
-    place and its glow count.
-  - In map view the card hides, as the stones and spots already do.
-  - It comes back when the camera returns home.
-  - e2e: pan to the Orchard and the card is collapsed; Home brings it back.
-- [ ] **B2 The greeting once per visit.**
-  - The full card (place, Pip's greeting, line, glow, Chapters) shows as the home opens.
-  - After the first pan or any opened sheet, it collapses to place, glow and Chapters for the rest
-    of the visit.
+- [ ] **B0 One state table for the home card.** Before B1, B2, B9 and B10, write the card's states
+  into this plan and `garden-worlds.md`:
+
+  | State | When | Shows |
+  | --- | --- | --- |
+  | Full | The home opens | Place, Pip's greeting, line, glow count, main button, Chapters |
+  | Collapsed | After the first pan or opened sheet, this visit | Place, glow count, main button, Chapters |
+  | Pill | The island nearest the centre isn't the current one | That island's name and glow count; replaces the existing banner (`island.ts:866-904`) |
+  | Map | Map view | Collapsed; the glow count and Chapters stay reachable |
+  | Hidden | The chapter list, or the chapter, island or ending card is up | Nothing |
+
+  Returning home from Pill goes to Collapsed. A change of state never moves the camera or pushes
+  stones under the card (`placeIsland` fits around the card's height): an e2e checks both.
+  Collapse is instant under reduced motion, and each state keeps the card's spoken name.
+- [ ] **B1 The top card follows the camera** (the Pill row). e2e: pan to the Orchard and the card
+  is a pill; Home brings back the collapsed card.
+- [ ] **B2 The greeting once per visit** (the Full and Collapsed rows).
 - [ ] **B3 Plant spots stop swamping the island.**
-  - One spot glows: the cheapest affordable one, restore spots first.
-  - The others hide until the player taps a Plant button by the coins (the sprout badge becomes
-    that button). Then every open spot shows, and a tap anywhere else hides them again.
+  - By default one spot glows: the cheapest affordable one, restore spots first (a new band sort;
+    today spots sort by price only, `planted.ts`, `app.ts:1213-1231`).
+  - The others show when the player taps the Plant button by the coins (the sprout becomes that
+    button, with `aria-expanded` and a label). It shows whenever any spot is open, after garden 1
+    (D2), not only when one is affordable (`island.ts:417` hides it today), so a short player can
+    reach the plant sheet's video (D3). Shown spots: affordable ones glow, the rest are quiet. A
+    tap elsewhere hides them; a drag (free panning) does not.
   - All spots hide during a world flight (screen 32).
   - The rings themselves are replaced in E6.
-  - e2e: with 215 coins, at most one spot glows by default.
-- [ ] **B4 The rest state.** When every garden glows, Today's garden becomes the main button, and
-  the old main button goes (`home.ts:59`, `island.ts` disabled Continue).
+  - e2e: with 215 coins, at most one spot glows by default. Update the planting steps that click
+    spots directly (`smoke.spec.ts` 596-703: tree-1, bed-1, row-1, windmill) to open the Plant
+    button first.
+- [ ] **B4 The rest state.** When every garden glows, Today's garden becomes the main button and
+  the disabled Continue goes (`home.ts:59`, `island.ts:320`). Once today's garden is solved, the
+  main button reads "A new garden tomorrow", disabled, and focus goes to Settings, as decision 7
+  did. Tests: `home.test.ts` `finished`, `smoke.spec.ts` 1192-1193.
 - [ ] **B5 The welcome gift waits.**
   - "+10 from the fireflies" stays until the first tap or 8 s, not 4.2 s (`game.css`
-    `.ff-home-gift`).
-  - The coins count up while it shows. Under reduced motion it is shown, then removed on the first
-    tap.
-- [ ] **B6 The dot nav says what it is.** The current island's name sits under its dot. Long-press
-  or hover on any dot shows its name (the aria labels exist already).
+    `.ff-home-gift`). If D3's welcome double is on offer, its control stays until the island closes
+    (no timers).
+  - The coins count up while it shows. Under reduced motion it shows without the count, and goes on
+    the first tap.
+- [ ] **B6 The dot nav says what it is.** The current island's name sits under its dot, always
+  visible (no hover needed). Long-press shows any dot's name and doesn't fire its jump.
 - [ ] **B7 Chapter stones you can see.**
   - Mock first, on the island board in `art/island/`: stones bigger, numbered and lit as chapters
     finish.
-  - During the stone-to-stone flight the camera eases toward the flier.
+  - During the stone-to-stone flight the camera eases toward the flier; under reduced motion it
+    cuts to its end.
   - Screen 24's moment must read at 360 px.
-- [ ] **B8 The game's name on the home.** The wordmark (question 4) sits above the card on first
-  launch and in the intro. On later visits it is small, in the card's head, or absent; Michael
-  picks with the mock.
-- [ ] **B9 The chapter list replaces the card.** It doesn't stack under it (screen 12); Escape or
-  Chapters again brings the card back.
-- [ ] **B10 Cards hide the home card.** While the chapter, island or ending card is up, the home's
-  top card hides (screens 23, 31, 36). It comes back when the card goes.
+- [ ] **B9 The chapter list replaces the card** (the Hidden row). It doesn't stack under it
+  (screen 12); Escape or Chapters again brings the card back.
+- [ ] **B10 Cards hide the home card** (the Hidden row; screens 23, 31, 36).
 
 ### C. The garden screen
 
-- [ ] **C1 One number per garden.**
+- [ ] **C1 One number per garden** (blocked on Q3).
   - The title becomes chapter and place ("Chapter 2 · Garden 3"), with the running number small
-    and stylized (question 3) (`status.ts:228`).
+    and stylized (`status.ts:228`). The title is the `h1.ff-title` above the status card
+    (`screen.ts`): check it fits one line at 320 and 360 px, the side column keeps its height, and
+    the moon, placed against the title's last letter, still sits right.
   - The top bar keeps the difficulty and the dots but drops "1 of 10", which the title now says.
-  - The journal's 1 to 10 already match.
-  - Status card height check at 320 and 360 px; the spoken label updates too.
+  - Every other place a garden number shows picks one form: the complete title ("Garden 155 is
+    glowing!"), Continue's "Back to garden N", the journal, the bonus and daily titles, and the
+    spoken labels.
+  - Tests: `status.test.ts:72`; `smoke.spec.ts` "every garden shows its running number…"
+    (1636-1663).
 - [ ] **C2 Red only for real mistakes.**
-  - The `glow` tone (hints, tips, "New:" lines) takes ink for the title, with a gold mark beside it
-    for news.
+  - The `glow` tone (hints, tips, chapter intros) takes ink for the title, with a mark beside it
+    for news. The mark is deep gold or an outlined gold: `--ff-gold` on paper is 1.3:1, and graphics
+    need 3:1.
   - `warn` keeps red.
-  - Contrast ratchet in `tests/contrast.test.ts`.
+  - Contrast ratchet in `tests/contrast.test.ts`; status card height check at 320 and 360 px.
 - [ ] **C3 A jar that counts for you.**
   - Up to 10 fireflies: the circles, as today.
-  - Above 10: one row, a filling jar and "20 of 23 left" (`screen.ts` slots).
-  - Status card height check.
+  - Above 10: the slots go; the filling lantern and its "N of M fireflies left" stay (they exist
+    already, `screen.ts`). The jar's spoken label keeps the count.
+  - Status card height check; reduced motion still shows the fill.
 - [ ] **C4 The complete card says less.**
-  - Drop "Chapter 1, garden 5 of 10" (the top bar says it); keep the time.
-  - The first time a leaf is earned, a line under the coins: "Leaf: solved with no hints".
-  - Complete card height check.
+  - Drop "Chapter 1, garden 5 of 10" (the title says it after C1, so C4 lands after C1); keep the
+    time. In the wide band the title hides under the complete card (`screen.ts`), so keep the line
+    there or keep the title visible.
+  - The first time a leaf is earned, a line under the coins: "Leaf: solved with no hints". It shares
+    one reserved line with D2's "Pip's gift" (the gift wins on garden 1, the leaf line shows the
+    next time).
+  - Complete card height check at 320 and 360 px. Tests: `status.test.ts` 92-95 (`completeLine`).
 - [ ] **C5 Laptop layout.**
-  - The wide band keeps the phone's button order: Undo, Reset, Hint.
+  - The wide band keeps the phone's button order: Undo, Reset, Hint (`screen.ts` prepends Hint
+    today).
   - The side panel's gear goes beside the coins, and the moon clears the progress dashes
     (screen 39).
   - The wide home brings the card and the main button together on one side (screen 38).
 - [ ] **C6 Dark tiles stand off the night.** Raise the dark tile's contrast against the play
-  screen's sky in every world's tint (`BOARD_TINT_TOKENS`), checked by the contrast ratchet. It
-  may fold into E4.
+  screen's sky in every world's tint (`BOARD_TINT_TOKENS`), checked by the contrast ratchet. Runs
+  after the E4 decision (Q6), which may absorb it.
 - [ ] **C7 Big gardens on phones (investigate).**
   - A 10 × 10 garden at 390 px puts clue numbers near 10 px (screen 17).
   - Measure the smallest clue number across the launch pack at 320 and 390 px.
   - If it is under about 13 px, propose a floor (bigger digits on the bush, or less margin around
     the board) and ask.
 - [ ] **C8 Blank bushes taught?**
-  - Bushes with no number first show in chapter 2's opening garden (screen 25) without a line about
+  - Bushes with no number first appear in chapter 1, garden 7 (`c1-teach-2`), with no line about
     them.
-  - Check the pack for where they first appear; if no line teaches them, add one to that garden's
-    opening (`teach.ts`) and measure it against the card.
+  - Teach them with a one-time tip on the first garden that has one: a new `TipId` in `teach.ts`,
+    added to the save's `TIP_IDS` validation (`save.ts`, `save.test.ts`). Chapter openings come from
+    the manifest's `intro`, generated by `scripts/launch-plan.ts`; chapter 1 has none, so a tip is
+    the lighter change. Measure it against the status card.
 
 ### D. First launch, starting coins and the coin double
 
-- [ ] **D1 The intro.**
+- [ ] **D1 The intro** (blocked on Q4).
   - **Art:** the Rose Bed with every spot planted in its first look, drawn by the island renderer
     from a full `planted` map, plus the wordmark.
   - **Sequence:** the full-bloom island with the title (about 2 s) fades over about 1.5 s to the
     bare island, then the home card arrives with Pip's line.
-  - **Rules:** first launch only (a saved flag). A tap skips to the end. Reduced motion is a single
-    crossfade. Nothing plays when a save already exists.
-  - **Portal timing:** the intro shows before `gameplayStart`, and the button is reachable within
-    6 s.
-  - **Evidence:** a clip, the reduced-motion path, and e2e: the first launch shows the title, a tap
-    skips, a reload doesn't replay.
+  - **Rules:** first launch only (a saved flag, parsed as untrusted). A tap, Enter, Space or Escape
+    skips to the end from the first frame. It is announced, and the home behind it is inert while
+    it plays. Reduced motion is a single crossfade. Nothing plays when a save already exists. Audio
+    stays silent until the first gesture.
+  - **Portal timing:** `gameplayStart` comes later (when solving starts), so the risks are time to
+    first interaction and load. Measure the bake of both islands on a throttled CPU (a painter took
+    1.5 to 2 s on a mid phone); the Phase 3 adapter reports loading finished at the first frame,
+    not the intro's end.
+  - **Tests:** a test hook or setting skips the intro in e2e and in `npm run screens`. e2e: the
+    first launch shows the title, a tap skips, a reload doesn't replay.
+  - **Evidence:** a clip and the reduced-motion path.
+  - `/security-review` (storage).
+- [ ] **B8 The game's name on the home** (blocked on Q4; lands with D1). The wordmark sits above the
+  card on first launch and in the intro. On later visits it is small, in the card's head, or
+  absent; Michael picks with the mock.
 - [ ] **D2 Starting coins after garden 1.**
   - The wallet credits `startingCoins` with why `start` on the first garden's solve, not on the
-    first open (`wallet.ts:36`). The complete card shows it as Pip's gift.
-  - Plant spots and the sprout button stay hidden until then.
-  - **Old saves:** a save that already holds its start coins never gets them again (the `start`
-    event is in its log, or a saved flag).
-  - **The model:** `building.ts` moves day 0's start earning to after garden 1. The target "a
-    first piece by the third garden" must still hold.
-  - Update the e2e tests that expect `startingCoins` at launch.
-- [ ] **D3 The double moves and spreads.**
-  - **Off the island card:** the chapter card hides its double when it ends an island (Build the
-    bridge) and at the build's end (`chapter.ts`).
-  - **Plant sheet when short:** under a spot's price, "You need 15 more. Watch a video for +30",
-    shown only when an ad can load.
-  - **Welcome gift:** "+10 from the fireflies · Watch to double" beside the gift.
-  - **Today's garden:** the complete card's doubler, as on every fifth main-path garden.
+    first open (`wallet.ts:36`). The complete card shows it as Pip's gift, on the line it shares
+    with C4's leaf line.
+  - Plant spots and the Plant button stay hidden until then.
+  - **Old saves:** the save keeps no coin history, and the event log is capped at 2000, so neither
+    can show "already given". Rule: a new saved flag records the gift; a save that has a wallet but
+    no flag counts as already given (every existing save got its coins at construction, solved or
+    not). The flag is validated in `parseSave` with `save.test.ts` coverage, and garden codes
+    (`gardenCode.ts`) carry it so a code moved to a fresh device neither misses nor repeats it.
+  - **The model:** `building.ts` moves day 0's start earning to after garden 1. The target "a first
+    piece by the third garden" must still hold; add the new promise as its own test: about every
+    player can plant right after garden 1.
+  - **Tests to update:** `state.test.ts:321-322` (start coins at construction); `smoke.spec.ts`
+    101, 117, 290, 299-312, 516-526 (the path affordable on a fresh launch), 728, 749, 759, 1673.
+    Add a complete-card height e2e at 320 and 360 px with the gift line.
+  - `/security-review` (storage, garden codes).
+- [ ] **D3 The double moves and spreads** (blocked on Q5 and Q9).
+  - **Off the island card:** the decision is in `app.ts` (the island and ending cards, `doubler:
+    this.platform.rewardedAds && bonus > 0`, around 962 and 975); drop it there when the card ends
+    an island (Build the bridge) or the build. `chapter.ts` only draws it. Update the captions in
+    `screens.capture.ts` (240, 299).
+  - **Plant sheet when short:** under a spot's price, "You need 15 more. Watch a video for +30".
+    Capped (Q5), with the day it was last used saved device-only like `giftDay` and parsed as
+    untrusted.
+  - **Welcome gift:** its own control beside the gift (the chip is `pointer-events: none` and
+    already shortens at 320 px): 44 px tall, labelled, staying until the island closes. The offer is
+    saved once per gift, so a reload or an ad that finishes after it has gone pays nothing. Moving
+    on is the decline, as with the garden doubler. Measured at 320 px.
+  - **Today's garden:** the complete card's doubler, on the rhythm in Q5. It needs its own wallet
+    method (`creditGardenDoubler` logs `garden-doubler`) and its own offer state (`gardenOffered`
+    only covers first main solves).
   - **Logging:** new `OFFER_KINDS` and `COIN_WHYS` in `packages/core/src/events.ts`
-    (`plant-video`, `welcome-doubler`, `daily-doubler`), validated, with `events.test.ts`.
-  - **Ad rules:** never in the same break as a midgame ad; offered only when an ad can load;
-    "No thanks" the same size.
-  - **The model:** add each source to `players.ts` and `building.ts` with the profiles' `adTake`,
-    re-run the price search (`world-economy.md`, method D), and keep every target in
-    `tests/economy.test.ts` (prices may move; record them).
-  - **Reviews:** `/security-review` (ads, storage).
+    (`plant-video`, `welcome-doubler`, `daily-doubler`), validated, with `events.test.ts`; update
+    `docs/references/analytics.md`.
+  - **Ad readiness:** `Platform` has only `rewardedAds`, a build-level flag. Add a readiness check
+    (for example `rewardedReady()`, inside `platform/` per the ratchet) and use it for every
+    rewarded offer, old and new; note it in ARCHITECTURE. Each offer gets a midgame-skip flag like
+    `gardenOffered`, for Phase 3's midgame ads.
+  - **The model:**
+    - Add `plant-video`, `welcome-doubler` and `daily-doubler` to `CoinSource` (`building.ts`).
+    - Welcome and daily doubles are per-day earnings × `adTake`.
+    - The plant video can't be simulated inside `playBuilder`, which earns before `buyPieces`
+      spends. Model it as a capped per-day earning × `adTake`, and record that approximation in
+      `world-economy.md` §6.
+    - Stop paying `chapterDoubler` when a chapter ends an island and at the build's end
+      (`building.ts` pays it at every chapter end today).
+    - Re-run the price search (`world-economy.md`, method D). The Rose Bed's on-time share (51%,
+      bounds 0.4 to 0.65) will rise, so expect new prices in `state/island/catalog.ts` for the Rose
+      Bed and the Orchard, put late (chapter 4 and 5 spots) as §5 says, and a new
+      `reports/build-economy.json`.
+    - Report each profile's on-time share before and after. Per-day extras favour slow players
+      (puzzlers and experts are near 30% today); ask Michael if they drop more than a few points.
+  - **Ad rules:** optional and rewarded only; never in the same break as a midgame ad; offered only
+    when an ad is ready. Add the new placements to the ad table in "Firefly Garden Project Plan.md".
+  - `/security-review` (ads, storage).
 
 ### E. The look: islands, board, cards and sheets
 
 Mock before code. Each mock goes in `art/` and Michael picks, as with the board colours.
 
-- [ ] **E1 No black on screen.**
+- [ ] **E1 No black on screen** (blocked on Q2).
   - Chrome outlines and selected segments move from `--ff-sumi` to a plum chrome line (a new
-    token, a deep shade like the island's `outline`), with paper text on plum where selected
-    (question 2).
+    token, a deep shade like the island's `outline`), with paper text on plum where selected.
   - The board's own ink is already tinted per world and stays.
   - Contrast ratchet for every new pair.
 - [ ] **E2 Grain only on big cards.** The status, complete, chapter and plant cards and the sheets
-  keep the paper grain. Pills and buttons go flat paper.
-- [ ] **E3 Tiles lit from the upper left.** Each board tile gets a thin lit edge on its left and a
-  shaded one on its right, like the island blocks, baked per size in `view/art/`. Mock in
-  `art/board-look/` round 3 alongside E4.
-- [ ] **E4 The board on an island slab (question 6).** The board sits on a stepped slab in the
-  world's stone colours, under the island's sky with its stars, instead of the separate hills and
-  motes. On tall phones a blurred island can show behind it. The lit paper tile stays.
-- [ ] **E5 One red.** The primary button's red matches the mushroom cottage's cap (one token for
-  both); no red text apart from `warn`.
+  keep the paper grain. Pills and buttons go flat paper (`game.css` grain rule covers them today).
+- [ ] **E3 Tiles lit from the upper left** (blocked on Q6). Each board tile gets a thin lit edge on
+  its left and a shaded one on its right, like the island blocks, baked per size in `view/art/`.
+  Mock in `art/board-look/` round 3 alongside E4.
+- [ ] **E4 The board on an island slab** (proposal; blocked on Q6). The board sits on a stepped
+  slab in the world's stone colours, under the island's sky with its stars, instead of the separate
+  hills and motes. On tall phones a blurred island can show behind it. The lit paper tile stays.
+  If it wins, update `garden-worlds.md` (decision log, question 3) and `board-colours.md`.
+- [ ] **E5 One red** (blocked on Q8). One token for the primary button and the mushroom cottage's
+  cap, with `--ff-on-seal` on it at 4.5:1 and the hint halo checked on dusk. No red text apart from
+  `warn` and Expert's difficulty word (by design, `--ff-level-expert-text`, `smoke.spec.ts:1648`).
+  Mocked with E1.
 - [ ] **E6 Plant spots drawn as part of the island.** Small stakes or seed markers in the island's
   style replace the dashed gold rings, and one glows (B3). Mock on the island board; check them in
   clusters, as the placement rules ask.
@@ -250,20 +366,27 @@ Mock before code. Each mock goes in `art/` and Michael picks, as with the board 
   (`game.css:361`).
 - [ ] **E8 One way to close.** Bottom sheets close with Not now or Done at the bottom; full pages
   (the journal) with ✕. Write it into `docs/design/assets.md` and make the sheets match.
-- [ ] **E9 The Glade's spore drifts.** Only if Michael asks (question 1).
+- [ ] **E9 The Glade's spore drifts.** Only if Michael asks (Q1).
 
 ### F. Evidence and the board
 
 - [ ] **F1 The capture covers the new screens.** Add a `shot()` for each new screen and re-run
   `npm run screens`:
   - the intro, its first frame and its last;
-  - the plant sheet when short;
-  - the welcome gift with its double;
-  - the daily's doubler;
-  - the collapsed home card;
+  - the settings footer (A1), and settings without the play log (A3);
+  - each home card state (B0), the rest state (B4) and the chapter list (B9);
   - the Plant button showing every spot;
-  - the new garden title.
+  - the wordmark home (B8);
+  - the new garden title, and a jar above 10 fireflies (C3);
+  - the plant sheet when short, the welcome gift with its double, and the daily's doubler.
 - [ ] **F2 The board refreshed.** Swap each changed screenshot in place, keeping Michael's
   feedback. Move each verdict in the critique table as its fix lands.
-- [ ] **F3 Living docs.** Update CHANGELOG, ARCHITECTURE and ROADMAP as slices land, and
-  `assets.md` and `garden-worlds.md` for E.
+- [ ] **F3 Living docs.** Update CHANGELOG, ARCHITECTURE and ROADMAP as slices land, and every doc
+  in "Earlier decisions these change" with its slice:
+  - `world-economy.md` §§1, 3-7, 9 (prices, the plant video approximation, the glow rule);
+  - `2026-12-11-building-economy.md` (decision 5, target 1);
+  - `2026-12-11-return-coins.md` (§1, §3);
+  - `2026-12-11-island-home.md` (decision 7) and `2026-11-28-home-screen.md` (the intro line);
+  - the ad-placements table in "Firefly Garden Project Plan.md";
+  - `docs/references/analytics.md` (coin whys, offer kinds, any intro event);
+  - `assets.md` (E8, E5) and `garden-worlds.md` (B0, and E if it changes the look).
