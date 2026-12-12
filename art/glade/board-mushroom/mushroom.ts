@@ -12,7 +12,7 @@ type Css = Palette['css'];
 /** The mock's mushroom colours (assets.md "fungus"), read from the page's CSS like the tokens. */
 export type Fungus = {
   rust: string; rustLo: string; lilac: string; lilacLo: string; orange: string; orangeLo: string;
-  pink: string; sage: string; stem: string; stemLo: string; gill: string; spore: string; sporeWash: string;
+  pink: string; sage: string; grey: string; greyLo: string; stem: string; stemLo: string; gill: string; spore: string; sporeWash: string;
 };
 
 export function readFungus(): Fungus {
@@ -20,7 +20,7 @@ export function readFungus(): Fungus {
   const v = (n: string) => s.getPropertyValue(`--mock-${n}`).trim();
   return {
     rust: v('rust'), rustLo: v('rust-lo'), lilac: v('lilac'), lilacLo: v('lilac-lo'), orange: v('orange'),
-    orangeLo: v('orange-lo'), pink: v('pink'), sage: v('sage'), stem: v('stem'), stemLo: v('stem-lo'),
+    orangeLo: v('orange-lo'), pink: v('pink'), sage: v('sage'), grey: v('grey'), greyLo: v('grey-lo'), stem: v('stem'), stemLo: v('stem-lo'),
     gill: v('gill'), spore: v('spore'), sporeWash: v('spore-wash'),
   };
 }
