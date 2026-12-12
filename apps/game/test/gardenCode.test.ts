@@ -28,7 +28,7 @@ function garden(): SaveData {
     playedReserve: new Set(), quitMain: new Set(),
     current: { levelId: id, key: catalog.levelKey(id), reason: 'main', placed: [solution[1]!], locked: [solution[0]!], crossed: [], marks: [], seconds: 12, placements: 3, undos: 1, restarts: 0, hints: 1, priorHints: 0 },
     parked: [], settings: { sound: false, motion: 'off', vibration: false }, tips: new Set(['cross']), mapSeen: new Set(), worldsSeen: new Set(), leaves: new Set(catalog.mainPath.slice(0, 2)), giftDay: '2026-12-10', dailyDone: null, daily: null, dailyDay: null,
-    planted: new Map([['bed-1', 'bloom']]),
+    planted: new Map([['rose-bed', new Map([['bed-1', 'bloom']])], ['orchard', new Map([['row-1', 'pear']])]]),
   };
 }
 

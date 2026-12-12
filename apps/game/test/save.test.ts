@@ -5,7 +5,7 @@ import { cellCoord, createRng } from '@firefly/core';
 import { PLAYED_CHAPTERS } from '../src/build.ts';
 import { createCatalog } from '../src/state/catalog.ts';
 import { DEFAULT_SETTINGS, MAX_COINS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, plantOpen, SAVE_VERSION, serializeSave, worldFinished } from '../src/state/save.ts';
-import { ROSE_BED } from '../src/state/island/catalog.ts';
+import { ORCHARD, ROSE_BED } from '../src/state/island/catalog.ts';
 import type { SaveData } from '../src/state/save.ts';
 import { TIP_IDS } from '../src/state/teach.ts';
 import { Play } from '../src/state/play.ts';
@@ -50,7 +50,7 @@ function good(): SaveData {
     daily: { levelId: daily, key: catalog.levelKey(daily), reason: 'daily', placed: [catalog.board(daily).paths.find((c) => catalog.solution(daily).has(c) && !catalog.board(daily).lantern[c])!],
       locked: [], crossed: [], marks: [], seconds: 40, placements: 2, undos: 0, restarts: 0, hints: 0, priorHints: 0 },
     dailyDay: '2026-12-10',
-    planted: new Map([['path', 'gravel'], ['tree-1', 'round']]),
+    planted: new Map([['rose-bed', new Map([['path', 'gravel'], ['tree-1', 'round']])], ['orchard', new Map([['row-1', 'plum'], ['well', 'stone']])]]),
   };
 }
 
@@ -83,21 +83,62 @@ describe('planted pieces', () => {
     expect(JSON.parse(serializeSave({ ...good(), planted: null }, catalog))).not.toHaveProperty('planted');
   });
 
-  it('drops an unknown look and an unknown spot, and keeps a later chapter\'s planting (paid for, never taken back)', () => {
-    // Only four of chapter 1's gardens are solved, yet the chapter 4 tree stays planted.
+  it('keeps each island\'s planting, written back as it was read', () => {
+    const { data, problems } = parseSave(serializeSave(good(), catalog), catalog, NOW, fresh);
+    expect(problems).toEqual([]);
+    expect(data!.planted).toEqual(good().planted);
+    expect(JSON.parse(serializeSave(good(), catalog)).planted).toEqual({ 'rose-bed': { path: 'gravel', 'tree-1': 'round' }, orchard: { well: 'stone', 'row-1': 'plum' } });
+  });
+
+  it('migrates a save from before the Orchard: its flat planting is the Rose Bed\'s', () => {
+    // Only four of chapter 1's gardens are solved, yet the chapter 4 tree stays planted (paid for, never taken back).
     const { data, problems } = parseSave(tamper((o) => { o.planted = { path: 'gravel', 'tree-4': 'round', 'bed-1': 'lava', moat: 'deep' }; }), catalog, NOW, fresh);
-    expect([...data!.planted!]).toEqual([['path', 'gravel'], ['tree-4', 'round']]);
+    expect([...data!.planted!.keys()]).toEqual(['rose-bed']);
+    expect([...data!.planted!.get('rose-bed')!]).toEqual([['path', 'gravel'], ['tree-4', 'round']]);
     expect(problems).toEqual(expect.arrayContaining(['planted.bed-1: not one of its looks; dropped', 'planted: dropped 1 unknown spots']));
+    // One broken entry in an old save drops that entry alone, not the whole planting.
+    const broken = parseSave(tamper((o) => { o.planted = { path: 'gravel', 'tree-1': 5, 'bed-1': ['x'] }; }), catalog, NOW, fresh);
+    expect([...broken.data!.planted!.get('rose-bed')!]).toEqual([['path', 'gravel']]);
+    // An old save that had planted nothing yet plants nothing (and is not seeded again).
+    expect(parseSave(tamper((o) => { o.planted = {}; }), catalog, NOW, fresh).data!.planted!.size).toBe(0);
+  });
+
+  it('checks each island against its own spots and catalog: another island\'s spot, a look it lacks, an unknown island', () => {
+    const { data, problems } = parseSave(tamper((o) => {
+      o.planted = { 'rose-bed': { path: 'gravel', well: 'stone' }, orchard: { well: 'stone', path: 'gravel', 'row-1': 'roses', lamps: 'round' }, atlantis: { path: 'gravel' }, '???': {} };
+    }), catalog, NOW, fresh);
+    expect([...data!.planted!.get('rose-bed')!]).toEqual([['path', 'gravel']]);
+    // The Orchard's lamps stand on its path, which isn't planted (gravel is the Rose Bed's look).
+    expect([...data!.planted!.get('orchard')!]).toEqual([['well', 'stone']]);
+    expect(problems).toEqual(expect.arrayContaining([
+      'planted: dropped 2 unknown islands', 'planted.rose-bed: dropped 1 unknown spots',
+      'planted.orchard.path: not one of its looks; dropped', 'planted.orchard.row-1: not one of its looks; dropped',
+      'planted.orchard.lamps: built on a spot that isn\'t planted; dropped',
+    ]));
+  });
+
+  it('never reads an island through the prototype, nor keeps one that is not an object', () => {
+    const { data, problems } = parseSave(tamper((o) => { o.planted = JSON.parse('{"__proto__": {"path": "gravel"}, "constructor": {}, "orchard": "well", "rose-bed": ["path"]}'); }), catalog, NOW, fresh);
+    expect(data!.planted!.size).toBe(0);
+    expect(problems).toEqual(expect.arrayContaining(['planted: dropped 2 unknown islands', 'planted.orchard is not an object', 'planted.rose-bed is not an object']));
   });
 
   it('opens Rose Bed spots by Rose Bed chapters only: finishing an Orchard chapter opens none early', () => {
     // The Orchard's chapters played too (as they will be once it ships).
     const ten = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') }, ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10']);
     const levels = (...ids: string[]) => ten.chapters.filter((c) => ids.includes(c.id)).flatMap((c) => [...c.levels]);
-    const opened = (solved: string[]) => ROSE_BED.filter(plantOpen(ten, new Set(solved))).map((s) => s.chapter);
+    const opened = (solved: string[]) => ROSE_BED.filter(plantOpen(ten, new Set(solved), 'Rose Bed')).map((s) => s.chapter);
     const before = opened(levels('c1'));
     expect(Math.max(...before)).toBe(2);
     expect(opened(levels('c1', 'c6', 'c7', 'c8', 'c9', 'c10'))).toEqual(before);
+  });
+
+  it('opens Orchard spots by Orchard chapters: chapter 1\'s from the start, chapter 2\'s once c6 is finished', () => {
+    const ten = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') }, ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10']);
+    const levels = (...ids: string[]) => ten.chapters.filter((c) => ids.includes(c.id)).flatMap((c) => [...c.levels]);
+    const opened = (solved: string[]) => Math.max(...ORCHARD.filter(plantOpen(ten, new Set(solved), 'Orchard')).map((s) => s.chapter));
+    expect(opened(levels('c1', 'c2', 'c3', 'c4', 'c5'))).toBe(1);
+    expect(opened(levels('c1', 'c2', 'c3', 'c4', 'c5', 'c6'))).toBe(2);
   });
 
   it('plants nothing (but keeps the rest of the save) when planted is not an object', () => {

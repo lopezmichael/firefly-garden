@@ -12,7 +12,7 @@ import {
   simSteps, simulate, simulateBuilders, weightedShare, type BuildGarden, type Piece, type SimLevel,
 } from '../packages/core/src/index.ts';
 import { PLAYED_CHAPTERS } from '../apps/game/src/build.ts';
-import { ROSE_BED } from '../apps/game/src/state/island/catalog.ts';
+import { HOMES } from '../apps/game/src/state/island/homes.ts';
 
 const DIR = join(import.meta.dirname, '..', 'levels');
 const pack = JSON.parse(readFileSync(join(DIR, 'launch.json'), 'utf8')) as { levels: unknown[] };
@@ -114,11 +114,9 @@ describe('hint economy (simulated, shipped economy)', () => {
 });
 
 // The building economy (docs/plans/2026-12-11-building-economy.md, "Targets the simulation should
-// check"): simulated players earn through the main path this build plays and spend on the Rose
-// Bed's priced catalog. The Orchard's gardens are its own island, with no pieces until its
-// catalog is priced (Orchard plan, C3); the share finishing by the end of the next island is
-// checked by the planning model (scripts/economy-model.ts) until then.
-describe('building economy (simulated, shipped amounts and the Rose Bed catalog)', () => {
+// check"): simulated players earn through the main path this build plays and spend on each island's
+// priced catalog, the Rose Bed's and then the Orchard's, carrying what they hold from one to the next.
+describe('building economy (simulated, shipped amounts and the island catalogs)', () => {
   const rawLevels = pack.levels as { id: string; tier: number; seconds: number }[];
   const meta = new Map(rawLevels.map((l) => [l.id, l]));
   // Each garden on its area's island (in play order), its chapter counted within that island.
@@ -128,39 +126,52 @@ describe('building economy (simulated, shipped amounts and the Rose Bed catalog)
     const chapter = played.filter((d) => d.area === c.area).indexOf(c);
     return c.levels.map((id) => ({ island, chapter, tier: meta.get(id)!.tier, seconds: meta.get(id)!.seconds }));
   });
-  const pieces: Piece[] = ROSE_BED.map((sp) => ({ island: 0, unlockAt: chapterStart(gardens, 0, sp.chapter - 1), price: sp.price, band: sp.band }));
+  // Each plantable island whose gardens this build plays (one not played yet has no main path to check).
+  const islands = HOMES.map((h) => ({ area: h.island.area, i: areas.indexOf(h.island.area), spots: h.catalog })).filter((h) => h.i >= 0);
+  const pieces: Piece[] = islands.flatMap(({ i, spots }) => spots.map((sp) => ({ island: i, unlockAt: chapterStart(gardens, i, sp.chapter - 1), price: sp.price, band: sp.band })));
   const runs = simulateBuilders(gardens, 600, 77);
   const bought = runs.map((r) => buyPieces(gardens, r, pieces));
   const plainRuns = simulateBuilders(gardens, 300, 78, false);
   const plain = plainRuns.map((r) => buyPieces(gardens, r, pieces));
-  const finished = (r: { islandDoneDay: readonly number[] }) => r.islandDoneDay[0]! < Infinity;
+  const finished = (r: { islandDoneDay: readonly number[] }, i: number) => r.islandDoneDay[i]! < Infinity;
+
+  it('plays both islands, in order', () => {
+    expect(islands.map((x) => x.area)).toEqual(['Rose Bed', 'Orchard']);
+  });
 
   it('lets at least 90% of players buy a first piece by their third garden', () => {
     expect(weightedShare(runs, bought, (b) => b.firstPurchase <= 3)).toBeGreaterThanOrEqual(0.9);
   });
 
-  it('never finishes the island on the main path alone, but about half of players finish it by its own end', () => {
-    // Not vacuous: plain players do reach the island's end, they just can't afford it all by then.
-    expect(plain.filter((_, k) => finished(plainRuns[k]!)).length).toBeGreaterThan(0);
-    expect(plain.filter((b) => b.builtByOwnEnd[0]).length).toBe(0);
-    const onTime = weightedShare(runs, bought, (b, r) => (finished(r) ? b.builtByOwnEnd[0]! : null));
-    expect(onTime).toBeGreaterThanOrEqual(0.4);
-    expect(onTime).toBeLessThanOrEqual(0.65);
-  });
+  for (const { area, i, spots } of islands) {
+    describe(area, () => {
+      it('is never finished on the main path alone, but about half of players finish it by its own end', () => {
+        // Not vacuous: plain players do reach the island's end, they just can't afford it all by then.
+        expect(plain.filter((_, k) => finished(plainRuns[k]!, i)).length).toBeGreaterThan(0);
+        expect(plain.filter((b) => b.builtByOwnEnd[i]).length).toBe(0);
+        const onTime = weightedShare(runs, bought, (b, r) => (finished(r, i) ? b.builtByOwnEnd[i]! : null));
+        expect(onTime).toBeGreaterThanOrEqual(0.4);
+        expect(onTime).toBeLessThanOrEqual(0.65);
+      });
 
-  it('keeps the basics in reach: at least 90% have every restore piece by the island\'s end', () => {
-    expect(weightedShare(runs, bought, (b, r) => (finished(r) ? b.restoredByOwnEnd[0]! : null))).toBeGreaterThanOrEqual(0.9);
-  });
+      it('keeps the basics in reach: at least 90% have every restore piece by the island\'s end', () => {
+        expect(weightedShare(runs, bought, (b, r) => (finished(r, i) ? b.restoredByOwnEnd[i]! : null))).toBeGreaterThanOrEqual(0.9);
+      });
 
-  it('never lets coins pile up: a typical player holds under a quarter of the island\'s pay at its end while pieces are left', () => {
-    // Only players with pieces still to buy: one who bought everything holds no idle coins by definition.
-    const idle = bought.filter((b, k) => finished(runs[k]!) && !b.builtByOwnEnd[0]).map((b) => b.idleAtEnd[0]!).sort((a, b) => a - b);
-    const median = idle[Math.floor(idle.length / 2)]!;
-    expect(median).toBeLessThan(mainPathPay(gardens)[0]! / 4);
-  });
+      it('never lets coins pile up: a typical player holds under a quarter of the island\'s pay at its end while pieces are left', () => {
+        // Only players with pieces still to buy: one who bought everything holds no idle coins by definition.
+        const idle = bought.filter((b, k) => finished(runs[k]!, i) && !b.builtByOwnEnd[i]).map((b) => b.idleAtEnd[i]!).sort((a, b) => a - b);
+        const median = idle[Math.floor(idle.length / 2)]!;
+        expect(median).toBeLessThan(mainPathPay(gardens)[i]! / 4);
+      });
 
-  it('prices the catalog above what the main path pays, so finishing needs the extras', () => {
-    const total = pieces.reduce((a, p) => a + p.price, 0);
-    expect(total).toBeGreaterThan(mainPathPay(gardens)[0]!);
+      it('prices the catalog above what the main path pays, so finishing needs the extras', () => {
+        expect(spots.reduce((a, sp) => a + sp.price, 0)).toBeGreaterThan(mainPathPay(gardens)[i]!);
+      });
+    });
+  }
+
+  it('lets at least 80% finish the Rose Bed by the end of the Orchard\'s gardens (the plan\'s third target)', () => {
+    expect(weightedShare(runs, bought, (b, r) => (finished(r, 1) ? b.builtByNextEnd[0]! : null))).toBeGreaterThanOrEqual(0.8);
   });
 });

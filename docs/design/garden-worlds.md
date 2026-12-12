@@ -256,7 +256,7 @@ from `scripts/launch-plan.ts`.
 | World | Twist it echoes | Palette in one line | Signature pieces | Hero piece (top terrace) |
 | --- | --- | --- | --- | --- |
 | Rose Bed | None: it teaches the basics | Dusk plum, pink roses | Raised rose beds, a rose gateway, lamps, the sleeping cat, a waterfall | The mushroom cottage, Pip's home |
-| Orchard | Shaped gardens (L-shapes) | Golden peach, coral fruit | Fruit trees in rows, an L-shaped terrace | A big old fruit tree with a swing (chosen by Michael 2026-12-11 over a windmill, a cider barn and a giant peach cottage) |
+| Orchard | Shaped gardens (L-shapes) | Golden peach, coral fruit | Fruit trees in rows (apples, pears, plums), an L-shaped terrace, a windmill, a cider press, beehives, a well | A big old fruit tree with a swing (chosen by Michael 2026-12-11 over a windmill, a cider barn and a giant peach cottage). The whole island: `art/orchard/` (approved 2026-12-11), built and plantable in the game (Orchard plan, slice C) |
 | Mushroom Glade | Mushrooms | Teal, glowing caps | Glowing mushrooms of every size, hollow-log doors | A giant glowing mushroom |
 | Moon Meadow | Moonlit tiles | Silver-blue, white blooms | Moonstones, pale flowers, a still pond that holds the moon | A tall moonstone that catches the light |
 | Lantern Walk | Lanterns | Warm amber | Lamp posts along winding paths, a lantern string | A lantern tower (to design) |
@@ -341,11 +341,14 @@ as a reference if wanted. The game's renderer will be a TypeScript port.
    (`docs/design/assets.md`) while the home is flat colour with a soft outline. The shared chrome
    and the gold glow tie them together. Does the board need a light pass toward the home's look,
    or is the contrast welcome?
-4. **Friends:** which friend lives behind which island's burrow door, and what unlocks each?
+4. **Friends:** which friend lives behind which island's burrow door, and what unlocks each? The
+   Orchard's is a hedgehog that moves in when the island is finished (Michael, 2026-12-11).
 5. **Hero pieces** still to design: the Orchard's tree (chosen; drawn in slice C of the Orchard plan), the Lantern Walk's tower, the Koi Pond's
    ring pond.
-6. **Kit additions** to consider next: a rope bridge between terraces, a swing, a well, a windmill,
-   a hollow log, stepping stones.
+6. **Kit additions** to consider next: a rope bridge between terraces, a hollow log, stepping
+   stones. The swing, well and windmill are drawn in the Orchard mock (`art/orchard/`), with a
+   cider press, beehives, a scarecrow, an apple cart, a grape arbor, a picnic, a picket fence and
+   bunting.
 
 ## Adding a new world: checklist
 

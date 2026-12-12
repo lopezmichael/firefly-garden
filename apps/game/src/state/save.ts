@@ -5,11 +5,10 @@ import type { Catalog } from './catalog.ts';
 import { isTechnique } from './play.ts';
 import type { CrossGroup } from './play.ts';
 import { HISTORY_CAP } from './session.ts';
-import { ROSE_BED } from './island/catalog.ts';
 import { CHAIN } from './island/chain.ts';
-import { openByChapters, parsePlanted, serializePlanted } from './island/planted.ts';
-import { ROSE_BED_ISLAND } from './island/rose-bed.ts';
-import type { Planted } from './island/types.ts';
+import { HOMES } from './island/homes.ts';
+import type { Plantings } from './island/homes.ts';
+import { openByChapters, parsePlantings, serializePlantings } from './island/planted.ts';
 import { isTipId, TIP_IDS } from './teach.ts';
 import type { TipId } from './teach.ts';
 import { MAX_BANKED_HINTS, MAX_COINS } from './wallet.ts';
@@ -120,12 +119,13 @@ export interface SaveData {
   /** The day the saved daily board was opened on: without one the board is dropped (it can't be dated). */
   readonly dailyDay: Day | null;
   /**
-   * The Rose Bed island's planted pieces (spot → look), each checked against the island and its
-   * catalog (`parsePlanted`). null when the save has none: a save from before planting, which the
-   * game seeds with what had grown by chapter so nothing disappears (island home plan,
-   * assumption 11). Absent is not a new schema version, so older saves keep their progress.
+   * Each island's planted pieces (island id → spot → look), each checked against its island and
+   * catalog (`parsePlantings`; a save from before the Orchard kept the Rose Bed's flat, and it
+   * migrates). null when the save has none: a save from before planting, which the game seeds with
+   * what had grown on the Rose Bed by chapter so nothing disappears (island home plan, assumption
+   * 11). Neither is a new schema version, so older saves keep their progress.
    */
-  readonly planted: Planted | null;
+  readonly planted: Plantings | null;
 }
 
 export interface ParsedSave {
@@ -432,15 +432,15 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
   return { data, problems };
 }
 
-/** The Rose Bed's planting: null when absent (a save from before planting), else every entry checked. */
-function parseSavedPlanted(v: unknown, problems: string[]): Planted | null {
+/** Every island's planting: null when absent (a save from before planting), else every entry checked. */
+function parseSavedPlanted(v: unknown, problems: string[]): Plantings | null {
   if (v === undefined) return null;
-  return parsePlanted(v, ROSE_BED_ISLAND, ROSE_BED, problems);
+  return parsePlantings(v, HOMES, problems);
 }
 
-/** Which Rose Bed spots this solved set has opened for buying. */
-export function plantOpen(catalog: Catalog, solved: ReadonlySet<string>) {
-  return openByChapters(catalog.chapters.filter((c) => c.area === ROSE_BED_ISLAND.area).map((c) => c.levels), solved);
+/** Which of `area`'s island spots this solved set has opened for buying (its own chapters count). */
+export function plantOpen(catalog: Catalog, solved: ReadonlySet<string>, area: string) {
+  return openByChapters(catalog.chapters.filter((c) => c.area === area).map((c) => c.levels), solved);
 }
 
 /**
@@ -451,7 +451,12 @@ export function worldFinished(id: string, catalog: Catalog, solved: ReadonlySet<
   const n = CHAIN.findIndex((c) => c.island.id === id);
   const island = CHAIN[n];
   if (!island || island.mystery || !CHAIN[n + 1]) return false;
-  const chapters = catalog.chapters.filter((c) => c.area === island.island.area);
+  return areaFinished(island.island.area, catalog, solved);
+}
+
+/** Every garden of `area` is solved (an area this build plays no chapters of is never finished). */
+export function areaFinished(area: string, catalog: Catalog, solved: ReadonlySet<string>): boolean {
+  const chapters = catalog.chapters.filter((c) => c.area === area);
   return chapters.length > 0 && chapters.every((c) => c.levels.every((l) => solved.has(l)));
 }
 
@@ -505,7 +510,7 @@ export function serializeSave(d: SaveData, catalog: Catalog): string {
     ...(d.giftDay !== null ? { giftDay: d.giftDay } : {}),
     ...(d.dailyDone !== null ? { dailyDone: d.dailyDone } : {}),
     ...(d.daily !== null && d.dailyDay !== null ? { daily: play(d.daily), dailyDay: d.dailyDay } : {}),
-    ...(d.planted !== null ? { planted: serializePlanted(d.planted, ROSE_BED_ISLAND) } : {}),
+    ...(d.planted !== null ? { planted: serializePlantings(d.planted, HOMES) } : {}),
   });
 }
 

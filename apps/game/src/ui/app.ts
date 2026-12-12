@@ -8,7 +8,7 @@ import { EVENT_LOG_KEY, EventLog, parseEventLog } from '../state/events.ts';
 import type { EventBody } from '../state/events.ts';
 import { Play } from '../state/play.ts';
 import type { ShownHint } from '../state/play.ts';
-import { DEFAULT_SETTINGS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, plantOpen, SAVE_KEY, serializeSave, worldFinished } from '../state/save.ts';
+import { areaFinished, DEFAULT_SETTINGS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, plantOpen, SAVE_KEY, serializeSave, worldFinished } from '../state/save.ts';
 import type { CurrentPlay, MotionSetting, SaveData, Settings } from '../state/save.ts';
 import { Session } from '../state/session.ts';
 import { addDays, isDay, isLater, localDay, MAX_DAYS_AHEAD, welcomeGift } from '../state/days.ts';
@@ -37,10 +37,11 @@ import { Journal } from './journal.ts';
 import { IslandHome, MOVE_MS } from './island.ts';
 import type { DailyOffer, IslandView, SpotView } from './island.ts';
 import { PlantSheet } from './plantSheet.ts';
-import { grownSpots, ROSE_BED } from '../state/island/catalog.ts';
+import { grownSpots } from '../state/island/catalog.ts';
 import { draws, openSpots } from '../state/island/planted.ts';
-import { ROSE_BED_ISLAND } from '../state/island/rose-bed.ts';
 import { CHAIN } from '../state/island/chain.ts';
+import { HOMES, homeOf } from '../state/island/homes.ts';
+import type { Plantings } from '../state/island/homes.ts';
 import { homeWords } from '../state/home.ts';
 import type { HomeStart } from '../state/home.ts';
 import { difficultyOf } from '../state/difficulty.ts';
@@ -135,8 +136,8 @@ export class GameApp {
   private readonly screen: PlayScreen;
   private readonly hintSheet = new HintSheet();
   private readonly plantSheet = new PlantSheet();
-  /** The Rose Bed's planted pieces (spot → look), saved; seeded for a save from before planting. */
-  private planted = new Map<string, string>();
+  /** Each island's planted pieces (island id → spot → look), saved; the Rose Bed's seeded for a save from before planting. */
+  private planted = new Map<string, Map<string, string>>();
   private readonly settingsSheet: SettingsSheet;
   private readonly homeScreen: IslandHome;
   /** The saved board as the game opened, resumed when the home screen's button is pressed. */
@@ -365,16 +366,31 @@ export class GameApp {
     this.wallet = new Wallet(save && { coins: save.coins, bank: save.bank }, {
       coins: (delta, balance, why) => this.emit({ type: 'coins', delta, balance, why }),
     });
-    // A save from before planting keeps what had grown by chapter, so nothing disappears (island home plan, assumption 11).
-    // (Only looks the island draws: the bridge's comes with the chain.)
-    const drawn = (id: string, look: string) => ROSE_BED_ISLAND.spots.some((s) => s.id === id && s.looks.some((l) => l.id === look && draws(l)));
-    this.planted = new Map(save?.planted ?? [...grownSpots(ROSE_BED, ROSE_BED_ISLAND, this.chaptersDone())].filter(([id, look]) => drawn(id, look)));
+    // Every plantable island has an entry, bare until something is planted there (the chain draws an
+    // island with none as the fully planted preview of one not reached).
+    const saved = save?.planted ?? this.grown();
+    this.planted = new Map(HOMES.map((h) => [h.island.id, new Map(saved.get(h.island.id))]));
   }
 
-  /** The Rose Bed chapters finished (1 is the first), as `grownSpots` counts them. */
-  private chaptersDone(): Set<number> {
-    const chapters = this.catalog.chapters.filter((c) => c.area === ROSE_BED_ISLAND.area);
-    return new Set(chapters.flatMap((c, i) => (c.levels.every((id) => this.session.isSolved(id)) ? [i + 1] : [])));
+  /**
+   * A save from before planting keeps what had grown by chapter on the island planting began on,
+   * so nothing disappears (island home plan, assumption 11). Only looks the island draws: the
+   * bridge's comes with the chain.
+   */
+  private grown(): Plantings {
+    const home = HOMES.find((h) => h.first);
+    if (!home) return new Map();
+    const chapters = this.catalog.chapters.filter((c) => c.area === home.island.area);
+    const done = new Set(chapters.flatMap((c, i) => (c.levels.every((id) => this.session.isSolved(id)) ? [i + 1] : [])));
+    const drawn = (id: string, look: string) => home.island.spots.some((s) => s.id === id && s.looks.some((l) => l.id === look && draws(l)));
+    return new Map([[home.island.id, new Map([...grownSpots(home.catalog, home.island, done)].filter(([id, look]) => drawn(id, look)))]]);
+  }
+
+  /** A plantable island's planting, kept in `planted` (every home has one from the start). */
+  private plantedOn(islandId: string): Map<string, string> {
+    let planted = this.planted.get(islandId);
+    if (!planted) this.planted.set(islandId, (planted = new Map()));
+    return planted;
   }
 
   private snapshot(): SaveData {
@@ -1170,8 +1186,6 @@ export class GameApp {
       return { title, solved: done, total: ch.levels.length, state, waiting: this.parked.some((p) => ch.levels.includes(p.levelId)) };
     });
     const levels = chapters.flatMap((c) => c.levels);
-    // Planting is the Rose Bed's alone for now (Orchard plan, C2).
-    const roses = island.id === ROSE_BED_ISLAND.id;
     return {
       island: this.homeIsland,
       words: homeWords(start),
@@ -1181,8 +1195,9 @@ export class GameApp {
       glowing: levels.filter(solved).length,
       total: levels.length,
       chapters: views,
-      planted: roses ? this.planted : new Map(),
-      otherPlanting: roses ? new Map() : new Map([[ROSE_BED_ISLAND.id, this.planted]]),
+      planted: this.planted.get(island.id) ?? new Map(),
+      otherPlanting: new Map([...this.planted].filter(([id]) => id !== island.id)),
+      friends: new Set(CHAIN.filter((c) => areaFinished(c.island.area, this.catalog, this.session.progress.solved)).map((c) => c.island.id)),
       spots: this.spotViews(),
       finished: start.kind === 'finished',
       daily: this.dailyState(),
@@ -1195,15 +1210,17 @@ export class GameApp {
    * then every planted spot with another look to change to.
    */
   private spotViews(): SpotView[] {
-    // Only the Rose Bed has spots to plant yet: another island shows none.
-    if (this.shownIsland().id !== ROSE_BED_ISLAND.id) return [];
+    // The mystery islet has no spots to plant.
+    const home = homeOf(this.shownIsland().id);
+    if (!home) return [];
+    const planted = this.plantedOn(home.island.id);
     const coins = this.wallet.coins;
-    const open = openSpots(this.planted, ROSE_BED_ISLAND, ROSE_BED, plantOpen(this.catalog, this.session.progress.solved))
+    const open = openSpots(planted, home.island, home.catalog, plantOpen(this.catalog, this.session.progress.solved, home.island.area))
       .map((s): SpotView => ({ id: s.id, name: s.name, state: 'open', price: s.price, afford: s.price <= coins }));
-    const swaps = ROSE_BED_ISLAND.spots
-      .filter((s) => this.planted.has(s.id) && s.looks.filter(draws).length > 1)
+    const swaps = home.island.spots
+      .filter((s) => planted.has(s.id) && s.looks.filter(draws).length > 1)
       .map((s): SpotView => {
-        const entry = ROSE_BED.find((c) => c.id === s.id);
+        const entry = home.catalog.find((c) => c.id === s.id);
         return { id: s.id, name: entry?.name ?? s.id, state: 'planted', price: 0, afford: false };
       });
     return [...open, ...swaps];
@@ -1216,18 +1233,22 @@ export class GameApp {
    */
   private async plantSpot(id: string): Promise<void> {
     if (!this.homeScreen.isOpen || this.journal.isOpen || this.settingsSheet.isOpen || this.plantSheet.isOpen || this.adShowing || this.chapterCard.isOpen) return;
+    const home = homeOf(this.shownIsland().id);
     const view = this.spotViews().find((v) => v.id === id);
-    const spot = ROSE_BED_ISLAND.spots.find((s) => s.id === id);
-    const entry = ROSE_BED.find((c) => c.id === id);
-    if (!view || !spot || !entry) return;
-    const was = this.planted.get(id) ?? null;
+    const spot = home?.island.spots.find((s) => s.id === id);
+    const entry = home?.catalog.find((c) => c.id === id);
+    if (!home || !view || !spot || !entry) return;
+    const island = home.island;
+    const was = this.planted.get(island.id)?.get(id) ?? null;
     // Back closes the sheet, even over the island home (which otherwise holds no guard).
     this.guardBack();
-    const pending = this.plantSheet.ask({ island: ROSE_BED_ISLAND, spot, name: entry.name, band: entry.band, price: entry.price, coins: this.wallet.coins, planted: was });
+    const pending = this.plantSheet.ask({ island, spot, name: entry.name, band: entry.band, price: entry.price, coins: this.wallet.coins, planted: was });
     const look = await pending;
     if (this.homeScreen.isOpen && !this.journal.isOpen && !this.settingsSheet.isOpen && !this.chapterCard.isOpen) this.releaseGuard();
     if (look === null || look === was || !spot.looks.some((l) => l.id === look && draws(l)) || !this.homeScreen.isOpen) return;
-    // Asked again after the sheet: the spot may have been planted, or the coins spent, meanwhile.
+    // Asked again after the sheet: the home may show another island now, the spot may have been
+    // planted, or the coins spent, meanwhile.
+    if (this.shownIsland().id !== island.id) return;
     const still = this.spotViews().find((v) => v.id === id);
     if (!still || still.state !== view.state) return;
     let price = 0;
@@ -1235,8 +1256,8 @@ export class GameApp {
       if (!this.wallet.spend(entry.price)) return;
       price = entry.price;
     }
-    this.planted.set(id, look);
-    this.emit({ type: 'build', island: ROSE_BED_ISLAND.id, spot: id, piece: look, price, balance: this.wallet.coins });
+    this.plantedOn(island.id).set(id, look);
+    this.emit({ type: 'build', island: island.id, spot: id, piece: look, price, balance: this.wallet.coins });
     this.screen.setCoins(this.wallet.coins);
     this.screen.announce(was === null ? `${entry.name} planted.` : `${entry.name} changed.`);
     this.homeScreen.plantLanded(this.islandView(this.homeStart(), null), id);

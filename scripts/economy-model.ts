@@ -13,9 +13,10 @@
 // and stretched for gardens above the player's skill. Players who quit are not modelled: these
 // numbers describe players who keep playing (the simulator's journey report covers churn).
 import { readFileSync, writeFileSync } from 'node:fs';
-import { buyPieces, chapterStart, mainPathPay as mainPathPayOf, PLAYER_CONFIG, simulateBuilders } from '../packages/core/src/index.ts';
+import { buyPieces, chapterStart, mainPathPay as mainPathPayOf, PLAYER_CONFIG, simulateBuilders, weightedShare } from '../packages/core/src/index.ts';
 import type { BuildGarden, BuildRun as Run, Piece } from '../packages/core/src/index.ts';
-import { ROSE_BED, ROSE_BED_TOTAL } from '../apps/game/src/state/island/catalog.ts';
+import type { BuyResult } from '../packages/core/src/index.ts';
+import { HOMES } from '../apps/game/src/state/island/homes.ts';
 
 // ---------------------------------------------------------------------------------- the model
 // The amounts are the shipped economy (PLAYER_CONFIG.economy) and the habits PLAYER_CONFIG.building;
@@ -233,33 +234,48 @@ const sweep = [1.35, 1.5, 1.65, 1.8, 2.0].map((k) => {
 
 const evaluated = [methodA, methodB, methodC, methodD].map(evaluate);
 
-// The Rose Bed's real catalog (apps/game/src/state/island/catalog.ts), checked against method D: the other islands keep
-// D's generic catalogs, the Rose Bed's pieces are the priced spots with their chapter unlocks.
-function withRoseCatalog(prices: readonly number[]): Piece[] {
-  const rose: Piece[] = ROSE_BED.map((sp) => ({ island: 0, unlockAt: chapterStartAt(0, sp.chapter - 1), price: sp.price, band: sp.band }));
-  return [...rose, ...catalog(prices).filter((p) => p.island !== 0)];
+// The real catalogs (apps/game/src/state/island/catalog.ts), checked against method D: the Rose Bed's
+// and the Orchard's pieces are their priced spots with their chapter unlocks, later islands keep D's
+// generic catalogs. Coins left over from one island carry into the next (Orchard plan, C3).
+// Each plantable island's catalog, at its area's place on the main path.
+const REAL = HOMES.map((h) => ({ area: h.island.area, i: areas.indexOf(h.island.area), spots: h.catalog })).filter((h) => h.i >= 0);
+const realPieces: Piece[] = [
+  ...REAL.flatMap(({ i, spots }) => spots.map((sp) => ({ island: i, unlockAt: chapterStartAt(i, sp.chapter - 1), price: sp.price, band: sp.band }))),
+  ...catalog(pricesD).filter((p) => !REAL.some((h) => h.i === p.island)),
+];
+const realResults = runs.map((r) => buy(r, realPieces));
+const realFirstBy3 = weighted((_, k) => (realResults[k]!.firstPurchase <= 3 ? 1 : 0));
+type Test = (b: BuyResult, r: Run) => boolean | null;
+/** A test's share among one profile's players (those it doesn't skip). */
+function profileShare(id: string, test: Test): number {
+  const t = runs.flatMap((r, k) => (r.profile === id ? [test(realResults[k]!, r)] : [])).filter((x) => x !== null);
+  return t.filter(Boolean).length / Math.max(1, t.length);
 }
-const rosePieces = withRoseCatalog(pricesD);
-const roseResults = runs.map((r) => buy(r, rosePieces));
-const roseOnTime: Record<string, number> = {};
-for (const p of profiles) {
-  const ks = runs.map((r, k) => [r, k] as const).filter(([r]) => r.profile === p.id && r.islandDoneDay[0]! < Infinity);
-  roseOnTime[p.id] = ks.filter(([, k]) => roseResults[k]!.builtByOwnEnd[0]).length / Math.max(1, ks.length);
+function realCatalog({ area, i, spots }: (typeof REAL)[number]) {
+  const builtOnTime: Test = (b, r) => (r.islandDoneDay[i]! < Infinity ? b.builtByOwnEnd[i]! : null);
+  const onTime = Object.fromEntries(profiles.map((p) => [p.id, profileShare(p.id, builtOnTime)]));
+  const onTimeAll = weightedShare(runs, realResults, builtOnTime);
+  // What a casual player can afford chapter by chapter: coins earned on this island by each
+  // chapter's end, and those carried in from the islands before, against the price of everything
+  // unlocked so far. "By the chapter's end" means up to the day its last garden was solved.
+  const start = chapterStartAt(i, 0);
+  const chapters = [1, 2, 3, 4, 5].map((c) => {
+    const end = c < 5 ? chapterStartAt(i, c) : islandEnd[i]! + 1;
+    const earned = median(casualRuns.flatMap((r) => {
+      const done = r.earnings.find((e) => e.source === 'solve' && e.progress === end);
+      return done ? [r.earnings.filter((e) => e.progress > start && e.progress <= end && e.day <= done.day).reduce((a, e) => a + e.coins, 0)] : [];
+    }));
+    const unlocked = spots.filter((sp) => sp.chapter <= c).reduce((a, sp) => a + sp.price, 0);
+    return { chapter: c, casualEarned: earned, unlockedPrice: unlocked };
+  });
+  // Coins still held as the island's gardens begin (left from the islands before), for the casual player.
+  const carried = i === 0 ? 0 : median(runs.flatMap((r, k) => (r.profile === 'casual' ? [realResults[k]!.heldAtEnd[i - 1]!] : [])));
+  // Built by the end of the next island's gardens, among players who finished them.
+  const byNextEnd = i + 1 < ISLANDS ? weightedShare(runs, realResults, (b, r) => (r.islandDoneDay[i + 1]! < Infinity ? b.builtByNextEnd[i]! : null)) : null;
+  return { area, island: i, total: spots.reduce((a, sp) => a + sp.price, 0), spots: spots.length, onTime, onTimeAll, chapters, carried, byNextEnd };
 }
-const roseAll = profiles.reduce((a, p) => a + p.share * (roseOnTime[p.id] ?? 0), 0);
-const roseFirstBy3 = weighted((_, k) => (roseResults[k]!.firstPurchase <= 3 ? 1 : 0));
-// What a casual player can afford chapter by chapter: coins earned by each chapter's end against
-// the price of everything unlocked so far. "By the chapter's end" means up to the day its last
-// garden was solved, the same cutoff for every chapter.
-const roseChapters = [1, 2, 3, 4, 5].map((c) => {
-  const end = c < 5 ? chapterStartAt(0, c) : islandEnd[0]! + 1;
-  const earned = median(casualRuns.flatMap((r) => {
-    const done = r.earnings.find((e) => e.source === 'solve' && e.progress === end);
-    return done ? [r.earnings.filter((e) => e.progress <= end && e.day <= done.day).reduce((a, e) => a + e.coins, 0)] : [];
-  }));
-  const unlocked = ROSE_BED.filter((sp) => sp.chapter <= c).reduce((a, sp) => a + sp.price, 0);
-  return { chapter: c, casualEarned: earned, unlockedPrice: unlocked };
-});
+const realCats = REAL.map(realCatalog);
+const catalogOf = (area: string) => realCats.find((c) => c.area === area);
 
 // Where the coins come from, for the casual player, over the Rose Bed.
 const sources: Record<string, number> = {};
@@ -286,13 +302,16 @@ for (const ev of evaluated) {
   }
 }
 lines.push('');
-lines.push(`Rose Bed catalog (apps/game/src/state/island/catalog.ts): ${ROSE_BED.length} spots, ${ROSE_BED_TOTAL} coins (D's price ${pricesD[0]}).`);
-lines.push(`   On time: ${pct(roseAll)} (${profiles.map((p) => `${p.id} ${pct(roseOnTime[p.id] ?? 0)}`).join(', ')}); first purchase within 3 gardens ${pct(roseFirstBy3)}`);
-lines.push(`   Casual player by chapter end, coins earned / price of everything unlocked: ${roseChapters.map((x) => `ch${x.chapter} ${Math.round(x.casualEarned)}/${x.unlockedPrice}`).join(', ')}`);
+for (const c of realCats) {
+  lines.push(`${c.area} catalog (apps/game/src/state/island/catalog.ts): ${c.spots} spots, ${c.total} coins (D's price ${pricesD[c.island]}).`);
+  lines.push(`   On time: ${pct(c.onTimeAll)} (${profiles.map((p) => `${p.id} ${pct(c.onTime[p.id] ?? 0)}`).join(', ')}); built by the next island's end: ${c.byNextEnd === null ? 'n/a' : pct(c.byNextEnd)}`);
+  lines.push(`   Casual player: carried in ${Math.round(c.carried)}; by chapter end, coins earned here / price of everything unlocked: ${c.chapters.map((x) => `ch${x.chapter} ${Math.round(x.casualEarned)}/${x.unlockedPrice}`).join(', ')}`);
+}
+lines.push(`First purchase within 3 gardens: ${pct(realFirstBy3)}`);
 lines.push('');
 lines.push(`A's dial (share built on time, Rose Bed / Orchard): ${sweep.map((x) => `${x.multiple}× ${pct(x.roseOnTime)} / ${pct(x.orchardOnTime)}`).join(', ')}`);
 console.log(lines.join('\n'));
 writeFileSync(
   'reports/build-economy.json',
-  JSON.stringify({ model: { ...MODEL, economy: PLAYER_CONFIG.economy, building: PLAYER_CONFIG.building }, mainPathPay, coinsPerMinute, islandMinutes, sources, methods: evaluated, sweep, roseCatalog: { total: ROSE_BED_TOTAL, onTime: roseOnTime, onTimeAll: roseAll, firstBy3: roseFirstBy3, chapters: roseChapters } }, (_, v) => (v === Infinity ? null : v), 1) + '\n',
+  JSON.stringify({ model: { ...MODEL, economy: PLAYER_CONFIG.economy, building: PLAYER_CONFIG.building }, mainPathPay, coinsPerMinute, islandMinutes, sources, methods: evaluated, sweep, roseCatalog: { ...catalogOf('Rose Bed'), firstBy3: realFirstBy3 }, orchardCatalog: catalogOf('Orchard') }, (_, v) => (v === Infinity ? null : v), 1) + '\n',
 );

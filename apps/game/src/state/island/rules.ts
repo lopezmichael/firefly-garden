@@ -42,6 +42,19 @@ export const PROP_SIZE: Readonly<Record<PropKind, { readonly base: number; reado
   'sunflower-pots': { base: 0.36, tall: 34 },
   'landing-planks': { base: 0.3, tall: 22 },
   'landing-stone': { base: 0.3, tall: 22 },
+  'swing-tree': { base: 0.75, tall: 82 },
+  'pear-tree': { base: 0.39, tall: 42 },
+  'plum-tree': { base: 0.39, tall: 42 },
+  well: { base: 0.3, tall: 38 },
+  windmill: { base: 0.32, tall: 74 },
+  'cider-press': { base: 0.4, tall: 38 },
+  hives: { base: 0.4, tall: 24 },
+  scarecrow: { base: 0.25, tall: 45 },
+  cart: { base: 0.42, tall: 22 },
+  arbor: { base: 0.42, tall: 44 },
+  picnic: { base: 0.34, tall: 15 },
+  fence: { base: 0.48, tall: 15 },
+  hedgehog: { base: 0.25, tall: 10 },
 };
 
 /** A piece's size at its scale. */
@@ -56,7 +69,7 @@ const HOLDER: Partial<Record<PropKind, Tile['kind']>> = {
 };
 
 /** The hero spans the 2 x 2 terrace it stands on (rule 7's exception). */
-const SPANS: Partial<Record<PropKind, number>> = { cottage: 2 };
+const SPANS: Partial<Record<PropKind, number>> = { cottage: 2, 'swing-tree': 2 };
 
 const front = (f: Face) => (f.side === 'L' ? { i: f.i, j: f.j + 1 } : { i: f.i + 1, j: f.j });
 

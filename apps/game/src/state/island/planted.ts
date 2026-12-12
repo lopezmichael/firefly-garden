@@ -3,6 +3,7 @@
 // own spots and looks before anything draws it or charges for it.
 
 import type { Spot } from './catalog.ts';
+import type { Home, Plantings } from './homes.ts';
 import type { Island, Look, Planted } from './types.ts';
 
 /** Own property only: a key like "__proto__" must never read through to Object.prototype. */
@@ -35,24 +36,24 @@ export const draws = (look: Look): boolean =>
  * has opened gates buying it (`openSpots`), never keeping it: a planting was paid for, and a
  * change to a chapter's gardens must not take it away.
  */
-export function parsePlanted(v: unknown, island: Island, catalog: readonly Spot[], problems: string[]): Map<string, string> {
+export function parsePlanted(v: unknown, island: Island, catalog: readonly Spot[], problems: string[], label = 'planted'): Map<string, string> {
   const out = new Map<string, string>();
   if (v === undefined) return out;
   if (typeof v !== 'object' || v === null || Array.isArray(v)) {
-    problems.push('planted is not an object');
+    problems.push(`${label} is not an object`);
     return out;
   }
   const raw = v as Record<string, unknown>;
   const known = new Set(island.spots.map((s) => s.id));
   const unknown = Object.keys(raw).filter((k) => !known.has(k)).length;
-  if (unknown > 0) problems.push(`planted: dropped ${unknown} unknown spots`);
+  if (unknown > 0) problems.push(`${label}: dropped ${unknown} unknown spots`);
   const priced = new Map(catalog.map((s) => [s.id, s]));
   for (const spot of island.spots) {
     const look = own(raw, spot.id);
     if (look === undefined) continue;
     const entry = priced.get(spot.id);
-    if (typeof look !== 'string' || !spot.looks.some((l) => l.id === look && draws(l))) problems.push(`planted.${spot.id}: not one of its looks; dropped`);
-    else if (!entry) problems.push(`planted.${spot.id}: not in the catalog; dropped`);
+    if (typeof look !== 'string' || !spot.looks.some((l) => l.id === look && draws(l))) problems.push(`${label}.${spot.id}: not one of its looks; dropped`);
+    else if (!entry) problems.push(`${label}.${spot.id}: not in the catalog; dropped`);
     else out.set(spot.id, look);
   }
   // A spot built on another needs it planted (repeat: dropping one may strand another).
@@ -62,7 +63,7 @@ export function parsePlanted(v: unknown, island: Island, catalog: readonly Spot[
       const needs = priced.get(id)?.requires ?? [];
       if (needs.some((r) => !out.has(r))) {
         out.delete(id);
-        problems.push(`planted.${id}: built on a spot that isn't planted; dropped`);
+        problems.push(`${label}.${id}: built on a spot that isn't planted; dropped`);
         changed = true;
       }
     }
@@ -90,4 +91,47 @@ export function openSpots(planted: Planted, island: Island, catalog: readonly Sp
   return catalog
     .filter((s) => drawn.has(s.id) && !planted.has(s.id) && open(s) && (s.requires ?? []).every((r) => planted.has(r)))
     .sort((a, b) => a.price - b.price);
+}
+
+/**
+ * A saved planting for every island, `{ islandId: { spotId: lookId } }`, each island's read by
+ * `parsePlanted` against its own spots and catalog. A save from before the Orchard (C2) kept only
+ * the Rose Bed's, flat (`{ spotId: lookId }`): a map with no island object in it (no value is a
+ * plain object) is one, and migrates to the home planting began on (`Home.first`), its bad entries
+ * dropped one by one. An island id this build doesn't plant is dropped; anything that isn't an object plants
+ * nothing. Only islands with something planted are kept.
+ */
+export function parsePlantings(v: unknown, homes: readonly Home[], problems: string[]): Map<string, Map<string, string>> {
+  const out = new Map<string, Map<string, string>>();
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) {
+    problems.push('planted is not an object');
+    return out;
+  }
+  const raw = v as Record<string, unknown>;
+  const flat = !Object.values(raw).some((x) => typeof x === 'object' && x !== null && !Array.isArray(x));
+  const entries: [Home, unknown, string][] = [];
+  if (flat) {
+    const first = homes.find((h) => h.first);
+    if (first) entries.push([first, raw, 'planted']);
+  } else {
+    const unknown = Object.keys(raw).filter((k) => !homes.some((h) => h.island.id === k)).length;
+    if (unknown > 0) problems.push(`planted: dropped ${unknown} unknown islands`);
+    for (const home of homes) entries.push([home, own(raw, home.island.id), `planted.${home.island.id}`]);
+  }
+  for (const [home, w, label] of entries) {
+    if (w === undefined) continue;
+    const planted = parsePlanted(w, home.island, home.catalog, problems, label);
+    if (planted.size > 0) out.set(home.island.id, planted);
+  }
+  return out;
+}
+
+/** Every island's planting as the save writes it: homes in chain order, islands with nothing planted left out. */
+export function serializePlantings(plantings: Plantings, homes: readonly Home[]): Record<string, Record<string, string>> {
+  const o: Record<string, Record<string, string>> = {};
+  for (const home of homes) {
+    const planted = plantings.get(home.island.id);
+    if (planted && planted.size > 0) o[home.island.id] = serializePlanted(planted, home.island);
+  }
+  return o;
 }

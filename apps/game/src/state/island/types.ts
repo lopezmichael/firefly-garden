@@ -45,7 +45,10 @@ export type PropKind =
   | 'cottage' | 'cone-tree' | 'round-tree' | 'fruit-tree' | 'topiary'
   | 'rose-dome' | 'bloom-dome' | 'seedlings'
   | 'lamp' | 'gate' | 'bench' | 'frog-pad' | 'lily' | 'snail' | 'hedge' | 'stone'
-  | 'herb-pots' | 'sunflower-pots' | 'landing-planks' | 'landing-stone';
+  | 'herb-pots' | 'sunflower-pots' | 'landing-planks' | 'landing-stone'
+  // The Orchard (art/orchard/, approved 2026-12-11).
+  | 'swing-tree' | 'pear-tree' | 'plum-tree' | 'well' | 'windmill' | 'cider-press' | 'hives'
+  | 'scarecrow' | 'cart' | 'arbor' | 'picnic' | 'fence' | 'hedgehog';
 
 /** A piece standing on a tile. It draws after its tile, keyed i + j + 1 + sub. */
 export interface Prop {
@@ -57,9 +60,13 @@ export interface Prop {
   readonly u?: number;
   readonly v?: number;
   readonly scale?: number;
+  /** Turned a quarter: a landing whose bridge leaves along i instead of j. */
+  readonly turn?: true;
+  /** Which of a tree's canopies and fruit hangings to draw (`Kit.sphereTree`), so a row isn't all one tree. None: the plain round tree. */
+  readonly variant?: number;
 }
 
-/** The string of lanterns slung between two trees. */
+/** The string of lanterns (or the bunting) slung between two trees. */
 export interface LanternString {
   readonly from: { readonly i: number; readonly j: number };
   readonly to: { readonly i: number; readonly j: number };
@@ -67,6 +74,8 @@ export interface LanternString {
   readonly lift: number;
   /** Its place in the draw order, on the props' scale (i + j + 1 + sub): after what it hangs in front of. */
   readonly order: number;
+  /** Paper lanterns (the default), or the Orchard's harvest bunting. */
+  readonly kind?: 'bunting';
 }
 
 /** Water leaving a pool over its outer lip (rule 5): from i0 to i1 along the pool's j + 1 edge. */
@@ -118,6 +127,8 @@ export interface Island {
   readonly props: readonly Prop[];
   readonly stones: readonly StoneDef[];
   readonly spots: readonly SpotDef[];
+  /** Its friend, at a burrow door: moves in once every garden of the island's area glows. */
+  readonly friend?: Prop;
 }
 
 /** Which look each planted spot has (spot id → look id). */
@@ -140,11 +151,11 @@ export const tileKey = (i: number, j: number): string => `${i},${j}`;
  * Applies the planted looks to an island. A spot or look the island doesn't know is skipped (saves
  * are validated before this, but drawing never trusts them).
  */
-export function resolveIsland(island: Island, planted: Planted): ResolvedIsland {
+export function resolveIsland(island: Island, planted: Planted, friendHome = false): ResolvedIsland {
   const tiles = new Map(island.tiles.map((t) => [tileKey(t.i, t.j), t]));
   const faces = [...island.faces];
   const stairs = [...island.stairs];
-  const props = [...island.props];
+  const props = [...island.props, ...(friendHome && island.friend ? [island.friend] : [])];
   const lanterns: LanternString[] = [];
   const waterfalls: Waterfall[] = [];
   for (const spot of island.spots) {

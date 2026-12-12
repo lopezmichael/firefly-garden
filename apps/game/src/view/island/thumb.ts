@@ -10,7 +10,10 @@ import { project } from './geo.ts';
 import { ISLAND_FRAME } from './island.ts';
 
 /** Room above a tile for what stands on it, in frame pixels: trees and the gateway stand tall, beds low. */
-const HEADROOM: Partial<Record<Prop['kind'], number>> = { 'round-tree': 62, 'fruit-tree': 62, topiary: 52, gate: 64, lamp: 40, bench: 26, hedge: 22 };
+const HEADROOM: Partial<Record<Prop['kind'], number>> = {
+  'round-tree': 62, 'fruit-tree': 62, 'pear-tree': 62, 'plum-tree': 62, topiary: 52, gate: 64, lamp: 40, bench: 26, hedge: 22,
+  well: 42, windmill: 78, 'cider-press': 44, hives: 30, scarecrow: 50, cart: 24, arbor: 48, fence: 20,
+};
 const LOW = 18;
 /** Space kept around the piece inside its card, in frame pixels. */
 const MARGIN = 6;

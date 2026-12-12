@@ -53,7 +53,36 @@ export const ROSE_BED: readonly Spot[] = [
   { id: 'lantern-string', name: 'Lantern string', band: 'wonder', chapter: 5, price: 140, options: ['Paper lanterns', 'Firefly jars'], requires: ['tree-1', 'tree-2'] },
 ];
 
-export const ROSE_BED_TOTAL = ROSE_BED.reduce((a, s) => a + s.price, 0);
+/**
+ * The Orchard's catalog (Orchard plan, slice C; the mock Michael approved, `art/orchard/`). A spot's
+ * chapter is the Orchard's own (1 is chapter 6). Each option is a look the island draws. The big old
+ * fruit tree, its swing and the burrow doors are not for sale, and the hedgehog moves in for free.
+ */
+export const ORCHARD: readonly Spot[] = [
+  { id: 'path', name: 'The orchard path', band: 'restore', chapter: 1, price: 30, options: ['Flagstones', 'Bark chips', 'Clover'] },
+  { id: 'well', name: 'The old well', band: 'restore', chapter: 2, price: 50, options: ['Stone well'] },
+  { id: 'lamps', name: 'Path lamps (four)', band: 'restore', chapter: 3, price: 45, options: ['Round lamps'], requires: ['path'] },
+  { id: 'stairs', name: 'Terrace stairs', band: 'restore', chapter: 4, price: 40, options: ['Stone'], requires: ['path'] },
+  { id: 'landing', name: 'The far landing', band: 'restore', chapter: 5, price: 45, options: ['Plank landing', 'Stone landing'], requires: ['stairs'] },
+  { id: 'row-1', name: 'First row', band: 'grow', chapter: 1, price: 45, options: ['Apples', 'Pears', 'Plums'] },
+  { id: 'patch-1', name: 'Terrace patch', band: 'grow', chapter: 1, price: 40, options: ['Strawberry bed', 'Bloom bed', 'Seedling bed'] },
+  { id: 'row-2', name: 'Second row', band: 'grow', chapter: 2, price: 55, options: ['Pears', 'Apples', 'Plums'] },
+  { id: 'patch-2', name: 'Path patch', band: 'grow', chapter: 2, price: 55, options: ['Strawberry bed', 'Bloom bed', 'Seedling bed'] },
+  { id: 'hives', name: 'The beehives', band: 'grow', chapter: 2, price: 55, options: ['Straw skeps'] },
+  { id: 'cart', name: 'By the stairs', band: 'grow', chapter: 3, price: 55, options: ['Apple cart'] },
+  { id: 'arbor', name: 'The arbor', band: 'grow', chapter: 3, price: 65, options: ['Grape arbor'] },
+  { id: 'wall-1', name: 'Terrace wall', band: 'grow', chapter: 3, price: 45, options: ['Lit window'] },
+  { id: 'scarecrow', name: 'Between the rows', band: 'grow', chapter: 3, price: 60, options: ['Scarecrow'] },
+  { id: 'old-pear', name: 'The old pear', band: 'grow', chapter: 4, price: 75, options: ['Old pear', 'Round tree'] },
+  { id: 'patch-3', name: 'Long bed', band: 'grow', chapter: 4, price: 65, options: ['Strawberry bed', 'Bloom bed', 'Seedling bed'] },
+  { id: 'picnic', name: 'The quiet corner', band: 'grow', chapter: 4, price: 55, options: ['Picnic', 'Bench and cat'] },
+  { id: 'row-3', name: 'Third row', band: 'grow', chapter: 5, price: 65, options: ['Plums', 'Apples', 'Pears'] },
+  { id: 'wall-2', name: 'Cliff wall', band: 'grow', chapter: 5, price: 50, options: ['Lit window'] },
+  { id: 'border', name: 'The row ends', band: 'grow', chapter: 5, price: 55, options: ['Picket fence', 'Low hedge'] },
+  { id: 'windmill', name: 'The windmill', band: 'wonder', chapter: 2, price: 115, options: ['Windmill'] },
+  { id: 'cider', name: 'The cider press', band: 'wonder', chapter: 4, price: 140, options: ['Cider press'] },
+  { id: 'bunting', name: 'Harvest bunting', band: 'wonder', chapter: 5, price: 145, options: ['Bunting'], requires: ['row-1', 'row-2'] },
+];
 
 /**
  * What grew on the island before planting shipped (the island home plan, assumption 11): every spot
