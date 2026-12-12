@@ -14,3 +14,11 @@ playwright-report/
 # Stray captures from local scripts; the repo root holds no images.
 /*.png
 /*.webm
+
+# Reference renders of the island prototype (art/island/render.py)
+art/island/out/
+# Renders of the Orchard mock (art/orchard/)
+art/orchard/out/
+art/glade/*/out/
+art/board-look/out/
+__pycache__/

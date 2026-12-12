@@ -17,7 +17,6 @@ about the code today.
 | `npm run e2e` | Playwright smoke test against the e2e build (own CI job; locally uses the preinstalled Chromium) |
 | `npm run check` | All of the above, in order. The pre-commit hook runs this |
 | `npm run dev` | Vite dev server for the game |
-| `npm run art:home` | Re-bake the home screen's painting (`art/home/` → `apps/game/src/assets/home/`, deterministic). Never hand-edit those files |
 | `npm run levels` | Regenerate `levels/` (launch + reserve packs) and `reports/` (deterministic, ~30 s). Never hand-edit packs; change `scripts/launch-plan.ts` |
 
 ## Codebase facts
@@ -47,13 +46,19 @@ about the code today.
 - Colors and fonts come from tokens in `apps/game/src/theme.css`; never hardcode them. The board
   reads each colour token by its own name (`view/tokens.ts`); add a token there and in theme.css.
 - The look is ink and wash (`docs/design/assets.md`). Art is drawn with 2D canvas and baked per
-  size (`view/art/`); never put a live SVG filter on screen. The one exception is the home
-  screen's painting: too slow to paint at launch, it is baked offline by `npm run art:home` and
-  only its sprites move (`view/home/`). Every animation needs a reduced-motion
+  size (`view/art/`); never put a live SVG filter on screen. The island home is flat colour with a
+  soft outline (`docs/design/garden-worlds.md`), drawn by `view/island/` and baked per size; only its
+  sprites move. `node scripts/island-compare.ts` checks the drawing against the prototype that drew
+  the boards (`art/island/`). A new board piece (a twist) follows `docs/design/board-pieces.md`:
+  drawn from the tiles' high three-quarter angle, its rule effects flat on the board under the
+  number, states changed in place, mocked in `art/<world>/` first. Every animation needs a reduced-motion
   path that still lands the state (`apps/game/test/motion-css.test.ts` checks the CSS).
 - Anything that changes the status card's or complete card's height resizes the board, which
   cancels a firefly in flight: measure wording and fonts against the reserved space.
 - Rules and level format: `docs/references/rules.md`. Layers and data flow: `ARCHITECTURE.md`.
+- The garden home (one isometric island per area) has its own look and placement rules:
+  `docs/design/garden-worlds.md`. Read it before drawing or adding a world, and
+  `docs/design/world-economy.md` before pricing one.
 
 ## How we work
 
@@ -66,8 +71,11 @@ about the code today.
 - **CI** (`.github/workflows/ci.yml`) on PRs and pushes to `main`/`develop`: typecheck,
   tests, build, bundle budget, `npm audit`; a separate `e2e` job runs the Playwright smoke test.
 - **Reviews before every substantive commit:** two parallel reviewer subagents
-  (correctness, security) given the diff and untracked files. `/security-review` for
-  anything touching ad SDKs, purchases, storage or external input.
+  (correctness, security) given the diff and untracked files, and a `/simplify` pass
+  (reuse, simplification, efficiency, altitude) on every new file and script and on the code the
+  change touches, whose fixes land before the commit. Never a sweep of older code: it gets its
+  pass when a change touches it.
+  `/security-review` for anything touching ad SDKs, purchases, storage or external input.
 - **Subagents** get a standalone brief and an explicit model, never an inherited one.
 - **Root cause, simplest proper fix.** No `--no-verify`, no catch-and-ignore, no widening
   a ratchet baseline or raising the bundle budget.

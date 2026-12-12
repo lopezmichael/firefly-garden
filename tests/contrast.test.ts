@@ -7,10 +7,18 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { BOARD_WORLDS } from '../apps/game/src/view/tokens.ts';
 
 const THEME = join(import.meta.dirname, '..', 'apps/game/src/theme.css');
 
-/** Every `--ff-*: #hex` declaration in theme.css. */
+/** The body of the theme's `selector { ... }` block (`:root`, or a world's board tints). */
+function block(css: string, selector: string): string {
+  const at = css.indexOf(`${selector} {`);
+  if (at < 0) return '';
+  return css.slice(at, css.indexOf('}', at));
+}
+
+/** Every `--ff-*: #hex` declaration in `css`. */
 function readTokens(css: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const m of css.matchAll(/--ff-([a-z0-9-]+)\s*:\s*(#[0-9a-f]{3}(?:[0-9a-f]{3})?)\s*;/gi)) {
@@ -51,16 +59,27 @@ const PAIRS: readonly (readonly [string, string, number, string])[] = [
   ['seal-ink', 'paper', TEXT, 'hint status title on the paper card'],
   ['rose-spiral', 'paper', TEXT, 'warning status title on the paper card'],
   ['sumi', 'gold', TEXT, 'coin badge and hint chip text over gold'],
+];
+
+/** The board's pairs, held in the root colours and in every world's tints. */
+const BOARD_PAIRS: readonly (readonly [string, string, number, string])[] = [
   // Board numbers (Young Serif, 24 px and up)
   ['paper', 'moss', LARGE, 'bush number, wanting'],
   ['gold', 'moss', LARGE, 'bush number, happy'],
   ['warn', 'wilt', LARGE, 'bush number, too many'],
+  ['paper', 'mushroom-cap', LARGE, 'mushroom number, wanting'],
+  ['gold', 'mushroom-cap', LARGE, 'mushroom number, happy'],
+  ['warn', 'mushroom-dry-lo', LARGE, 'mushroom number, too many (the shrivelled cap)'],
   // State graphics on the dark tile
   ['mark', 'dusk', LARGE, 'X mark on a dark tile'],
   ['mark-deep', 'gold', LARGE, 'X mark edge on a lit tile'],
   ['gold', 'dusk', LARGE, 'hint reason outline'],
   ['gold', 'moss', LARGE, 'filled bush dots'],
   ['paper', 'moss', LARGE, 'empty bush dots'],
+  ['gold', 'moss-plain-lo', LARGE, 'filled mushroom dots, on its moss'],
+  ['paper', 'moss-plain-lo', LARGE, 'empty mushroom dots, on its moss'],
+  ['gold', 'wilt-lo', LARGE, 'filled dots, too many (a wilted bush or mushroom)'],
+  ['warn', 'wilt-lo', LARGE, 'the extra dots, too many'],
 ];
 
 describe('contrast math', () => {
@@ -78,14 +97,28 @@ describe('contrast math', () => {
   });
 });
 
-describe('theme tokens keep their contrast', () => {
-  const tokens = readTokens(readFileSync(THEME, 'utf8'));
+const css = readFileSync(THEME, 'utf8');
 
-  it.each(PAIRS)('%s on %s ≥ %s:1 (%s)', (fg, bg, min) => {
+describe('theme tokens keep their contrast', () => {
+  const tokens = readTokens(block(css, ':root'));
+
+  it.each([...PAIRS, ...BOARD_PAIRS])('%s on %s ≥ %s:1 (%s)', (fg, bg, min) => {
     const a = tokens.get(fg), b = tokens.get(bg);
     expect(a, `--ff-${fg} is missing from theme.css`).toBeDefined();
     expect(b, `--ff-${bg} is missing from theme.css`).toBeDefined();
     const ratio = contrast(a!, b!);
     expect(ratio, `--ff-${fg} on --ff-${bg} is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(min);
+  });
+});
+
+describe.each(BOARD_WORLDS)('the board in the %s world keeps its contrast', (world) => {
+  const tints = readTokens(block(css, `[data-board-world='${world}']`));
+  const tokens = new Map([...readTokens(block(css, ':root')), ...tints]);
+
+  it('has its tints in theme.css', () => expect(tints.size).toBeGreaterThan(0));
+
+  it.each(BOARD_PAIRS)('%s on %s ≥ %s:1 (%s)', (fg, bg, min) => {
+    const ratio = contrast(tokens.get(fg)!, tokens.get(bg)!);
+    expect(ratio, `--ff-${fg} on --ff-${bg} in ${world} is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(min);
   });
 });

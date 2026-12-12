@@ -68,6 +68,24 @@
   --ff-warn-hatch: #e07a8a;
   --ff-warn-glow: #ffd6dc;
 
+  /* Mushrooms (twist, the Mushroom Glade): docs/design/board-pieces.md. The cluster seen from the
+     tiles' angle; too many shrivels it grey. */
+  --ff-mushroom-cap: #8c4430;       /* the great cap, which carries the number */
+  --ff-mushroom-cap-lo: #6e3324;
+  --ff-mushroom-cone: #a596c9;      /* the lilac cones */
+  --ff-mushroom-cone-lo: #84769f;
+  --ff-mushroom-bolete: #c0703f;
+  --ff-mushroom-bolete-lo: #9a5530;
+  --ff-mushroom-pink: #e6a7b5;      /* the tiny caps */
+  --ff-mushroom-sage: #9aa77a;
+  --ff-mushroom-stem: #efe4cf;      /* stems and the great cap's spots */
+  --ff-mushroom-gill: #dcc6a6;
+  --ff-mushroom-dry: #8e8a84;       /* too many: a shrivelled small cap */
+  --ff-mushroom-dry-lo: #5a5550;    /* its creases; the shrivelled great cap, under the warn number */
+  --ff-mushroom-dry-deep: #423e3a;  /* the shrivelled great cap's creases */
+  --ff-spore: #e9defc;              /* a spore speck */
+  --ff-spore-wash: #b9a6e8;         /* the mist round the specks */
+
   /* Marks */
   --ff-ruled: #b9c6dc;         /* locked icon */
   --ff-mark: #f88a6e;          /* the X mark (hints and the player's own): coral brush */
@@ -86,25 +104,205 @@
   --ff-level-expert: #e2553d;
   --ff-level-expert-text: #f58a72;   /* the word on the night sky: lighter, so it reads */
 
-  /* Home screen (docs/plans/2026-11-28-home-screen.md). The painted scene's light: the arch lantern
-     and each friend's lantern, as tints for one shared glow. The bands match the painting's own
-     edges (sky, haze at the horizon, meadow, the dark foreground), so on a wide screen its sides
-     melt into them. */
-  --ff-lantern-light: #ffb050;
-  --ff-friend-mint: #8ce6aa;
-  --ff-friend-peach: #ffa06e;
-  --ff-friend-sky: #8cbeff;
-  --ff-friend-lilac: #bea5ff;
-  --ff-home-sky-top: #0a0f23;
-  --ff-home-sky: #131e3e;
-  --ff-home-haze: #324769;
-  --ff-home-meadow: #1f4029;
-  --ff-home-ground: #081013;
+  /* The island home (docs/design/garden-worlds.md). Pieces every world shares: */
+  --ff-isle-shadow: #20182e;  /* prop shadows (drawn at 28%) */
+  --ff-isle-glow: #fff1c4;  /* the centre of a warm glow, lamp and lantern lights */
+  --ff-isle-glow-edge: #ffd98a;  /* the edge of a warm glow; a lit burrow door */
+  --ff-isle-door-line: #e8b45e;  /* the split down a burrow door */
+  --ff-isle-wall: #f3e6d3;  /* the cottage's lit wall */
+  --ff-isle-wall-lo: #d8c3b0;  /* the cottage's shaded wall */
+  --ff-isle-chimney: #bfa694;
+  --ff-isle-cap: #e2777f;  /* the mushroom cap, lit */
+  --ff-isle-cap-lo: #c25563;  /* the mushroom cap, shaded */
+  --ff-isle-cap-spot: #fbf2e6;
+  --ff-isle-smoke: #e9dccb;
+  --ff-isle-cat: #a3a2b5;  /* the sleeping cat */
+  --ff-isle-cat-lo: #8b8a9e;
+  --ff-isle-cat-ear: #e7b3c0;
+  --ff-isle-pad: #4c8152;  /* lily and frog pads */
+  --ff-isle-frog: #7fae73;
+  --ff-isle-frog-eye: #9cc58c;
+  --ff-isle-shell: #e3b968;  /* the snail */
+  --ff-isle-shell-line: #b8893f;
+  --ff-isle-snail: #d9cfb8;
+  --ff-isle-mote: #fff6cf;  /* a firefly */
+  --ff-isle-lantern-1: #f2a7bd;  /* the lantern string, five colours */
+  --ff-isle-lantern-2: #ffe9a8;
+  --ff-isle-lantern-3: #a8e6bb;
+  --ff-isle-lantern-4: #ffc35e;
+  --ff-isle-lantern-5: #cdb8ff;
+  --ff-isle-lantern-glow: #f3c55e;  /* the edge of a lantern's or firefly's glow */
+  --ff-isle-ink: #2a211b;  /* outlines on the small pieces (frog, snail, lanterns) */
+  --ff-isle-light: #ffffff;  /* lit rims, ripples, falling water (always drawn faint) */
+  --ff-isle-rose-swirl: #a8324f;  /* the swirl in a rose */
+  --ff-isle-silhouette: #241f45;  /* an island not designed yet: its lit faces */
+  --ff-isle-silhouette-lo: #1a1636;  /* its shaded faces */
+  --ff-isle-silhouette-line: #3a3466;  /* its outline */
+  --ff-isle-plank: #c49573;  /* a bridge's planks, lit */
+  --ff-isle-plank-lo: #8a5f52;  /* a bridge's planks, shaded; its posts */
+  --ff-isle-rope: #5a4038;  /* a bridge's ropes */
+  --ff-isle-pot: #d98a5f;  /* the cottage pots' terracotta, lit */
+  --ff-isle-pot-lo: #a8604a;  /* the cottage pots, shaded */
+  --ff-isle-sunflower: #ffcf4d;  /* a sunflower's petals */
+  --ff-isle-plum: #9a5c9a;  /* the Orchard's plums and grapes */
+  /* The Rose Bed's palette (spec section 6): read by name as --ff-world-<world>-<key>. */
+  --ff-world-rose-sky-top: #17163a;
+  --ff-world-rose-sky-mid: #2a2552;
+  --ff-world-rose-sky-low: #4a3866;
+  --ff-world-rose-line: #3b2745;
+  --ff-world-rose-grass: #86b89a;
+  --ff-world-rose-grass-alt: #7cb092;
+  --ff-world-rose-cap: #5f8f76;
+  --ff-world-rose-cap-lo: #4c7663;
+  --ff-world-rose-side: #e3b796;
+  --ff-world-rose-side-lo: #a8746f;
+  --ff-world-rose-path: #efe2cc;
+  --ff-world-rose-kerb: #f0d6bd;
+  --ff-world-rose-kerb-lo: #c4928a;
+  --ff-world-rose-soil: #5a3d44;
+  --ff-world-rose-water: #79c1cf;
+  --ff-world-rose-leaf: #6fae8c;
+  --ff-world-rose-leaf-lo: #4e8a72;
+  --ff-world-rose-bloom-1: #f4a3b8;
+  --ff-world-rose-bloom-2: #f7c1cd;
+  --ff-world-rose-bloom-3: #e98aa3;
+  --ff-world-rose-arch: #6f4a58;
+  --ff-world-rose-plinth-1: #c99a82;
+  --ff-world-rose-plinth-1-lo: #8f6170;
+  --ff-world-rose-plinth-2: #a57a79;
+  --ff-world-rose-plinth-2-lo: #74506a;
+  --ff-world-rose-plinth-3: #82606f;
+  --ff-world-rose-plinth-3-lo: #5b4061;
+  --ff-world-rose-plinth-4: #634a66;
+  --ff-world-rose-plinth-4-lo: #463357;
+
+  /* The Orchard's palette (spec section 6, the prototype's THEMES): drawn blurred until it is reached. */
+  --ff-world-orchard-sky-top: #241a38;
+  --ff-world-orchard-sky-mid: #5a3a58;
+  --ff-world-orchard-sky-low: #b2675c;
+  --ff-world-orchard-line: #4a2a36;
+  --ff-world-orchard-grass: #a9c78b;
+  --ff-world-orchard-grass-alt: #9fbf82;
+  --ff-world-orchard-cap: #7c9a63;
+  --ff-world-orchard-cap-lo: #677f52;
+  --ff-world-orchard-side: #f2c79c;
+  --ff-world-orchard-side-lo: #bb8166;
+  --ff-world-orchard-path: #f6e6c8;
+  --ff-world-orchard-kerb: #e9b98a;
+  --ff-world-orchard-kerb-lo: #a9704f;
+  --ff-world-orchard-soil: #6a4636;
+  --ff-world-orchard-water: #86c6c4;
+  --ff-world-orchard-leaf: #9cc77f;
+  --ff-world-orchard-leaf-lo: #6f9a5e;
+  --ff-world-orchard-bloom-1: #ef8a6f;
+  --ff-world-orchard-bloom-2: #f3c55e;
+  --ff-world-orchard-bloom-3: #e66a5a;
+  --ff-world-orchard-arch: #7a4a46;
+  --ff-world-orchard-plinth-1: #d29a7c;
+  --ff-world-orchard-plinth-1-lo: #995e5c;
+  --ff-world-orchard-plinth-2: #b07a6e;
+  --ff-world-orchard-plinth-2-lo: #7c4c56;
+  --ff-world-orchard-plinth-3: #8a5e64;
+  --ff-world-orchard-plinth-3-lo: #5f3f52;
+  --ff-world-orchard-plinth-4: #6a4a5c;
+  --ff-world-orchard-plinth-4-lo: #48334a;
 
   --ff-font-display: 'Young Serif', Georgia, serif;
   --ff-font-body: 'Figtree', system-ui, sans-serif;
   /* The garden code: characters that must read apart (l, 1, I). */
   --ff-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+/* The board in each world's colours (docs/plans/2026-12-12-board-colours.md), from its island
+   palette (garden-worlds.md section 6). The board and the play scene always read one of these blocks
+   (readBoardPalette): a world with no tints of its own takes the Rose Bed's. The same names in :root
+   are the chrome's (and the board's before this). Each block sets exactly BOARD_TINT_TOKENS
+   (view/tokens.ts). The firefly's gold and the states never change. */
+[data-board-world='rose'] {
+  --ff-night: #1f1c42;
+  --ff-night-deep: #100e24;
+  --ff-hill-dusk: #2e2a58;
+  --ff-hill-ink: #141230;
+  --ff-hill-dots: #4c7a68;
+  --ff-paper: #f3e6cf;
+  --ff-sumi: #3b2745;          /* the island's soft plum outline */
+  --ff-dusk: #34315f;          /* from the Rose Bed's sky */
+  --ff-dusk-edge: #1d1a3c;
+  --ff-dusk-wash: #3d3a6c;
+  --ff-gold-edge: #c48a63;     /* the island's warm stone */
+  --ff-gold-pool: #dca066;
+  --ff-glow-warm: #fff1d0;
+  --ff-moss: #356a58;          /* the island's sea-green leaf, kept deep for the number */
+  --ff-moss-lo: #2c5b4b;
+  --ff-moss-hi: #7cc1a0;
+  --ff-moss-plain: #2f5f50;
+  --ff-moss-plain-lo: #284f43;
+  --ff-leaf: #5f9e84;
+  --ff-wilt: #58503e;
+  --ff-wilt-lo: #4a4334;
+  --ff-rose: #f4a3b8;
+  --ff-rose-deep: #e98aa3;
+  --ff-rose-pale: #f7c1cd;
+  --ff-rose-spiral: #9a3a5c;
+  --ff-rose-leaf: #4e8a72;
+}
+
+[data-board-world='orchard'] {
+  --ff-night: #2b1a30;
+  --ff-night-deep: #160c18;
+  --ff-hill-dusk: #47293f;
+  --ff-hill-ink: #1a0f1c;
+  --ff-hill-dots: #6f8a52;
+  --ff-paper: #f6e9cf;
+  --ff-sumi: #4a2a36;
+  --ff-dusk: #4b2f44;          /* plum wine, from the Orchard's warm sky */
+  --ff-dusk-edge: #261627;
+  --ff-dusk-wash: #5a3a52;
+  --ff-gold-edge: #c98a5c;
+  --ff-gold-pool: #dca066;
+  --ff-glow-warm: #fff1d0;
+  --ff-moss: #44663a;          /* the orchard's olive leaf */
+  --ff-moss-lo: #3a5832;
+  --ff-moss-hi: #a8d08a;
+  --ff-moss-plain: #3f5f36;
+  --ff-moss-plain-lo: #35502e;
+  --ff-leaf: #78a663;
+  --ff-wilt: #5a5038;
+  --ff-wilt-lo: #4c4430;
+  --ff-rose: #ef8a6f;          /* fruit-coloured blooms */
+  --ff-rose-deep: #e66a5a;
+  --ff-rose-pale: #f6b8a0;
+  --ff-rose-spiral: #8a3426;
+  --ff-rose-leaf: #6f9a5e;
+}
+
+[data-board-world='glade'] {
+  --ff-night: #0c1d2a;
+  --ff-night-deep: #071319;
+  --ff-hill-dusk: #163a42;
+  --ff-hill-ink: #08151d;
+  --ff-hill-dots: #3f7a6e;
+  --ff-paper: #f2ead2;
+  --ff-sumi: #14302f;
+  --ff-dusk: #1f4148;          /* teal night */
+  --ff-dusk-edge: #0c1d2a;
+  --ff-dusk-wash: #26505a;
+  --ff-gold-edge: #b8964e;
+  --ff-gold-pool: #d3b45e;
+  --ff-glow-warm: #fff4d2;
+  --ff-moss: #2f6a5c;
+  --ff-moss-lo: #275b4f;
+  --ff-moss-hi: #7fcfb6;
+  --ff-moss-plain: #2a5e52;
+  --ff-moss-plain-lo: #234f45;
+  --ff-leaf: #57a08a;
+  --ff-wilt: #4f5040;
+  --ff-wilt-lo: #424334;
+  --ff-rose: #c99be0;          /* lilac blooms */
+  --ff-rose-deep: #b183cc;
+  --ff-rose-pale: #dcbdf0;
+  --ff-rose-spiral: #5d3a7c;
+  --ff-rose-leaf: #3c7a68;
 }
 
 html, body {

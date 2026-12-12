@@ -12,7 +12,7 @@ import { pooledEdge, texturize, wash, wobbleEllipse, wobblePath } from './textur
  * (`pal.css.<token>`).
  */
 
-type Css = Palette['css'];
+export type Css = Palette['css'];
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   ctx.beginPath();
@@ -42,10 +42,27 @@ function fibreFace(ctx: CanvasRenderingContext2D, c: Css): void {
 }
 
 /** Run `draw` in unit space for a texture `cell` CSS pixels wide. */
-function inUnits(ctx: CanvasRenderingContext2D, cell: number, draw: () => void): void {
+export function inUnits(ctx: CanvasRenderingContext2D, cell: number, draw: () => void): void {
   ctx.save();
   ctx.scale(cell / UNIT, cell / UNIT);
   draw();
+  ctx.restore();
+}
+
+/** The dark card a blocker sits on (bush, mushroom): dusk face and edge, with fibre. */
+export function blockerCard(ctx: CanvasRenderingContext2D, c: Css): void {
+  card(ctx, c.dusk, c.duskEdge);
+  fibreFace(ctx, c);
+}
+
+/** The dashed warn border a blocker with too many fireflies wears, in units. */
+export function warnBorder(ctx: CanvasRenderingContext2D, c: Css): void {
+  ctx.save();
+  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = c.warn;
+  ctx.lineWidth = 2.5;
+  roundRect(ctx, 4, 4, 76, 70, 5);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -98,13 +115,20 @@ export function drawLitTile(ctx: CanvasRenderingContext2D, c: Css, cell: number,
  * `margin` (CSS pixels), baked once (a canvas shadow, never a live filter). The rect itself is
  * cut out, so the gaps between tiles stay night and only the board's edge glows.
  */
-export function drawHalo(ctx: CanvasRenderingContext2D, c: Css, w: number, h: number, margin: number, radius: number, blur: number): void {
+export function drawHalo(ctx: CanvasRenderingContext2D, c: Css, rects: readonly (readonly [number, number, number, number])[], radius: number, blur: number): void {
   const res = Math.hypot(ctx.getTransform().a, ctx.getTransform().b) || 1;
   ctx.save();
   ctx.shadowColor = c.glowSoft;
   ctx.shadowBlur = blur * res;
   ctx.fillStyle = c.gold;
-  roundRect(ctx, margin, margin, w, h, radius);
+  // The garden's outline: one rounded rectangle for a full board, or the union of a shaped
+  // garden's rows (square, so the rows meet without notches), so the light follows its edge and
+  // never glows over cells it doesn't have.
+  ctx.beginPath();
+  for (const [x, y, w, h] of rects) {
+    if (rects.length === 1) ctx.roundRect(x, y, w, h, radius);
+    else ctx.rect(x, y, w, h);
+  }
   ctx.fill();
   ctx.shadowColor = 'transparent';
   ctx.shadowBlur = 0;
@@ -138,16 +162,9 @@ function blob(ctx: CanvasRenderingContext2D, color: string, cx: number, cy: numb
  */
 export function drawBush(ctx: CanvasRenderingContext2D, c: Css, cell: number, kind: BushKind): void {
   inUnits(ctx, cell, () => {
-    card(ctx, c.dusk, c.duskEdge);
-    fibreFace(ctx, c);
+    blockerCard(ctx, c);
     if (kind === 'wilted') {
-      ctx.save();
-      ctx.setLineDash([6, 4]);
-      ctx.strokeStyle = c.warn;
-      ctx.lineWidth = 2.5;
-      roundRect(ctx, 4, 4, 76, 70, 5);
-      ctx.stroke();
-      ctx.restore();
+      warnBorder(ctx, c);
       blob(ctx, c.wiltLo, 27, 54, 18, 13, 3);
       blob(ctx, c.wiltLo, 57, 54, 18, 13, 5);
       blob(ctx, c.wilt, 42, 44, 21, 16, 9);

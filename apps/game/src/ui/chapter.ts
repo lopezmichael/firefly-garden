@@ -2,10 +2,10 @@ import { coin, icon } from './icons.ts';
 
 /**
  * The chapter card (flow plan B; design canvas "Chapter finished: two taps, into the map
- * world"): paper over the dimmed map once the board has shrunk into its stop. A red ink seal,
+ * world"): paper over the dimmed island home once the board has shrunk into its stone. A red ink seal,
  * "Chapter 1 complete", a line about the chapter, its totals, the chapter bonus, and one
- * button: Start chapter 2 (or See the garden map after the build's last chapter). It is a
- * modal dialog: focus stays on its button, the map behind it is inert. Text is set with
+ * button: Start chapter 2 (or See the garden after the build's last chapter). It is a
+ * modal dialog: focus stays on its button, the island behind it is inert. Text is set with
  * textContent; the only markup is constant SVG.
  */
 
@@ -17,9 +17,11 @@ export interface ChapterCardView {
   readonly stats: readonly [ChapterStat, ChapterStat, ChapterStat];
   /** Coins credited for the chapter (0: no chip). */
   readonly bonus: number;
+  /** The clean-chapter bonus, when every garden was solved without a hint (0: none). */
+  readonly clean?: number;
   /** Offer the optional rewarded ad that doubles the bonus (only where rewarded ads exist). */
   readonly doubler: boolean;
-  /** "Start chapter 2", or "See the garden map" after the last chapter. */
+  /** "Start chapter 2", or "See the garden" after the last chapter. */
   readonly action: string;
 }
 
@@ -44,7 +46,7 @@ export const SEAL_SVG = '<svg viewBox="0 0 76 76" aria-hidden="true">'
   + '</svg>';
 
 export class ChapterCard {
-  /** The scrim and the card; sits over the map. */
+  /** The scrim and the card; sits over the island home. */
   readonly root = el('div', 'ff-chapter-layer');
   private readonly card = el('section', 'ff-chapter-card');
   private readonly title = el('h2', 'ff-chapter-title');
@@ -53,6 +55,8 @@ export class ChapterCard {
   private readonly labels = [el('span', 'ff-chapter-stat-label'), el('span', 'ff-chapter-stat-label'), el('span', 'ff-chapter-stat-label')] as const;
   private readonly bonus = el('div', 'ff-chapter-bonus');
   private readonly bonusText = el('span');
+  private readonly clean = el('div', 'ff-chapter-bonus ff-chapter-clean');
+  private readonly cleanText = el('span');
   private readonly button = el('button', 'ff-chapter-go');
   /** The optional rewarded double, under the bonus: always secondary to the card's main button. */
   private readonly double = el('button', 'ff-chapter-double');
@@ -77,6 +81,7 @@ export class ChapterCard {
       stats.append(s);
     });
     this.bonus.append(coin(), this.bonusText);
+    this.clean.append(icon('leaf'), this.cleanText);
     this.button.type = 'button';
     this.button.append(this.buttonLabel, icon('next'));
     this.button.addEventListener('click', () => onGo());
@@ -91,7 +96,7 @@ export class ChapterCard {
       const at = live.indexOf(document.activeElement as HTMLButtonElement);
       live[(at + (e.shiftKey ? -1 : 1) + live.length) % live.length]?.focus({ preventScroll: true });
     });
-    this.card.append(seal, this.title, this.line, stats, this.bonus, this.double, this.button);
+    this.card.append(seal, this.title, this.line, stats, this.bonus, this.clean, this.double, this.button);
     this.root.append(scrim, this.card);
   }
 
@@ -108,6 +113,9 @@ export class ChapterCard {
     });
     this.bonus.hidden = view.bonus <= 0;
     this.bonusText.textContent = `+${view.bonus} chapter bonus`;
+    const clean = view.clean ?? 0;
+    this.clean.hidden = clean <= 0;
+    this.cleanText.textContent = `+${clean} for no hints at all`;
     this.double.hidden = !view.doubler;
     this.double.disabled = false;
     this.button.disabled = false;
@@ -124,12 +132,25 @@ export class ChapterCard {
     this.root.hidden = true;
   }
 
+  /** Whether the doubler is on offer now (shown and not yet used). */
+  get doublerOffered(): boolean {
+    return this.isOpen && !this.double.hidden;
+  }
+
   /** The double's ad is playing (the button waits) or came back without finishing (offer it again). */
   doubling(on: boolean): void {
+    // Asked before anything is disabled: a disabled button drops focus to the page.
+    const refocus = !on && this.doubleHadFocus;
+    if (on) this.doubleHadFocus = document.activeElement === this.double;
     // Both wait while the ad plays: nothing on the card may start the next garden under it.
     this.double.disabled = on;
     this.button.disabled = on;
+    // Came back unfinished: a keyboard player is back on the offer.
+    if (refocus) this.double.focus({ preventScroll: true });
   }
+
+  /** Whether the double had focus when its ad began. */
+  private doubleHadFocus = false;
 
   /** The double paid: the chip shows the new total and the offer goes (and a coins figure, if shown, catches up). */
   doubled(total: number, coins: number): void {

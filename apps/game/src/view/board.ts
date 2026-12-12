@@ -3,11 +3,12 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { conflictPairs, lightCounts } from '@firefly/core';
 import type { Board, Evaluation, Transform } from '@firefly/core';
-import { canonicalCell, displayDims, fitBoard } from './layout.ts';
+import { canonicalCell, displayDims, fitBoard, gardenRuns } from './layout.ts';
 import type { BoardFit } from './layout.ts';
 import type { Palette } from './theme.ts';
-import { BEAM, BEAM_SOURCE, beamEnds, beamRetract, beamReveal, bushLayout, gazeMotes, quiver, dotPositions, FACE_CENTER_Y, bloomDelays, cappedRipple, CELEBRATION, flightAt, FLY_BOXES, FLY_MOTION, haloStrength, MOTION_TIMING, outlinePolylines, pulse, rippleDelays, ROSE_SLOTS, roseVariants, SWAY_ORIGIN, syncFlash, UNIT, WING_ROOT } from './art/geometry.ts';
-import type { BushKind, UnitBox } from './art/geometry.ts';
+import { BEAM, BEAM_SOURCE, beamEnds, beamRetract, beamReveal, gazeMotes, quiver, dotPositions, FACE_CENTER_Y, bloomDelays, bloomSlots, cappedRipple, CELEBRATION, flightAt, FLY_BOXES, FLY_MOTION, haloStrength, MOTION_TIMING, outlinePolylines, PIECE_PARTICLES, pieceLayout, plumeBox, pulse, rippleDelays, roseVariants, ROSE_SLOTS, sideOf, SWAY_ORIGIN, syncFlash, UNIT, WING_ROOT } from './art/geometry.ts';
+import type { BushKind, Piece, Side, UnitBox } from './art/geometry.ts';
+import { drawMushroom, drawSporePlume, drawSporePuff } from './art/mushroom.ts';
 import { drawBush, drawConflictTile, drawMote, drawPetal, drawDarkTile, drawFlyBody, drawFlyGlow, drawFlyShadow, drawFlyWing, drawHintHalo, drawLitTile, drawPollen, drawRose, drawXMark, drawHalo, drawSpark } from './art/pieces.ts';
 import type { FlyKind } from './art/pieces.ts';
 
@@ -23,6 +24,11 @@ export interface BoardState {
   readonly locked: ReadonlySet<number>;
   /** Cells a hint points at, or whose reason a hint X shows (the ring). */
   readonly because: ReadonlySet<number>;
+  /**
+   * Mushrooms whose four side tiles glow (the counting plume): every one on the garden that
+   * teaches them, and any a hint's reason names.
+   */
+  readonly counting: ReadonlySet<number>;
   /** Hint X marks (locked). Drawn exactly like the player's own. */
   readonly crossed: ReadonlySet<number>;
   /** The player's own X marks. */
@@ -37,6 +43,10 @@ const X_PIVOT_Y = 38 / 84;
 export const HOLD_MS = 320;
 /** The X mark's moments, in ms (skipped under reduced motion: it simply appears and goes). */
 const X_MOTION = { boopMs: 300, liftMs: 380, puffMs: 620, grains: 7 } as const;
+/** How long a counting plume takes to drift in (skipped under reduced motion: it simply appears). */
+const PLUME_IN_MS = 700;
+/** One half of a counting plume: its side (0 to 3), plus 4 for the half on the side tile (else the cap's). */
+type PlumeHalf = number;
 const easeOutBack = (t: number) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
 
 /** One cell size's firefly drawings, baked into the board's texture cache. */
@@ -170,17 +180,27 @@ interface CellView {
   mark?: Sprite;
   clue?: Text;
   pips?: Graphics;
-  /** The bush drawing (swapped for the wilted one when it has too many). */
+  /** The bush or mushroom drawing (swapped for the wilted one when it has too many). */
   bush?: Sprite;
+  /** Which numbered blocker this is: a bush (8 neighbours) or a mushroom (4 side tiles). */
+  piece?: Piece;
   bushKind?: BushKind;
   /** A tap's rustle is still running (a second tap waits for it). */
   rustling?: boolean;
-  /** The three roses a happy bush shows (and every bush, plain ones too, once the garden is solved). */
+  /**
+   * The three roses a happy bush shows (and every bush, plain ones too, once the garden is solved);
+   * a mushroom's are three puffs of spores.
+   */
   roses?: Container;
   /** A tile look still on its way (the light's wash travelling from the firefly), and its move. */
   pendingLook?: TileLook;
   pendingToken?: object;
   bushKey?: string;
+  /**
+   * The halves of counting plumes drawn on this cell (its own mushroom's, or a neighbour's), above
+   * the tile, keyed by `PlumeHalf`. Made the first time a plume reaches the cell.
+   */
+  plume?: { readonly layer: Container; readonly halves: Map<PlumeHalf, Sprite> };
 }
 
 /** A moment on the board's clock: `step` gets 0..1 from `start` (ms) over `dur`, and 1 last. */
@@ -233,7 +253,10 @@ export interface BoardViewOptions {
 
 export class BoardView {
   private readonly app: Application;
-  private readonly pal: Palette;
+  /** The board's colours: the world of the garden in play (`setLevel`). */
+  private pal: Palette;
+  /** The palette changed with the garden: the next build drops every texture drawn in the old one. */
+  private paletteChanged = false;
   private readonly onTap: (cell: number) => void;
   private readonly onHold: BoardViewOptions['onHold'];
   private readonly onPaint: BoardViewOptions['onPaint'];
@@ -254,6 +277,9 @@ export class BoardView {
   /** Keyboard focus ring (desktop portals): drawn only while the board has keyboard focus. */
   private readonly focusRing = new Graphics();
   private focusCell: number | null = null;
+  /** A mouse resting over a tile: a soft ring says what a click would act on (touch has none). */
+  private readonly hoverRing = new Graphics();
+  private hoverCell: number | null = null;
   /** The hint reason outline, one shape around every cell a hint names. */
   private readonly outline = new Graphics();
   /** The cells `outline` currently surrounds (sorted, joined), or null after a rebuild. */
@@ -263,6 +289,10 @@ export class BoardView {
   private fit: BoardFit | null = null;
   private art: FlyArt | null = null;
   private cells: CellView[] = [];
+  /** Each cell's view by its canonical index. */
+  private readonly cellAt = new Map<number, CellView>();
+  /** Cells showing a counting plume's half, so a garden with none does no plume work. */
+  private readonly plumed = new Set<CellView>();
   private ghosts: Ghost[] = [];
   /** Running moments (light spreading, roses opening, a slump, the bloom); never filled without motion. */
   private tweens: Tween[] = [];
@@ -310,7 +340,7 @@ export class BoardView {
     this.onPaint = opts.onPaint;
     this.onRelease = opts.onRelease;
     this.motion = !opts.reducedMotion;
-    this.stage.addChild(this.glowLayer, this.cellsLayer, this.beams, this.flashLayer, this.outline, this.particleLayer, this.ghostLayer, this.flightLayer, this.focusRing);
+    this.stage.addChild(this.glowLayer, this.cellsLayer, this.beams, this.flashLayer, this.outline, this.particleLayer, this.ghostLayer, this.flightLayer, this.hoverRing, this.focusRing);
     app.stage.addChild(this.stage);
     app.ticker.add((ticker) => this.tick(ticker.deltaMS));
     // A lost and restored WebGL context (common on phones in the background) needs a fresh frame.
@@ -389,7 +419,12 @@ export class BoardView {
     return this.cells.some((v) => v.fly?.root.visible === true);
   }
 
-  setLevel(board: Board, transform: Transform): void {
+  /** Show `board`, drawn in `palette` (its world's colours; the current ones if left out). */
+  setLevel(board: Board, transform: Transform, palette: Palette = this.pal): void {
+    if (palette !== this.pal) {
+      this.pal = palette;
+      this.paletteChanged = true;
+    }
     this.board = board;
     this.transform = transform;
     this.state = null;
@@ -419,6 +454,23 @@ export class BoardView {
   setFocus(cell: number | null): void {
     this.focusCell = cell;
     this.drawFocus();
+  }
+
+  private setHover(cell: number | null): void {
+    if (cell === this.hoverCell) return;
+    this.hoverCell = cell;
+    this.drawHover();
+  }
+
+  private drawHover(): void {
+    this.wake();
+    this.hoverRing.clear();
+    const v = this.hoverCell === null || this.state?.solved ? undefined : this.cells.find((c) => c.cell === this.hoverCell);
+    if (!v || !this.fit) return;
+    const { cell } = this.fit;
+    const inset = Math.max(2, Math.round(cell * 0.04));
+    this.hoverRing.roundRect(v.root.x + inset, v.root.y + inset, cell - 2 * inset, cell - 2 * inset, cell * 0.22)
+      .stroke({ width: 2, color: this.pal.glow, alpha: 0.55 });
   }
 
   private drawFocus(): void {
@@ -493,7 +545,7 @@ export class BoardView {
 
   /** Free textures drawn for other cell sizes (resizes and folds would otherwise pile them up). */
   private pruneTextures(cell: number): void {
-    const keep = new Set([`:${cell}:`, `:${this.roseSize(cell)}:`]);
+    const keep = new Set([`:${cell}:`, `:${this.bloomSize(cell, 'bush')}:`, `:${this.bloomSize(cell, 'mushroom')}:`]);
     for (const [k, t] of this.textures) {
       if ([...keep].some((tag) => k.includes(tag))) continue;
       t.destroy(true);
@@ -581,28 +633,39 @@ export class BoardView {
     }
   }
 
-  private bushTexture(cell: number, kind: BushKind): Texture {
+  private bushTexture(cell: number, piece: Piece, kind: BushKind): Texture {
+    if (piece === 'mushroom') {
+      const wilted = kind === 'wilted';
+      return this.texture(`mushroom-${wilted ? 'wilted' : 'numbered'}`, cell, (ctx) => drawMushroom(ctx, this.pal.css, cell, wilted));
+    }
     return this.texture(`bush-${kind}`, cell, (ctx) => drawBush(ctx, this.pal.css, cell, kind));
   }
 
-  /** Roses are drawn once at the largest slot size and scaled down for the smaller slots. */
-  private roseSize(cell: number): number {
-    return Math.max(6, Math.round((cell * Math.max(...ROSE_SLOTS.map((r) => r.size))) / UNIT));
+  /** A bloom (a rose, or a puff of spores) is drawn once at its piece's largest slot size and scaled down for the others. */
+  private bloomSize(cell: number, piece: Piece): number {
+    return Math.max(6, Math.round((cell * Math.max(...bloomSlots(piece).map((r) => r.size))) / UNIT));
   }
 
-  private roseTexture(cell: number, variant: number): Texture {
-    const px = this.roseSize(cell);
-    return this.texture(`rose${variant}`, px, (ctx) => drawRose(ctx, this.pal.css, px, variant));
+  private bloomTexture(cell: number, piece: Piece, variant: number): Texture {
+    const px = this.bloomSize(cell, piece);
+    return piece === 'mushroom'
+      ? this.texture(`spores${variant}`, px, (ctx) => drawSporePuff(ctx, this.pal.css, px, variant))
+      : this.texture(`rose${variant}`, px, (ctx) => drawRose(ctx, this.pal.css, px, variant));
   }
 
   /** Every firefly part for one cell size, each baked tight around its drawing (FLY_BOXES). */
+  /** A drawing baked into just its unit box `b` (drawn in the cell's own pixels, as if the box were the whole cell). */
+  private tightTexture(key: string, cell: number, b: UnitBox, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
+    const u = cell / UNIT;
+    return this.texture(key, cell, (ctx) => {
+      ctx.translate(-b.x * u, -b.y * u);
+      draw(ctx);
+    }, { w: b.w * u, h: b.h * u });
+  }
+
   private flyArt(cell: number): FlyArt {
-    const c = this.pal.css, u = cell / UNIT;
-    const tight = (key: string, b: UnitBox, draw: (ctx: CanvasRenderingContext2D) => void) =>
-      this.texture(key, cell, (ctx) => {
-        ctx.translate(-b.x * u, -b.y * u);
-        draw(ctx);
-      }, { w: b.w * u, h: b.h * u });
+    const c = this.pal.css;
+    const tight = (key: string, b: UnitBox, draw: (ctx: CanvasRenderingContext2D) => void) => this.tightTexture(key, cell, b, draw);
     const kinds = ['player', 'hint', 'conflict'] as const;
     const per = (name: string, b: UnitBox, draw: (ctx: CanvasRenderingContext2D, kind: FlyKind) => void) =>
       Object.fromEntries(kinds.map((k) => [k, tight(`fly-${name}-${k}`, b, (ctx) => draw(ctx, k))])) as Record<FlyKind, Texture>;
@@ -622,6 +685,8 @@ export class BoardView {
     this.endPress();
     this.cellsLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.cells = [];
+    this.cellAt.clear();
+    this.plumed.clear();
     this.outline.clear();
     this.outlineKey = null;
     this.beams.clear();
@@ -639,6 +704,12 @@ export class BoardView {
     this.haloTexture?.destroy(true);
     this.haloTexture = null;
     this.endFlights();
+    if (this.paletteChanged) {
+      // Every sprite that used the old colours is gone (above): free their textures.
+      for (const t of this.textures.values()) t.destroy(true);
+      this.textures.clear();
+      this.paletteChanged = false;
+    }
     if (!this.board || this.area.w < 10 || this.area.h < 10) return;
     const b = this.board;
     const [cols, rows] = displayDims(this.transform, b.w, b.h);
@@ -659,7 +730,7 @@ export class BoardView {
     if (reach >= 10) {
       const hm = Math.ceil(reach * 1.6);
       this.haloTexture = bake(cell,
-        (ctx) => drawHalo(ctx, this.pal.css, fit.width - 2 * pad, fit.height - 2 * pad, hm + pad, cell * 0.08, reach),
+        (ctx) => drawHalo(ctx, this.pal.css, gardenRuns(b, this.transform, cols, rows, cell, gap, hm + pad), cell * 0.08, reach),
         { w: fit.width + 2 * hm, h: fit.height + 2 * hm });
       this.halo = new Sprite(this.haloTexture);
       this.halo.position.set(-hm, -hm);
@@ -702,16 +773,22 @@ export class BoardView {
           root.on('pointerdown', (e) => {
             if (e.button === 0 && !e.ctrlKey) this.startPress(i, e.pointerId);
           });
-          root.on('pointerover', (e) => this.pressOver(i, e.buttons, e.pointerId));
+          root.on('pointerover', (e) => {
+            this.pressOver(i, e.buttons, e.pointerId);
+            if (e.pointerType === 'mouse') this.setHover(i);
+          });
           // Sliding off the tile before the hold lands cancels it (a held drag carries on).
           root.on('pointerout', (e) => {
             if (this.press && !this.press.held && this.press.cell === i && e.pointerId === this.press.pointer) this.endPress();
+            if (this.hoverCell === i) this.setHover(null);
           });
           root.on('rightclick', () => this.onHold?.(i));
         } else if (v.kind === 'bush') {
           const numbered = b.clue[i] !== null;
-          v.bushKind = numbered ? 'numbered' : 'plain';
-          v.bush = new Sprite(this.bushTexture(cell, v.bushKind));
+          const piece: Piece = kind === 'mushroom' ? 'mushroom' : 'bush';
+          v.piece = piece;
+          v.bushKind = numbered ? 'numbered' : 'plain'; // core gives every mushroom a number
+          v.bush = new Sprite(this.bushTexture(cell, piece, v.bushKind));
           v.bush.width = v.bush.height = cell;
           root.addChild(v.bush);
           // Tap a bush: it rustles (rewards plan, small interactions). Not a move; reveals nothing.
@@ -721,8 +798,8 @@ export class BoardView {
           v.roses = new Container();
           v.roses.visible = false;
           roseVariants(i).forEach((variant, k) => {
-            const slot = ROSE_SLOTS[k]!;
-            const rose = new Sprite(this.roseTexture(cell, variant));
+            const slot = bloomSlots(piece)[k]!;
+            const rose = new Sprite(this.bloomTexture(cell, piece, variant));
             // Anchored at its centre, so opening scales it from the middle.
             rose.anchor.set(0.5);
             rose.position.set((slot.x + slot.size / 2) * u, (slot.y + slot.size / 2) * u);
@@ -737,13 +814,14 @@ export class BoardView {
               resolution: Math.min(3, (window.devicePixelRatio || 1) * 1.5),
             });
             v.clue.anchor.set(0.5);
-            v.clue.position.set(cell / 2, bushLayout('numbered').numberY * u);
+            v.clue.position.set(cell / 2, pieceLayout(piece, 'numbered').numberY * u);
             v.pips = new Graphics();
             root.addChild(v.clue, v.pips);
           }
         }
         this.cellsLayer.addChild(root);
         this.cells.push(v);
+        this.cellAt.set(i, v);
       }
     }
     // A rebuild mid-celebration drops the pending releases: land them, so no firefly is left
@@ -753,6 +831,9 @@ export class BoardView {
     }
     if (this.state) this.render(this.state, { quiet: true });
     this.drawFocus();
+    // A new level or size: the old hover belongs to tiles that are gone.
+    this.hoverCell = null;
+    this.hoverRing.clear();
   }
 
   /**
@@ -765,6 +846,8 @@ export class BoardView {
   render(state: BoardState, opts: { quiet?: boolean; removed?: number | null; arriving?: number | null; arrivalMs?: number } = {}): void {
     const prev = this.state;
     this.state = state;
+    // A solved garden takes no more clicks: its hover ring goes.
+    if (state.solved && this.hoverCell !== null) this.setHover(null);
     this.wake();
     if (!this.board || !this.fit) return;
     const { cell } = this.fit;
@@ -847,10 +930,10 @@ export class BoardView {
         const kind: BushKind = st === 'over' ? 'wilted' : 'numbered';
         if (kind !== v.bushKind) {
           v.bushKind = kind;
-          v.bush.texture = this.bushTexture(cell, kind);
+          v.bush.texture = this.bushTexture(cell, v.piece ?? 'bush', kind);
           if (kind === 'wilted' && animate) this.slump(v, landAt);
         }
-        const { numberY, dotsY } = bushLayout(kind);
+        const { numberY, dotsY } = pieceLayout(v.piece ?? 'bush', kind);
         v.clue.position.y = numberY * u;
         // Happy: the number turns gold. A bush that wants none shows neither gold nor roses.
         v.clue.style.fill = st === 'over' ? this.pal.warn : st === 'met' && want > 0 ? this.pal.gold : this.pal.paper;
@@ -866,6 +949,7 @@ export class BoardView {
         });
       }
     }
+    this.drawPlumes(state.counting, animate);
     this.drawOutline(state.because);
     // A new beam waits for its firefly to land (it may still be flying in from the jar).
     this.drawBeams(ev, landAt);
@@ -1065,16 +1149,17 @@ export class BoardView {
   /** Roses open one after another; at the solve, petals and motes rise from the bush. */
   private openRoses(v: CellView, at: number, solving: boolean): void {
     const roses = v.roses!.children as Sprite[];
-    const u = this.fit!.cell / UNIT;
+    const u = this.fit!.cell / UNIT, slots = bloomSlots(v.piece ?? 'bush');
     roses.forEach((rose, k) => {
-      const base = (ROSE_SLOTS[k]!.size * u) / rose.texture.width;
+      const base = (slots[k]!.size * u) / rose.texture.width;
       rose.scale.set(0);
       this.tweens.push({
         start: at + k * MOTION_TIMING.roseStagger, dur: MOTION_TIMING.roseOpen,
         step: (t) => rose.scale.set(base * easeOutBack(t)),
       });
     });
-    if (solving) this.particles(v, at, 5, 4, true);
+    const fx = PIECE_PARTICLES[v.piece ?? 'bush'];
+    if (solving) this.particles(v, at, fx.solvePetals, fx.solveSparks, true);
   }
 
   /**
@@ -1096,10 +1181,10 @@ export class BoardView {
       },
     });
     if (v.roses?.visible) {
-      const u = size / UNIT;
+      const u = size / UNIT, slots = bloomSlots(v.piece ?? 'bush');
       (v.roses.children as Sprite[]).forEach((rose, k) => {
         // Its resting size (as openRoses sets it), never its scale now: it may still be opening.
-        const base = (ROSE_SLOTS[k]!.size * u) / rose.texture.width;
+        const base = (slots[k]!.size * u) / rose.texture.width;
         // Still opening (or waiting to): leave it to its own tween.
         if (rose.scale.x < base * 0.95) return;
         this.tweens.push({ start: start + k * 70, dur: 380, step: (t) => rose.scale.set(base * (1 + 0.22 * Math.sin(t * Math.PI))) });
@@ -1110,7 +1195,7 @@ export class BoardView {
     this.wake();
   }
 
-  /** Too many: the bush sinks a little and springs back, and two petals fall. */
+  /** Too many: the bush sinks a little and springs back, and two petals fall (a mushroom just shrivels). */
   private slump(v: CellView, at: number): void {
     const bush = v.bush!, size = this.fit!.cell;
     this.tweens.push({
@@ -1121,20 +1206,19 @@ export class BoardView {
         bush.y = size * k;
       },
     });
-    this.particles(v, at, 2, 0, false);
+    this.particles(v, at, PIECE_PARTICLES[v.piece ?? 'bush'].slumpPetals, 0, false);
   }
 
   /**
    * Petals and sparks leaving a bush. Purely decorative. A `burst` (the solve's bloom) throws
    * petals up and out from the roses; they tumble back down under gravity, fluttering, while
    * small sparks of light rise from the leaves and twinkle out. Without a burst (a slump) the
-   * petals just fall. Seeded by cell, so a garden always plays the same.
+   * petals just fall. Seeded by cell, so a garden always plays the same. Textures are looked up
+   * only for the kinds thrown (a mushroom throws no petals).
    */
   private particles(v: CellView, at: number, petals: number, sparks: number, burst: boolean): void {
     const size = this.fit!.cell, c = this.pal.css, u = size / UNIT;
     const petalPx = Math.max(5, Math.round(size * 0.13)), sparkPx = Math.max(8, Math.round(size * 0.3));
-    const petalTex = this.texture('petal', petalPx, (ctx) => drawPetal(ctx, c, petalPx));
-    const sparkTex = this.texture('spark', sparkPx, (ctx) => drawSpark(ctx, c, sparkPx));
     const rnd = (k: number, n: number) => (Math.imul(v.cell * 131 + k * 17 + n * 7 + 1, 0x9e3779b1) >>> 0) / 4294967296;
     for (let k = 0; k < petals; k++) {
       const slot = ROSE_SLOTS[k % ROSE_SLOTS.length]!;
@@ -1144,7 +1228,7 @@ export class BoardView {
       const vy = burst ? -(0.85 + 0.55 * rnd(k, 2)) : 0.15;
       const g = burst ? 3 : 1.1;
       const spin = (rnd(k, 3) - 0.5) * 9, flutter = 7 + 5 * rnd(k, 4), dur = burst ? 1300 : 1100;
-      const sp = new Sprite(petalTex);
+      const sp = new Sprite(this.texture('petal', petalPx, (ctx) => drawPetal(ctx, c, petalPx)));
       sp.anchor.set(0.5);
       sp.width = sp.height = petalPx;
       const base = sp.scale.x;
@@ -1168,7 +1252,7 @@ export class BoardView {
     for (let k = 0; k < sparks; k++) {
       const x0 = v.root.x + size * (0.2 + 0.6 * rnd(k, 11)), y0 = v.root.y + size * (0.22 + 0.32 * rnd(k, 12));
       const rise = size * (0.6 + 0.45 * rnd(k, 13)), sway = (rnd(k, 14) - 0.5) * size * 0.3, dur = 1500 + 400 * rnd(k, 15);
-      const sp = new Sprite(sparkTex);
+      const sp = new Sprite(this.texture('spark', sparkPx, (ctx) => drawSpark(ctx, c, sparkPx)));
       sp.anchor.set(0.5);
       sp.blendMode = 'add';
       sp.width = sp.height = sparkPx;
@@ -1305,6 +1389,73 @@ export class BoardView {
     }
   }
 
+  /**
+   * The counting plumes: from each counting mushroom, spores drift onto each of its side tiles (its
+   * `around`), half drawn on the mushroom's tile and half on the side tile, above both tiles and
+   * below the fireflies, X marks and numbers. Only cells whose halves change are redrawn; a new
+   * half drifts in with motion and simply appears without.
+   */
+  private drawPlumes(counting: ReadonlySet<number>, animate: boolean): void {
+    if (!this.board || !this.fit || (counting.size === 0 && this.plumed.size === 0)) return;
+    const wanted = new Map<CellView, Set<PlumeHalf>>();
+    const want = (v: CellView, h: PlumeHalf) => {
+      const set = wanted.get(v) ?? new Set<PlumeHalf>();
+      wanted.set(v, set.add(h));
+    };
+    for (const m of counting) {
+      const vm = this.cellAt.get(m);
+      if (!vm) continue;
+      for (const p of this.board.around[m] ?? []) {
+        const vp = this.cellAt.get(p);
+        if (!vp) continue;
+        // Display coordinates, so the plume drifts the way the turned board shows.
+        const side = sideOf(vp.dc - vm.dc, vp.dr - vm.dr);
+        if (side === null) continue;
+        want(vm, side);
+        want(vp, side + 4);
+      }
+    }
+    const { cell, gap } = this.fit;
+    const u = cell / UNIT, gapUnits = gap / u;
+    for (const v of new Set([...this.plumed, ...wanted.keys()])) {
+      const halves = wanted.get(v) ?? new Set<PlumeHalf>();
+      const plume = v.plume ?? this.plumeLayer(v);
+      for (const [h, sp] of plume.halves) {
+        if (halves.has(h)) continue;
+        sp.destroy();
+        plume.halves.delete(h);
+      }
+      for (const h of halves) {
+        if (plume.halves.has(h)) continue;
+        const side = (h % 4) as Side, part = h >= 4 ? 'side' : 'cap';
+        const box = plumeBox(part, side, gapUnits);
+        const sp = new Sprite(this.tightTexture(`plume-${h}-${Math.round(gap * 4)}`, cell, box,
+          (ctx) => drawSporePlume(ctx, this.pal.css, cell, part, side, gapUnits)));
+        sp.position.set(box.x * u, box.y * u);
+        sp.width = box.w * u;
+        sp.height = box.h * u;
+        plume.layer.addChild(sp);
+        plume.halves.set(h, sp);
+        if (animate) {
+          sp.alpha = 0;
+          this.tweens.push({ start: this.time, dur: PLUME_IN_MS, step: (t) => { if (!sp.destroyed) sp.alpha = t * (2 - t); } });
+        }
+      }
+      if (halves.size > 0) this.plumed.add(v);
+      else this.plumed.delete(v);
+    }
+  }
+
+  /** A cell's plume layer, made when a plume first reaches it: above the tile (and a mushroom's puffs), below the rest. */
+  private plumeLayer(v: CellView): NonNullable<CellView['plume']> {
+    const layer = new Container();
+    layer.eventMode = 'none';
+    const under = v.roses ?? v.tile ?? v.bush;
+    v.root.addChildAt(layer, under ? v.root.getChildIndex(under) + 1 : 0);
+    v.plume = { layer, halves: new Map() };
+    return v.plume;
+  }
+
   /** The dashed gold outline around the cells a hint names (one shape per touching group). */
   private drawOutline(because: ReadonlySet<number>): void {
     // Redraw only when the named cells change (a move with the same hint showing keeps its shape).
@@ -1430,3 +1581,4 @@ function dashed(g: Graphics, pts: readonly number[], dash: number, space: number
     }
   }
 }
+

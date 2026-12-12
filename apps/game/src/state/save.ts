@@ -1,9 +1,14 @@
+import { isDay, type Day } from './days.ts';
 import { cellCoord, cellIndex, canPlace, HINT_CROSS_MAX } from '@firefly/core';
 import type { Board, Coord, NextReason, PlayRecord } from '@firefly/core';
 import type { Catalog } from './catalog.ts';
 import { isTechnique } from './play.ts';
 import type { CrossGroup } from './play.ts';
 import { HISTORY_CAP } from './session.ts';
+import { CHAIN } from './island/chain.ts';
+import { HOMES } from './island/homes.ts';
+import type { Plantings } from './island/homes.ts';
+import { openByChapters, parsePlantings, serializePlantings } from './island/planted.ts';
 import { isTipId, TIP_IDS } from './teach.ts';
 import type { TipId } from './teach.ts';
 import { MAX_BANKED_HINTS, MAX_COINS } from './wallet.ts';
@@ -39,9 +44,11 @@ export type MotionSetting = 'device' | 'on' | 'off';
 export interface Settings {
   readonly sound: boolean;
   readonly motion: MotionSetting;
+  /** Buzz on taps, clashes, hints and solves where the device can (Android browsers, the iOS app). */
+  readonly vibration: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { sound: true, motion: 'device' };
+export const DEFAULT_SETTINGS: Settings = { sound: true, motion: 'device', vibration: true };
 
 /** The level on the board when the game was closed. */
 export interface CurrentPlay {
@@ -90,6 +97,35 @@ export interface SaveData {
    * chapters whose every level is solved; anything else is dropped.
    */
   readonly mapSeen: ReadonlySet<string>;
+  /**
+   * Islands whose world flight on to the next island has played (chain island ids). Only an island
+   * with a next one, whose area this build plays and this save has finished; anything else is
+   * dropped. Absent in older saves: a save that finished an island before this existed plays its
+   * flight once.
+   */
+  readonly worldsSeen: ReadonlySet<string>;
+  /** Gardens with their no-hint leaf. Only solved gardens; anything else is dropped. Absent in older saves. */
+  readonly leaves: ReadonlySet<string>;
+  /** The day of the last welcome-back gift (or of a new save's first sitting); null when absent or broken. */
+  readonly giftDay: Day | null;
+  /** The last day whose daily garden was solved (return-coins plan, 3); null when absent or broken. */
+  readonly dailyDone: Day | null;
+  /**
+   * A daily garden left mid-play, in its own slot so the path's board is never displaced. Only a
+   * daily level with reason `daily` (and no daily is ever `current` or parked); the game drops it
+   * once its day has passed.
+   */
+  readonly daily: CurrentPlay | null;
+  /** The day the saved daily board was opened on: without one the board is dropped (it can't be dated). */
+  readonly dailyDay: Day | null;
+  /**
+   * Each island's planted pieces (island id → spot → look), each checked against its island and
+   * catalog (`parsePlantings`; a save from before the Orchard kept the Rose Bed's flat, and it
+   * migrates). null when the save has none: a save from before planting, which the game seeds with
+   * what had grown on the Rose Bed by chapter so nothing disappears (island home plan, assumption
+   * 11). Neither is a new schema version, so older saves keep their progress.
+   */
+  readonly planted: Plantings | null;
 }
 
 export interface ParsedSave {
@@ -105,7 +141,7 @@ export interface ParsedSave {
 }
 
 const REASONS: ReadonlySet<string> = new Set<NextReason>([
-  'main', 'retry', 'warm-up', 'breather-after-quit', 'breather-after-long', 'breather-after-hints',
+  'main', 'retry', 'warm-up', 'breather-after-quit', 'breather-after-long', 'breather-after-hints', 'replay',
 ]);
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -149,7 +185,7 @@ function parseHistory(v: unknown, catalog: Catalog, now: number, problems: strin
     }
     const levelId = own(raw, 'levelId'), reason = own(raw, 'reason'), solved = own(raw, 'solved');
     const seconds = own(raw, 'seconds'), hints = own(raw, 'hints'), endedAt = own(raw, 'endedAt');
-    if (typeof levelId !== 'string' || !catalog.has(levelId) || typeof reason !== 'string' || !REASONS.has(reason)
+    if (typeof levelId !== 'string' || !catalog.has(levelId) || catalog.dailyIds.has(levelId) || typeof reason !== 'string' || !REASONS.has(reason)
       || typeof solved !== 'boolean' || !isSeconds(seconds) || !isCount(hints, 10_000)
       || typeof endedAt !== 'number' || !Number.isFinite(endedAt) || endedAt < 0 || endedAt > now) {
       dropped++;
@@ -207,20 +243,36 @@ function parseCrossed(v: unknown, board: Board, solution: ReadonlySet<number>, p
   return out;
 }
 
-function parseCurrent(v: unknown, catalog: Catalog, problems: string[]): CurrentPlay | null {
+/** A board saved as a replay must be of a garden already grown (an edited save could say otherwise). */
+function replayOfGrown(c: CurrentPlay | null, solved: ReadonlySet<string>, problems: string[]): CurrentPlay | null {
+  if (c && c.reason === 'replay' && !solved.has(c.levelId)) {
+    problems.push('current: a replay of a garden not grown; dropped');
+    return null;
+  }
+  return c;
+}
+
+/**
+ * A saved board. The `daily` slot holds only a daily garden, with reason `daily`; `current` and
+ * `parked` never hold one (a daily is never played as a path garden, nor the other way round).
+ */
+function parseCurrent(v: unknown, catalog: Catalog, problems: string[], slot: 'current' | 'daily' = 'current'): CurrentPlay | null {
   if (v === undefined || v === null) return null;
   if (!isObject(v)) {
-    problems.push('current is not an object');
+    problems.push(`${slot} is not an object`);
     return null;
   }
   const levelId = own(v, 'levelId'), reason = own(v, 'reason');
-  if (typeof levelId !== 'string' || !catalog.has(levelId) || typeof reason !== 'string' || !REASONS.has(reason)) {
-    problems.push('current: unknown level or reason');
+  const fits = slot === 'daily'
+    ? typeof levelId === 'string' && catalog.dailyIds.has(levelId) && reason === 'daily'
+    : typeof levelId === 'string' && catalog.has(levelId) && !catalog.dailyIds.has(levelId) && typeof reason === 'string' && REASONS.has(reason);
+  if (!fits || typeof levelId !== 'string') {
+    problems.push(`${slot}: unknown level or reason`);
     return null;
   }
   const key = own(v, 'key');
   if (key !== catalog.levelKey(levelId)) {
-    problems.push('current: the level changed since this save (or the save predates fingerprints); dropped');
+    problems.push(`${slot}: the level changed since this save (or the save predates fingerprints); dropped`);
     return null;
   }
   const board = catalog.board(levelId);
@@ -287,10 +339,12 @@ function parseSettings(v: unknown, problems: string[]): Settings {
     problems.push('settings is not an object');
     return DEFAULT_SETTINGS;
   }
-  const sound = own(v, 'sound'), motion = own(v, 'motion');
+  const sound = own(v, 'sound'), motion = own(v, 'motion'), vibration = own(v, 'vibration');
   return {
     sound: typeof sound === 'boolean' ? sound : DEFAULT_SETTINGS.sound,
     motion: motion === 'device' || motion === 'on' || motion === 'off' ? motion : DEFAULT_SETTINGS.motion,
+    // Saves from before the setting existed have none: on, the default.
+    vibration: typeof vibration === 'boolean' ? vibration : DEFAULT_SETTINGS.vibration,
   };
 }
 
@@ -327,8 +381,9 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
   if (!isCount(coins, MAX_COINS)) problems.push('coins out of range; reset');
   if (!isCount(bank, MAX_BANKED_HINTS)) problems.push('bank out of range; reset');
 
-  const solved = idSet(own(json, 'solved'), (id) => catalog.has(id), catalog.levels.size, 'solved', problems);
-  const data: SaveData = {
+  // A daily is never recorded as solved: its day's solve is `dailyDone`.
+  const solved = idSet(own(json, 'solved'), (id) => catalog.has(id) && !catalog.dailyIds.has(id), catalog.levels.size, 'solved', problems);
+  let data: SaveData = {
     install,
     session: isCount(session, MAX_SESSIONS) ? session : 0,
     // A broken balance resets to zero, never to a grant.
@@ -338,12 +393,25 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
     history: parseHistory(own(json, 'history'), catalog, now, problems),
     playedReserve: idSet(own(json, 'playedReserve'), catalog.reserveIds, catalog.reserveIds.size, 'playedReserve', problems),
     quitMain: idSet(own(json, 'quitMain'), catalog.mainIds, catalog.mainIds.size, 'quitMain', problems),
-    current: parseCurrent(own(json, 'current'), catalog, problems),
+    current: replayOfGrown(parseCurrent(own(json, 'current'), catalog, problems), solved, problems),
     parked: [],
     settings: parseSettings(own(json, 'settings'), problems),
     tips: new Set([...idSet(own(json, 'tips'), TIP_IDS, TIP_IDS.size, 'tips', problems)].filter(isTipId)),
     mapSeen: parseMapSeen(own(json, 'mapSeen'), catalog, solved, problems),
+    worldsSeen: idSet(own(json, 'worldsSeen'), (id) => worldFinished(id, catalog, solved), CHAIN.length, 'worldsSeen', problems),
+    // A leaf is only for a solved garden: a save can't grant one for a garden it never finished.
+    leaves: idSet(own(json, 'leaves'), solved, solved.size, 'leaves', problems),
+    giftDay: parseDay(own(json, 'giftDay'), 'giftDay', problems),
+    dailyDone: parseDay(own(json, 'dailyDone'), 'dailyDone', problems),
+    daily: null,
+    dailyDay: null,
+    planted: parseSavedPlanted(own(json, 'planted'), problems),
   };
+  // A daily board is only kept with the day it was opened on (the pack repeats after 366 days).
+  const dailyDay = parseDay(own(json, 'dailyDay'), 'dailyDay', problems);
+  const dailyBoard = parseCurrent(own(json, 'daily'), catalog, problems, 'daily');
+  if (dailyBoard && !dailyDay) problems.push('daily: no day saved with it; dropped');
+  if (dailyBoard && dailyDay) data = { ...data, daily: dailyBoard, dailyDay };
   const rawParked = own(json, 'parked');
   if (rawParked !== undefined) {
     if (!Array.isArray(rawParked)) problems.push('parked is not a list');
@@ -353,7 +421,8 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
       const parked: CurrentPlay[] = [];
       for (const raw of rawParked.slice(-MAX_PARKED).reverse()) {
         const p = parseCurrent(raw, catalog, problems);
-        if (!p || seen.has(p.levelId) || data.solved.has(p.levelId)) continue;
+        // A replay is never parked (its garden is grown already): one here is an edited save.
+        if (!p || p.reason === 'replay' || seen.has(p.levelId) || data.solved.has(p.levelId)) continue;
         seen.add(p.levelId);
         parked.push(p);
       }
@@ -361,6 +430,34 @@ export function parseSave(raw: string | null, catalog: Catalog, now: number, fre
     }
   }
   return { data, problems };
+}
+
+/** Every island's planting: null when absent (a save from before planting), else every entry checked. */
+function parseSavedPlanted(v: unknown, problems: string[]): Plantings | null {
+  if (v === undefined) return null;
+  return parsePlantings(v, HOMES, problems);
+}
+
+/** Which of `area`'s island spots this solved set has opened for buying (its own chapters count). */
+export function plantOpen(catalog: Catalog, solved: ReadonlySet<string>, area: string) {
+  return openByChapters(catalog.chapters.filter((c) => c.area === area).map((c) => c.levels), solved);
+}
+
+/**
+ * Whether chain island `id` is one a world flight leaves: it has a next island, this build plays
+ * chapters of its area, and `solved` finishes every one of them.
+ */
+export function worldFinished(id: string, catalog: Catalog, solved: ReadonlySet<string>): boolean {
+  const n = CHAIN.findIndex((c) => c.island.id === id);
+  const island = CHAIN[n];
+  if (!island || island.mystery || !CHAIN[n + 1]) return false;
+  return areaFinished(island.island.area, catalog, solved);
+}
+
+/** Every garden of `area` is solved (an area this build plays no chapters of is never finished). */
+export function areaFinished(area: string, catalog: Catalog, solved: ReadonlySet<string>): boolean {
+  const chapters = catalog.chapters.filter((c) => c.area === area);
+  return chapters.length > 0 && chapters.every((c) => c.levels.every((l) => solved.has(l)));
 }
 
 /** Chapters the map has shown finished: known chapter ids only, each finished by this save's own solved set. */
@@ -405,10 +502,24 @@ export function serializeSave(d: SaveData, catalog: Catalog): string {
     quitMain: [...d.quitMain],
     current: cur && play(cur),
     parked: d.parked.slice(-MAX_PARKED).map(play),
-    settings: { sound: d.settings.sound, motion: d.settings.motion },
+    settings: { sound: d.settings.sound, motion: d.settings.motion, vibration: d.settings.vibration },
     tips: [...d.tips],
     mapSeen: [...d.mapSeen],
+    worldsSeen: [...d.worldsSeen],
+    leaves: [...d.leaves],
+    ...(d.giftDay !== null ? { giftDay: d.giftDay } : {}),
+    ...(d.dailyDone !== null ? { dailyDone: d.dailyDone } : {}),
+    ...(d.daily !== null && d.dailyDay !== null ? { daily: play(d.daily), dailyDay: d.dailyDay } : {}),
+    ...(d.planted !== null ? { planted: serializePlantings(d.planted, HOMES) } : {}),
   });
+}
+
+/** A saved day (`YYYY-MM-DD`, a real date): absent is null, anything else is dropped with a problem. */
+function parseDay(v: unknown, field: string, problems: string[]): Day | null {
+  if (v === undefined) return null;
+  if (isDay(v)) return v;
+  problems.push(`${field} is not a day; dropped`);
+  return null;
 }
 
 /** A fresh random install id: 32 hex characters from a caller-supplied random source. */

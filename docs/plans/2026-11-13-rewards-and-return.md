@@ -54,6 +54,27 @@ These are drawn from the project plan, portal rules and the game's mood.
   plan's rewarded "streak saver" is a second way to get one.
 - The streak shows as a growing vine in the journal, never as a red broken number.
 
+**Streaks to do (Michael, 2026-12-12).** Not designed or built yet. Retention and ads come first.
+- [ ] Decide between one streak and two, each with a day count the player can see:
+  - a **play streak**: days in a row the player opened the game and played a garden. Decide
+    whether "played" means started one or solved one.
+  - a **daily streak**: days in a row the player solved that day's daily garden.
+
+  Leaning: **one streak**. Any solved garden keeps it, and the daily garden is the suggested
+  way to do it. One number is easier to care about. It also gives a missed day one clear thing to
+  lose, and one clear ad to save it. Two streaks would split that offer and add a screen's worth
+  of explaining.
+- [ ] Show the counts warmly: the number beside the vine or the daily calendar, not alone and
+  never as a red broken number (the rule above).
+- [ ] A missed day breaks a streak unless it is restored. Offer to restore it by watching a
+  rewarded ad (the streak saver), with a coin price as the no-ad way.
+- [ ] Decide how this fits the frost leaves above. Leaves could cover a missed day on their own,
+  with the ad only when none is left. Also decide how many days back a restore reaches and how
+  often it is offered (the project plan says once a week).
+- [ ] Settle when a day starts: the player's local midnight, and what happens when the clock is
+  changed. Store and validate streaks like the rest of the save.
+- [ ] Add analytics: `streak_change` (above) for each streak, plus the restore offer and its result.
+
 ## 2. Ads that feel like gifts
 
 Each of these is opt-in and has a coin alternative or works without the ad.

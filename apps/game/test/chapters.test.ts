@@ -17,7 +17,7 @@ describe('the solve that finishes a chapter', () => {
 
   it('is not any other solve', () => {
     expect(chapterFinishedBy(chapters, 'b', solved(['a']))).toBeNull(); // c still open
-    expect(chapterFinishedBy(chapters, 'c', solved(['a', 'b', 'c']))).toBeNull(); // a replay: already finished
+    expect(chapterFinishedBy(chapters, 'c', solved(['a', 'b', 'c']))).toBeNull(); // solved again: already finished
     expect(chapterFinishedBy(chapters, 'x', solved(['a', 'b', 'c']))).toBeNull(); // a detour, in no chapter
     expect(chapterFinishedBy(chapters, 'd', solved(['a', 'b', 'c']))).toBeNull(); // the next chapter starts
   });

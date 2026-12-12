@@ -102,8 +102,20 @@ describe('game state stays pure', () => {
 
   it('never touches browser globals', () => {
     const GLOBALS = /\b(?:window|document|globalThis|self|localStorage|sessionStorage|indexedDB|navigator|fetch|XMLHttpRequest|WebSocket|requestAnimationFrame)\b/;
-    const bad = stateFiles.filter((f) => GLOBALS.test(readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')));
+    const code = (f: string) => codeOnly(readFileSync(f, 'utf8'));
+    const bad = stateFiles.filter((f) => GLOBALS.test(code(f)));
     expect(bad.map((f) => relative(ROOT, f))).toEqual([]);
+  });
+
+  it('reads code, not text, when looking for them', () => {
+    const G = /\b(?:window|document|localStorage)\b/;
+    const reaches = [
+      'const w = window;', "const y = 'a' + window.name;", 'const w = `say "${window.x}"`;', "const w = `it's ${localStorage.x} it's`;",
+      "const ok = /'/.test(s) && document.title === 'x';", 'const t = `a ${`b ${window.x}`} c`;', 'if (x) { const t = `${{ a: 1 }.a}`; window.x; }',
+    ];
+    const text = ["kind: 'window'", 'name: "Lit window"', '// window', '/* document */', 'const t = `the window`;', 'const r = /window/;', 'const q = a / b / window2;'];
+    expect(reaches.filter((src) => !G.test(codeOnly(src)))).toEqual([]);
+    expect(text.filter((src) => G.test(codeOnly(src)))).toEqual([]);
   });
 });
 
@@ -128,3 +140,53 @@ describe('hosting keeps a strict content security policy', () => {
     expect(csp).not.toMatch(/unsafe-eval|https?:|\*/);
   });
 });
+
+/**
+ * A TypeScript file's code with comments, string text and regex literals blanked, so a wall's
+ * 'window' or a look named 'Lit window' (data) is not read as the browser global. A template
+ * literal loses its text but keeps its ${...} code, where `${window}` would reach the global.
+ */
+function codeOnly(src: string): string {
+  let out = '';
+  let i = 0;
+  let depth = 0;
+  const open: number[] = []; // the brace depth at each ${ still open
+  const regexCanStart = () => /(?:^|[(,=:[!&|?{};+\-*%<>~^]|\breturn|\btypeof)\s*$/.test(out);
+  while (i < src.length) {
+    const c = src[i]!;
+    const d = src[i + 1];
+    if (c === '/' && d === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (c === '/' && d === '*') { const e = src.indexOf('*/', i + 2); i = e < 0 ? src.length : e + 2; out += ' '; continue; }
+    if (c === "'" || c === '"') {
+      i++;
+      while (i < src.length && src[i] !== c && src[i] !== '\n') i += src[i] === '\\' ? 2 : 1;
+      i++;
+      out += "''";
+      continue;
+    }
+    if (c === '/' && regexCanStart()) {
+      i++;
+      let inClass = false;
+      while (i < src.length && src[i] !== '\n' && (inClass || src[i] !== '/')) {
+        if (src[i] === '[') inClass = true;
+        else if (src[i] === ']') inClass = false;
+        i += src[i] === '\\' ? 2 : 1;
+      }
+      i++;
+      out += '/r/';
+      continue;
+    }
+    if (c === '`' || (c === '}' && open.length > 0 && open[open.length - 1] === depth)) {
+      if (c === '}') open.pop();
+      i++;
+      while (i < src.length && src[i] !== '`' && !(src[i] === '$' && src[i + 1] === '{')) i += src[i] === '\\' ? 2 : 1;
+      if (src[i] === '$') { open.push(depth); i += 2; out += ' '; } else { i++; out += "''"; }
+      continue;
+    }
+    if (c === '{') depth++;
+    else if (c === '}') depth--;
+    out += c;
+    i++;
+  }
+  return out;
+}

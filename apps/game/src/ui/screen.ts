@@ -40,6 +40,8 @@ export interface ScreenHandlers {
   next(): void;
   settings(): void;
   map(): void;
+  /** The complete card's garden doubler. */
+  double(): void;
 }
 
 export class PlayScreen {
@@ -77,7 +79,7 @@ export class PlayScreen {
   private sceneDpr = 0;
   private resolutionQuery: MediaQueryList | null = null;
 
-  constructor(handlers: ScreenHandlers, private readonly palette: Palette) {
+  constructor(handlers: ScreenHandlers, private palette: Palette) {
     // The scenery (theme plan, milestone 6): night, grain and hills baked into one canvas,
     // the crescent moon and drifting motes as DOM over it.
     const sky = el('div', 'ff-sky');
@@ -85,9 +87,9 @@ export class PlayScreen {
     sky.append(this.scene, this.moon, this.motes);
     // The moon sits behind the play screen's layers, so a tap on it is found by where it lands.
     this.root.addEventListener('click', (e) => {
-      // Only taps on the play screen itself: not controls, the board, or anything over it (the map,
-      // the chapter card, a sheet's backdrop), all of which sit inside this root too.
-      if (e.target instanceof Element && e.target.closest('button, a, input, .ff-board, .ff-map, .ff-chapter-layer, .ff-backdrop')) return;
+      // Only taps on the play screen itself: not controls, the board, or anything over it (the island
+      // home, the chapter card, a sheet's backdrop), all of which sit inside this root too.
+      if (e.target instanceof Element && e.target.closest('button, a, input, .ff-board, .ff-island, .ff-chapter-layer, .ff-backdrop')) return;
       const r = this.moon.getBoundingClientRect(), pad = 10;
       if (e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad) this.moonTapped();
     });
@@ -113,7 +115,7 @@ export class PlayScreen {
     gear.addEventListener('click', () => handlers.settings());
     const mapButton = el('button', 'ff-gear');
     mapButton.type = 'button';
-    mapButton.setAttribute('aria-label', 'Garden map');
+    mapButton.setAttribute('aria-label', 'Garden');
     mapButton.append(icon('map'));
     mapButton.addEventListener('click', () => handlers.map());
     this.mapButton = mapButton;
@@ -135,7 +137,7 @@ export class PlayScreen {
     column.append(count, text);
     this.status.append(this.jar, column);
     // The level-complete card sits where the status card and moves are (see game.css).
-    this.complete = new CompleteCard({ next: () => handlers.next(), map: () => handlers.map() });
+    this.complete = new CompleteCard({ next: () => handlers.next(), map: () => handlers.map(), double: () => handlers.double() });
     side.append(top, this.title, this.status, this.complete.root);
 
     this.boardHost.setAttribute('role', 'application');
@@ -152,7 +154,7 @@ export class PlayScreen {
       b.addEventListener('click', () => fn());
     }
     this.hintButton.type = 'button';
-    // "Hint · 3": the garden's free hints left (or "2 saved" from a video; a video mark when none).
+    // "Hint · 3 free": the garden's free hints left (or "2 saved" from a video; a video mark when none).
     const cost = el('span', 'ff-cost');
     cost.append(el('span', 'ff-cost-sep', '·'), this.hintCount);
     this.hintButton.append(icon('hint'), document.createTextNode('Hint'), cost);
@@ -176,6 +178,13 @@ export class PlayScreen {
     if (!controls) return;
     if (band === 'wide') controls.prepend(this.hintButton);
     else controls.append(this.hintButton);
+  }
+
+  /** The garden in play is in another world: paint the scene behind the board in its colours. */
+  setPalette(palette: Palette): void {
+    if (palette === this.palette) return;
+    this.palette = palette;
+    this.queueScene();
   }
 
   private queueScene(): void {
@@ -275,8 +284,11 @@ export class PlayScreen {
   }
 
   /** `spoken` is what screen readers hear in place of `label` ("Garden 3 of 10" for "3 of 10"). */
-  setChapter(label: string, title: string, dots: readonly ('done' | 'now' | 'todo')[], difficulty?: Difficulty, spoken = label): void {
-    const shown = el('span', undefined, label);
+  /** `prefix` ("Chapter 3 · ") shows before the label only where the row has room (game.css). */
+  setChapter(label: string, title: string, dots: readonly ('done' | 'now' | 'todo')[], difficulty?: Difficulty, spoken = label, prefix = ''): void {
+    const shown = el('span', undefined);
+    if (prefix) shown.append(el('span', 'ff-chapter-prefix', prefix));
+    shown.append(label);
     if (spoken !== label) shown.setAttribute('aria-hidden', 'true');
     this.chapterLabel.replaceChildren(shown, ...(spoken !== label ? [el('span', 'ff-sr', spoken)] : []));
     this.difficulty.hidden = !difficulty;
@@ -368,7 +380,7 @@ export class PlayScreen {
   /** The hint button's count: this garden's free hints left, else hints saved from a video, else a video mark. */
   setHints(free: number, saved: number): void {
     if (free > 0) {
-      this.hintCount.replaceChildren(String(free));
+      this.hintCount.replaceChildren(`${free} free`);
       this.hintButton.setAttribute('aria-label', `Hint, ${free} free left`);
     } else if (saved > 0) {
       this.hintCount.replaceChildren(`${saved} saved`);
@@ -393,6 +405,23 @@ export class PlayScreen {
   showComplete(view: CompleteView, enterMs = 0, readyMs = enterMs): void {
     this.root.dataset.complete = 'true';
     this.complete.show(view, enterMs, readyMs);
+  }
+
+  /** The complete card's doubler: on offer now, its ad playing, or paid. */
+  get doublerOffered(): boolean {
+    return this.complete.doublerOffered;
+  }
+
+  completeDoubling(on: boolean): void {
+    this.complete.doubling(on);
+  }
+
+  completeDoubleCancelled(): void {
+    this.complete.doubleCancelled();
+  }
+
+  completeDoubled(): void {
+    this.complete.doubled();
   }
 
   hideComplete(): void {
@@ -452,9 +481,14 @@ export class PlayScreen {
     this.hintButton.disabled = solved;
   }
 
-  /** Put keyboard focus on the top bar's map button (after leaving the map). */
+  /** Put keyboard focus on the top bar's Garden button (after leaving the island home). */
   focusMap(): void {
     this.mapButton?.focus({ preventScroll: true });
+  }
+
+  /** The screen-reader announcer: it stays live while the island home makes the rest inert. */
+  get liveRegion(): HTMLElement {
+    return this.announcer;
   }
 
   announce(text: string): void {

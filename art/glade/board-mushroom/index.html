@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Board mushroom options</title>
+<style>
+:root{
+  /* Mock colours (assets.md "fungus" row); slice A1 makes the picked ones --ff-mushroom-* tokens. */
+  --mock-rust:#8c4430; --mock-rust-lo:#6e3324; --mock-lilac:#a596c9; --mock-lilac-lo:#84769f;
+  --mock-orange:#c0703f; --mock-orange-lo:#9a5530; --mock-pink:#e6a7b5; --mock-sage:#9aa77a; --mock-grey:#8e8a84; --mock-grey-lo:#6a6660;
+  --mock-stem:#efe4cf; --mock-stem-lo:#cdbd9f; --mock-gill:#dcc6a6; --mock-spore:#e9defc; --mock-spore-wash:#b9a6e8;
+}
+body{margin:0;background:var(--ff-night);color:var(--ff-paper);font:15px/1.45 Figtree,system-ui,sans-serif;width:1640px;padding:32px 40px;box-sizing:border-box}
+h1{font:400 30px 'Young Serif',serif;margin:0 0 4px} h2{font:400 21px 'Young Serif',serif;margin:28px 0 6px}
+.lede{color:var(--ff-paper-quiet);margin:0 0 8px;max-width:1300px}
+.row{display:flex;gap:22px;align-items:flex-end;margin:10px 0 4px}
+figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+figcaption{font-size:13px;color:var(--ff-paper-quiet);text-align:center;max-width:230px}
+.take{background:#ffffff0d;border-radius:14px;padding:14px 18px;margin:12px 0}
+.take h3{margin:0 0 2px;font-size:17px} .take p{margin:0;color:var(--ff-paper-quiet);font-size:13.5px;max-width:1300px}
+.small{display:flex;gap:10px;align-items:center;margin-left:24px;padding-left:24px;border-left:1px solid #ffffff22}
+.boards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.boards .take{margin:0}
+body>h3,#app>h3{font-size:17px;margin:18px 0 8px;color:var(--ff-paper-quiet)}
+.boards.four{grid-template-columns:repeat(2,1fr)}
+</style></head>
+<body><div id="app"></div><script type="module" src="./sheet.ts"></script></body></html>

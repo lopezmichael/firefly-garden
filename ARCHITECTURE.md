@@ -42,7 +42,7 @@ line is swappable.
 | `solver.ts` | `solve` / `isUnique`: exact search with propagation, stops at a solution limit |
 | `transform.ts` | The 8 rotations/mirrors, so one stored orientation serves portrait and landscape; `canonicalKey` spots disguised duplicates |
 | `grader.ts` | Human-style technique solver: one deduction at a time, simplest first, records the trace (tier, width, reason); can start from a position. `gradeLevel` grades a shipped level as players see it (firefly count known); every difficulty decision goes through it |
-| `hints.ts` | `hint`: from the player's position (count known, the hint's own X marks as known-empty tiles, never the player's), removes a wrong firefly, crosses out everything it can rule out now (`cross`: `emptyOnly` grading, up to `hintCap` tiles by board size, never harder than the garden's tier, split into `parts` by reason) or, when nothing can be ruled out, rings what the next firefly step is about (`point`); never places a firefly. One-line reasons per technique (`RULE_OUT_REASONS`, `HINT_REASONS`); `hintCell` and `hintStep` map a hint to the full trace for analytics |
+| `hints.ts` | `hint`: from the player's position (count known, the hint's own X marks as known-empty tiles, never the player's), removes a wrong firefly, crosses out everything it can rule out now (`cross`: `emptyOnly` grading, up to `hintCap` tiles by board size, never harder than the garden's tier, split into `parts` by reason) or, when nothing can be ruled out, rings what the next firefly step is about (`point`); never places a firefly. One-line reasons per technique (`RULE_OUT_REASONS`, `HINT_REASONS`), worded for the piece they ring (a mushroom says "side tiles"; each point and cross part carries its `pieces`, which the status card reads: `piecesOf`, `pointReason`, `crossPart`); `hintCell` and `hintStep` map a hint to the full trace for analytics |
 | `difficulty.ts` | Features, score, tier and estimated solve time from a trace; all weights in `DIFFICULTY_CONFIG` |
 | `rng.ts` | Seeded PRNG so every generated level can be regenerated from its spec |
 | `shapes.ts` | Garden masks: rectangle, ring, L, bridge, crescent |
@@ -51,6 +51,7 @@ line is swappable.
 | `policy.ts` | Next-level policy: main path by default, one detour (warm-up after a break; breather after a quit, a long solve or repeated hints) from a reserve pool, never two in a row |
 | `events.ts` | Analytics event schema and `validateEvent`; what Phase 2 logs and Phase 4 refits from (`docs/references/analytics.md`) |
 | `players.ts` | Simulated players (four kinds of portal player) walking grader traces (`simSteps`) with skill, learning, patience, hints and churn; a hint crosses out the open empty steps up to the level's cap and tier (it may re-find what the player already knew) or points; hints are free up to `freeHints` a garden, then saved or from a video; the shipped economy (`PLAYER_CONFIG`; coins never buy hints) |
+| `building.ts` | The building economy's simulation: players earn day by day from every coin source and buy an island's catalog, for the economy targets (first piece in three gardens, about half finishing an island on time, no pile-up); habits in `PLAYER_CONFIG.building` |
 
 Rules of the package: no DOM, no Node APIs, no dependencies, relative imports
 only (enforced by `tests/ratchets.test.ts` and its tsconfig). Everything is
@@ -84,11 +85,11 @@ guardrails check exactly the main path that ships.
 
 | Folder | Holds | May import |
 | --- | --- | --- |
-| `src/state/` | Level catalog (`catalog.ts`), one play with taps (fireflies) and holds (the player's own X), undo, reset, hints and their locked X marks, and active time (`play.ts`), coins (they plant the map) and the bank of hints saved from videos (`wallet.ts`), progress and the next-level policy (`session.ts`), status-card wording (`status.ts`), saved progress and its validation (`save.ts`), the local analytics log (`events.ts`), sound cues from a change of position (`cues.ts`), one-time tips and conflict words (`teach.ts`), cell words for screen readers (`describe.ts`), which solve finishes a chapter and its card's totals (`chapters.ts`), the garden code that carries progress between devices (`gardenCode.ts`; the deflate itself is injected), the journal's pages and garden sketches (`journal.ts`), difficulty labels from a garden's tier (`difficulty.ts`), what the home screen says and where its button goes (`home.ts`) | `@firefly/core` only, no browser globals (ratchet) |
-| `src/view/` | Pure layout math: bands, board fit, orientation, display ↔ canonical cells, keyboard focus steps and the key map, hills and map placement (`layout.ts`); the PixiJS board (`board.ts`: tiles, fireflies, conflict beams, and the solve's celebration); colour token names (`tokens.ts`) read into a palette (`theme.ts`) | `state/`, `pixi.js` |
-| `src/view/art/` | The ink and wash art, drawn with 2D canvas, no live filters: seeded noise (`noise.ts`, pure), the texture kit (`textures.ts`: grain, fibre, wash edges, the chrome's paper), board pieces, fireflies and the X mark (`pieces.ts`), their placement, motion and celebration timing (`geometry.ts`, pure: `CELEBRATION`), the scenery (`scenery.ts`) | `view/` |
-| `src/view/home/` | The home screen's living garden: the baked art's manifest (`art.ts`), how each character moves (`cast.ts`), the cut-out rig (`rig.ts`) and the PixiJS scene (`scene.ts`) | `view/`, `pixi.js`, `assets/home/` |
-| `src/ui/` | The play screen's DOM (`screen.ts`, `game.css`) including the lantern jar and the scenery layer, the icon set (`icons.ts`), the hint and settings sheets (`sheets.ts`, including the garden code), the browser's deflate for the garden code (`deflate.ts`), the garden map (`map.ts`), the level-complete card (`complete.ts`, tap to continue), the chapter and ending card (`chapter.ts`), the garden journal (`journal.ts`), the home screen (`home.ts`), page-level flights (`flight.ts`: jar to tile, and released fireflies to the progress track) and the controller (`app.ts`, which also runs the two-tap chapter sequence) | `state/`, `view/`, `platform/` |
+| `src/state/` | Level catalog: the main path, reserve and daily packs (`catalog.ts`), one play with taps (fireflies) and holds (the player's own X), undo, reset, hints and their locked X marks, and active time (`play.ts`), coins (they will plant the island) and the bank of hints saved from videos (`wallet.ts`), progress and the next-level policy (`session.ts`), status-card wording (`status.ts`), saved progress and its validation (`save.ts`), the local analytics log (`events.ts`), sound cues from a change of position (`cues.ts`), one-time tips, conflict words and which mushrooms show their counting glow (`teach.ts`), cell words for screen readers (`describe.ts`), which solve finishes a chapter and its card's totals (`chapters.ts`), the garden code that carries progress between devices (`gardenCode.ts`; the deflate itself is injected), the journal's pages and garden sketches (`journal.ts`), difficulty labels from a garden's tier (`difficulty.ts`), what the home screen says and where its button goes (`home.ts`), calendar days for the return coins: the welcome-back gift and which daily garden plays on a day (`days.ts`), the islands as data, their placement rules and the planting catalog (`island/`: `types.ts`, `rose-bed.ts`, `orchard.ts` (built with the shared builders in `build.ts`), the chain and its bridges in `chain.ts`, `rules.ts`, `catalog.ts`, the plantable islands with their catalogs (`homes.ts`), and what the player has planted on each, read as untrusted, with which spots are open (`planted.ts`)) | `@firefly/core` only, no browser globals (ratchet) |
+| `src/view/` | Pure layout math: bands, board fit, orientation, display ↔ canonical cells, keyboard focus steps and the key map, hills placement (`layout.ts`); the PixiJS board (`board.ts`: tiles, fireflies, conflict beams, and the solve's celebration); colour token names (`tokens.ts`) read into a palette (`theme.ts`); each world's board tints (`BOARD_TINT_TOKENS`, `boardWorldOf`) read from a hidden probe (`readBoardPalette`), so a garden and the scene behind it wear its world's colours | `state/`, `pixi.js` |
+| `src/view/art/` | The ink and wash art, drawn with 2D canvas, no live filters: seeded noise (`noise.ts`, pure), the texture kit (`textures.ts`: grain, fibre, wash edges, the chrome's paper), board pieces, fireflies and the X mark (`pieces.ts`), the mushroom twist's cluster, spore puffs and counting plume (`mushroom.ts`), their placement, motion and celebration timing (`geometry.ts`, pure: `CELEBRATION`), the scenery (`scenery.ts`) | `view/` |
+| `src/view/island/` | The island home's drawing: island shapes as SVG paths with token colours (`paint.ts`, pure, `toSvg` for tests), the ground and the kit's pieces (`geo.ts`, `props.ts`, ports of `art/island/`), an island in draw order and a newly planted piece on its own (`island.ts`), a look alone for the plant sheet's cards (`thumb.ts`, pure), the rest of the chain as baked bodies, its bridges built plank by plank and the world flight's path (`chain.ts`, pure), placement on screen and the fireflies' places (`fit.ts`, pure), the camera's pan and zoom (`camera.ts`, pure), painting and baking with Path2D (`bake.ts`) and the living 2D canvas scene (`scene.ts`) | `view/`, `state/` |
+| `src/ui/` | The play screen's DOM (`screen.ts`, `game.css`) including the lantern jar and the scenery layer, the icon set (`icons.ts`), the hint and settings sheets (`sheets.ts`, including the garden code), the browser's deflate for the garden code (`deflate.ts`), the level-complete card (`complete.ts`, tap to continue), the chapter and ending card (`chapter.ts`), the garden journal (`journal.ts`), the island home, which is also the garden map, with its spot buttons and the landing (`island.ts`), the plant sheet (`plantSheet.ts`), page-level flights (`flight.ts`: jar to tile, and released fireflies to the progress track) and the controller (`app.ts`, which also runs the two-tap chapter sequence) | `state/`, `view/`, `platform/` |
 | `src/audio/` | Web Audio synth (`engine.ts`: ten designed voices and a generated reverb, no audio files; no context before the first gesture; suspended while muted) and the mute rules (`gate.ts`: setting, hidden tab, ad) | nothing game-specific |
 | `src/platform/` | The `Platform` interface and adapters; the only door to SDKs (ratchet) | |
 
@@ -107,17 +108,35 @@ guardrails check exactly the main path that ships.
 - **Art is baked, never filtered live.** Textures and pieces are drawn once per cell size into
   the board's texture cache (pruned on resize); the scenery is one canvas behind the DOM,
   redrawn only when the layout changes; the chrome's paper is one tile baked at startup.
-- **The home screen's painting is baked offline** (`npm run art:home`): the painter in
-  `art/home/` is too slow to run at launch, so `scripts/bake-home.ts` runs it in headless
-  Chromium and commits `apps/game/src/assets/home/` (the still plate, an atlas of every moving
-  part of Pip and the friends, and `home.json` with each part's place and pivot). The game only
-  moves sprites; its lights are one glow texture tinted by colour tokens. Plan:
-  `docs/plans/2026-11-28-home-screen.md`.
-- **Every launch opens on the home screen.** Its button runs what launch used to: back into a
-  saved unfinished board, the map when a chapter's unlock flight waits or every garden glows,
-  otherwise the next garden. Everything under it is inert while it is open.
-- **Motion is optional.** Every moment (flights, the light spreading, roses, the bloom, the map's
-  orbits and unlock flight) is skipped under reduced motion with the state change kept; the
+- **The island home is drawn in code and baked per size** (`view/island/`): the island becomes a
+  list of shapes (SVG path strings, colours as token names), painted once per size into an
+  offscreen canvas with Path2D. Each frame copies it and paints only what moves (smoke, water,
+  lanterns, the frog, fireflies, Pip). It is 2D canvas, not Pixi, so it never adds a second WebGL
+  context beside the board. `scripts/island-compare.ts` renders it beside the prototype
+  (`art/island/render.py`) and reports the pixel difference. Plan:
+  `docs/plans/2026-12-11-island-home.md`.
+- **The home's camera is a pan and a zoom** (`view/island/camera.ts`, pure): zoom runs from the
+  fitted island (1) out to the whole chain, and keeps the frame point under the cursor, the
+  fingers or the middle still. While a pinch, a ctrl-scroll or a zoom glide moves, the scene
+  draws its bakes scaled (`place(at, { live: true })`) and rebakes once it settles; a planned
+  island's blur, the costliest bake, is kept through a zoom out and scaled down instead.
+- **Every launch opens on the island home, and leaving a board goes back to it.** Continue runs
+  what launch used to: back into the board left waiting or saved unfinished, otherwise the next
+  garden; it is disabled when every garden glows. A chapter finished since the island last showed
+  it flies its firefly from its stone to the next as the island opens (once: `mapSeen`).
+  The island it shows is the area in play (`areaInPlay`, `state/mapProgress.ts`): the next
+  chapter's, or the area just finished until its world flight on has played (`worldsSeen`, saved
+  as it starts; an island's last chapter card plays it, and so does the next home open for a save
+  that has none). Any chain island can be
+  the main bake: `chainFrame(n)` puts island n at the frame's origin, and islands lower in the
+  chain are drawn over it (`front` bodies). Everything under it is inert while it is open, except the chapter card, the journal and the sheets.
+- **Back steps back inside the game.** Once past the island home, `app.ts` holds one history
+  entry; a popstate closes the open sheet, plant sheet or journal, or takes a garden to the island
+  home, then re-arms the guard. The island home holds none (only a sheet, the journal or a chapter
+  card over it does), so back there leaves. A replay (reason `replay`, the journal's pressed
+  gardens) never reaches the play history, the wallet or the chapter moment.
+- **Motion is optional.** Every moment (flights, the light spreading, roses, the bloom, the island's
+  fireflies and stone flight) is skipped under reduced motion with the state change kept; the
   board's moments run on one tween list (`board.ts`), CSS ones are ratchet-checked.
 - `src/platform/local.ts`: development adapter (no ads, localStorage saves). `src/platform/test.ts`:
   scriptable adapter for the browser smoke test (rewarded ads that complete or cancel on cue), built
@@ -144,7 +163,8 @@ guardrails check exactly the main path that ships.
 ## Data flow (target)
 
 1. `scripts/generate-levels.ts` runs the launch plan (`scripts/launch-plan.ts`): it builds,
-   grades and orders each chapter into `levels/launch.json`, fills `levels/reserve.json`, and
+   grades and orders each chapter into `levels/launch.json`, fills `levels/reserve.json` and
+   `levels/daily.json` (one garden a day, from its own seeds), and
    writes the report tables to `reports/`.
 2. CI re-validates every pack with the exact solver.
 3. The game bundles the packs, rotates each level to fit the screen, and uses `evaluate` for play and `hint` (the grader from the current position) for hints.

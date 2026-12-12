@@ -30,7 +30,7 @@ function sectionTitle(name: IconName, text: string): HTMLHeadingElement {
   return h;
 }
 
-class Sheet {
+export class Sheet {
   readonly backdrop = el('div', 'ff-backdrop');
   protected readonly panel = el('div', 'ff-sheet');
   private returnFocus: HTMLElement | null = null;
@@ -145,6 +145,8 @@ export class HintSheet extends Sheet {
 export interface SettingsView {
   readonly sound: boolean;
   readonly motion: MotionSetting;
+  /** The Vibration setting, or null where the device can't vibrate (the row is hidden). */
+  readonly vibration: boolean | null;
   readonly played: number;
   readonly solved: number;
   readonly hints: number;
@@ -167,6 +169,7 @@ export type CodeCheck =
 export interface SettingsHandlers {
   sound(on: boolean): void;
   motion(m: MotionSetting): void;
+  vibration(on: boolean): void;
   copyLog(): Promise<boolean>;
   /** This garden as a code, and whether it reached the clipboard (null: no code could be made). */
   copyCode(): Promise<{ readonly code: string; readonly copied: boolean } | null>;
@@ -186,6 +189,8 @@ const SOUND: readonly [boolean, string][] = [[true, 'On'], [false, 'Off']];
 export class SettingsSheet extends Sheet {
   private readonly motionButtons = new Map<MotionSetting, HTMLButtonElement>();
   private readonly soundButtons = new Map<boolean, HTMLButtonElement>();
+  private readonly vibrationButtons = new Map<boolean, HTMLButtonElement>();
+  private readonly vibration = el('section', 'ff-section');
   private readonly summary = el('p', 'ff-sheet-line');
   private readonly copy: HTMLButtonElement;
   /** The garden code: copy this garden's, or paste another device's and confirm. */
@@ -223,6 +228,21 @@ export class SettingsSheet extends Sheet {
       soundGroup.append(b);
     }
     sound.append(soundGroup);
+
+    this.vibration.append(sectionTitle('vibrate', 'Vibration'));
+    const buzzGroup = el('div', 'ff-segments');
+    buzzGroup.setAttribute('role', 'radiogroup');
+    buzzGroup.setAttribute('aria-label', 'Vibration');
+    for (const [value, label] of SOUND) {
+      const b = button('ff-segment', label, () => {
+        this.handlers.vibration(value);
+        this.setVibration(value);
+      });
+      b.setAttribute('role', 'radio');
+      this.vibrationButtons.set(value, b);
+      buzzGroup.append(b);
+    }
+    this.vibration.append(buzzGroup);
 
     const motion = el('section', 'ff-section');
     motion.append(sectionTitle('motion', 'Reduce motion'),
@@ -279,7 +299,7 @@ export class SettingsSheet extends Sheet {
     rule.setAttribute('aria-hidden', 'true');
     const rule2 = el('hr', 'ff-rule');
     rule2.setAttribute('aria-hidden', 'true');
-    this.panel.append(title, sound, motion, rule, code, rule2, log, button('ff-sheet-quiet', 'Done', () => this.close()));
+    this.panel.append(title, sound, this.vibration, motion, rule, code, rule2, log, button('ff-sheet-quiet ff-sheet-done', 'Done', () => this.close()));
   }
 
   override close(): void {
@@ -378,6 +398,8 @@ export class SettingsSheet extends Sheet {
   open(view: SettingsView): void {
     this.setSound(view.sound);
     this.setMotion(view.motion);
+    this.vibration.hidden = view.vibration === null;
+    if (view.vibration !== null) this.setVibration(view.vibration);
     this.summary.textContent = `${plural(view.played, 'garden played', 'gardens played')} · ${view.solved} solved · ${plural(view.hints, 'hint used', 'hints used')}`;
     this.copy.textContent = 'Copy play log';
     // A new player has nothing to carry yet (a code with no gardens would be refused on the other end).
@@ -399,6 +421,10 @@ export class SettingsSheet extends Sheet {
 
   private setSound(on: boolean): void {
     for (const [value, b] of this.soundButtons) b.setAttribute('aria-checked', String(value === on));
+  }
+
+  private setVibration(on: boolean): void {
+    for (const [value, b] of this.vibrationButtons) b.setAttribute('aria-checked', String(value === on));
   }
 
   private setMotion(m: MotionSetting): void {

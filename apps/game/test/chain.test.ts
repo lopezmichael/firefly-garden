@@ -1,0 +1,132 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { BRIDGES, CHAIN, chainStates, tileUnder } from '../src/state/island/chain.ts';
+import { along, bridgeShapes, chainBodies, chainCentre, chainFrame, chainOrigin, flightPath, plankCount, PLANNED_BLUR, silhouetteTheme } from '../src/view/island/chain.ts';
+import { chainContent, CONTENT } from '../src/view/island/fit.ts';
+import { ROSE_BED_ISLAND } from '../src/state/island/rose-bed.ts';
+import { ISLAND_FRAME } from '../src/view/island/island.ts';
+import { GLOW_STOPS, isGlow } from '../src/view/island/paint.ts';
+import type { Shape } from '../src/view/island/paint.ts';
+
+const declared = new Set([...readFileSync(join(import.meta.dirname, '../src/theme.css'), 'utf8').matchAll(/--ff-([a-z0-9-]+):\s*#/g)].map((m) => m[1]!));
+const tokensOf = (shapes: readonly Shape[]) => new Set(shapes.flatMap((s) => (isGlow(s) ? GLOW_STOPS[s.glow].map(([, t]) => t) : [s.fill, s.stroke].filter((t): t is string => t !== undefined))));
+const planks = (shapes: readonly Shape[]) => shapes.filter((s) => !isGlow(s) && s.fill !== undefined).length;
+const dashed = (shapes: readonly Shape[]) => shapes.filter((s) => !isGlow(s) && s.dash).length;
+
+describe('the chain of islands (state/island/chain.ts)', () => {
+  it('lands each bridge end on a tile of its island, at that tile\'s height', () => {
+    for (const b of BRIDGES) {
+      const len = Math.hypot(b.b.i - b.a.i, b.b.j - b.a.j);
+      // Just inside each end, so a bridge meeting a tile's edge counts as on it.
+      const di = ((b.b.i - b.a.i) / len) * 0.01, dj = ((b.b.j - b.a.j) / len) * 0.01;
+      for (const [n, p, s] of [[b.from, b.a, -1], [b.to, b.b, 1]] as const) {
+        const t = tileUnder(n, { i: p.i + s * di, j: p.j + s * dj });
+        expect(t, `bridge ${b.from}→${b.to} at island ${n}`).not.toBeNull();
+        expect(t!.e + CHAIN[n]!.at.z).toBe(p.z);
+      }
+    }
+  });
+
+  it('climbs: each island higher than the last, and only the last a mystery', () => {
+    CHAIN.forEach((c, n) => { if (n > 0) expect(c.at.z).toBeGreaterThan(CHAIN[n - 1]!.at.z); });
+    expect(CHAIN.map((c) => !!c.mystery)).toEqual([false, false, true]);
+  });
+
+  it('names each island\'s state from the current one', () => {
+    expect(chainStates(0)).toEqual(['current', 'planned', 'mystery']);
+    expect(chainStates(1)).toEqual(['reached', 'current', 'mystery']);
+  });
+});
+
+describe('drawing the chain (view/island/chain.ts)', () => {
+  const plank = BRIDGES.find((b) => !b.ghost)!, ghost = BRIDGES.find((b) => b.ghost)!;
+
+  it('draws an unbuilt bridge as a ghost line, then plank by plank, then whole with ropes and lamps', () => {
+    const n = plankCount(plank);
+    expect(planks(bridgeShapes(ISLAND_FRAME, plank, 0))).toBe(0);
+    expect(dashed(bridgeShapes(ISLAND_FRAME, plank, 0))).toBe(1);
+    const half = bridgeShapes(ISLAND_FRAME, plank, 0.5);
+    expect(planks(half)).toBe(Math.floor(n / 2));
+    expect(dashed(half)).toBe(1);
+    // The plank just laid glows.
+    expect(half.filter(isGlow)).toHaveLength(1);
+    const whole = bridgeShapes(ISLAND_FRAME, plank, 1);
+    expect(planks(whole)).toBe(n);
+    expect(dashed(whole)).toBe(0);
+    expect(whole.filter(isGlow)).toHaveLength(4);
+    // Building never draws more than whole, and a ghost to a mystery is never built.
+    expect(planks(bridgeShapes(ISLAND_FRAME, plank, 3))).toBe(n);
+    expect(planks(bridgeShapes(ISLAND_FRAME, ghost, 1))).toBe(0);
+  });
+
+  it('blurs a planned island, draws a mystery in silhouette, and builds a bridge once its island is reached', () => {
+    const now = chainBodies(chainStates(0), 0);
+    const orchard = now.find((b) => b.id.startsWith(`island-${CHAIN[1]!.island.id}`))!;
+    expect(orchard.blur).toBe(PLANNED_BLUR);
+    const islet = now.find((b) => b.id.startsWith(`island-${CHAIN[2]!.island.id}`))!;
+    const silhouette = new Set(Object.values(silhouetteTheme()).flat(2));
+    expect([...tokensOf(islet.shapes)].filter((t) => !silhouette.has(t) && !t.startsWith('isle-light'))).toEqual([]);
+    expect(now.map((b) => b.id).filter((id) => id.startsWith('bridge'))).toEqual(['bridge-1-2-ghost', 'bridge-0-1-ghost']);
+    const after = chainBodies(chainStates(0), 0, new Set([1]));
+    expect(after.map((b) => b.id).filter((id) => id.startsWith('bridge'))).toEqual(['bridge-1-2-ghost', 'bridge-0-1-built']);
+    expect(chainBodies(chainStates(1), 1).find((b) => b.id.startsWith('bridge-0-1'))!.id).toBe('bridge-0-1-built');
+  });
+
+  it('paints the chain only with tokens declared in theme.css', () => {
+    const used = new Set<string>();
+    for (const b of [...chainBodies(chainStates(0), 0), ...chainBodies(chainStates(1), 1)]) for (const t of tokensOf(b.shapes)) used.add(t);
+    for (const t of Object.values(silhouetteTheme()).flat(2)) used.add(t);
+    expect([...used].filter((t) => !declared.has(t))).toEqual([]);
+  });
+
+  it('flies the world flight from one island over its bridge to the next', () => {
+    const path = flightPath(0);
+    expect(path.length).toBeGreaterThan(2);
+    expect(flightPath(CHAIN.length - 1)).toEqual([]);
+    // Up the chain: it ends higher on screen than it starts.
+    expect(path.at(-1)![1]).toBeLessThan(path[0]![1]);
+    expect(along(path, 0)).toEqual(path[0]);
+    const end = along(path, 1);
+    expect(end[0]).toBeCloseTo(path.at(-1)![0]);
+    expect(end[1]).toBeCloseTo(path.at(-1)![1]);
+    const mid = along([[0, 0], [10, 0], [10, 10]], 0.75);
+    expect(mid[0]).toBeCloseTo(10);
+    expect(mid[1]).toBeCloseTo(5);
+  });
+
+  it('centres any island: its frame puts it at the main frame\'s origin, and the Rose Bed\'s is the main frame', () => {
+    expect(chainFrame(0)).toEqual(ISLAND_FRAME);
+    for (let n = 0; n < CHAIN.length; n++) {
+      const [x, y] = chainOrigin(n, chainFrame(n));
+      expect(x).toBeCloseTo(ISLAND_FRAME.ox);
+      expect(y).toBeCloseTo(ISLAND_FRAME.oy);
+    }
+    // Moving the camera between islands is the same whichever island the frame centres on.
+    const d = (f: typeof ISLAND_FRAME) => chainCentre(1, f).map((v, k) => v - chainCentre(0, f)[k]!);
+    expect(d(chainFrame(1))).toEqual(d(ISLAND_FRAME));
+  });
+
+  it('draws islands lower in the chain over the one shown, and higher ones behind it', () => {
+    const fromOrchard = chainBodies(chainStates(1), 1);
+    const front = (id: string) => fromOrchard.find((b) => b.id.startsWith(id))!.front === true;
+    expect(front('island-rose-bed')).toBe(true);
+    expect(front('bridge-0-1')).toBe(true);
+    expect(front('island-mystery')).toBe(false);
+    expect(front('bridge-1-2')).toBe(false);
+    expect(chainBodies(chainStates(0), 0).some((b) => b.front)).toBe(false);
+  });
+
+  it('draws another island with the player\'s own planting, and one not reached fully planted', () => {
+    const bare = chainBodies(chainStates(1), 1, new Set(), new Map([[ROSE_BED_ISLAND.id, new Map()]]));
+    const full = chainBodies(chainStates(1), 1);
+    const rose = (bs: typeof bare) => bs.find((b) => b.id.startsWith('island-rose-bed'))!.shapes.length;
+    expect(rose(bare)).toBeLessThan(rose(full));
+  });
+
+  it('frames the next island up beside the panel, as the Rose Bed\'s wide layout always has', () => {
+    expect(chainContent(null)).toEqual(CONTENT);
+    const [x, y] = chainCentre(1);
+    expect(chainContent({ x: x - ISLAND_FRAME.ox, y: y - ISLAND_FRAME.oy })).toEqual({ left: -160, right: 330, top: -170, bottom: 220 });
+  });
+});
