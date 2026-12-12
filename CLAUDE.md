@@ -69,8 +69,9 @@ about the code today.
 - **CI** (`.github/workflows/ci.yml`) on PRs and pushes to `main`/`develop`: typecheck,
   tests, build, bundle budget, `npm audit`; a separate `e2e` job runs the Playwright smoke test.
 - **Reviews before every substantive commit:** two parallel reviewer subagents
-  (correctness, security) given the diff and untracked files. `/security-review` for
-  anything touching ad SDKs, purchases, storage or external input.
+  (correctness, security) given the diff and untracked files, and a `/simplify` pass
+  (reuse, simplification, efficiency, altitude) whose fixes land before the commit.
+  `/security-review` for anything touching ad SDKs, purchases, storage or external input.
 - **Subagents** get a standalone brief and an explicit model, never an inherited one.
 - **Root cause, simplest proper fix.** No `--no-verify`, no catch-and-ignore, no widening
   a ratchet baseline or raising the bundle budget.
