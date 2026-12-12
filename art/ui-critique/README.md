@@ -1,0 +1,19 @@
+# UI critique mocks (reference only)
+
+The takes for the questions in `docs/plans/2026-12-12-ui-critique.md` that Michael picks from mocks.
+Nothing here ships.
+
+| File | What it is |
+| --- | --- |
+| `islands.ts` | The Rose Bed in full bloom and bare (Q4), and with the cottage's cap in three shades (Q8), drawn as SVG by the game's island renderer |
+| `live.capture.ts`, `playwright.config.ts` | Takes on the live e2e build, with CSS and words changed in the page: Q2 the settings segments, Q3 the running number, E7 the Plant button |
+| `index.html`, `sheet.ts` | One sheet per question: Q2, Q3, Q4 (wordmarks and the intro's two ends), Q6 (round 3 of the board look: lit tiles, the slab), Q8 (one red) |
+| `shoot.mjs` | Runs all three and writes `out/sheet-q*.png` |
+
+```sh
+node art/ui-critique/shoot.mjs             # everything (builds the e2e game first)
+node art/ui-critique/shoot.mjs --no-live   # the sheets only, reusing out/'s live takes
+```
+
+Q6 reuses the round-2 garden from `art/board-look/garden.ts`; its "today" panel is
+`npm run screens`' shot 13, so run that first.

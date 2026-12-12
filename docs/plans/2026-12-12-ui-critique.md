@@ -65,8 +65,18 @@ Each is updated in its own doc when the slice lands (F3).
 
 ## Questions to ask Michael
 
-A recommendation for each. Record the answer here before the slice that needs it; a slice marked
-"blocked on Qn" waits for it.
+A recommendation for each. Michael said yes to every recommendation below (2026-12-12), including
+the mocks; the mocks pick between takes in Q2, Q3, Q4, Q6 and Q8. A slice marked "blocked on Qn"
+waits only for its mock's pick where one is named.
+
+**The mocks** are in `art/ui-critique/` (`node art/ui-critique/shoot.mjs`) and on the board under
+"Mocks to pick from, 12 Dec". What they showed:
+
+- **Q3:** "Chapter 2 · Garden 3" at the title's 32 px wraps at 360 px. Every take keeps "Garden 3" as
+  the title and puts the chapter on a small line under it, which pushes the board down about 14 px;
+  C1 must keep the board where it is (the title area's height is reserved).
+- **Q8:** paper on `--ff-seal` is 4.8:1. The cap takes are today's `#e2777f`, `#d65a58` (toward the
+  seal, recommended) and `#b8432c` (the seal itself).
 
 1. **The Glade's spore drifts (E9).** Keep them as picked, or thin the loose specks so the plume
    reads flatter? Recommended: keep them, and thin the specks only if a side-by-side with the
@@ -139,7 +149,7 @@ rules from CLAUDE.md still hold for every slice:
   - Today's garden is titled "Today's garden", not its area's name (`app.ts:1447`, screen 29).
   - Today's garden's complete card stops saying it twice. Title: "Today's garden is glowing!";
     sub: the time.
-- [ ] **A3 Play log behind a build flag** (blocked on Q7). There is one production build today;
+- [ ] **A3 Play log behind a build flag** (Q7: on for friends, off for the portal release). There is one production build today;
   the only mode branch is `e2e`. Add a Vite define or mode for the friends build. The e2e build
   keeps the play log, which its tests use. The settings sheet loses a section in release.
 - [ ] **A4 Labels that wrap.**
@@ -297,7 +307,7 @@ rules from CLAUDE.md still hold for every slice:
     101, 117, 290, 299-312, 516-526 (the path affordable on a fresh launch), 728, 749, 759, 1673.
     Add a complete-card height e2e at 320 and 360 px with the gift line.
   - `/security-review` (storage, garden codes).
-- [ ] **D3 The double moves and spreads** (blocked on Q5 and Q9).
+- [ ] **D3 The double moves and spreads** (Q5 and Q9 answered: the caps and rhythm in Q5, at most one new-style offer per visit).
   - **Off the island card:** the decision is in `app.ts` (the island and ending cards, `doubler:
     this.platform.rewardedAds && bonus > 0`, around 962 and 975); drop it there when the card ends
     an island (Build the bridge) or the build. `chapter.ts` only draws it. Update the captions in
@@ -355,7 +365,7 @@ Mock before code. Each mock goes in `art/` and Michael picks, as with the board 
   slab in the world's stone colours, under the island's sky with its stars, instead of the separate
   hills and motes. On tall phones a blurred island can show behind it. The lit paper tile stays.
   If it wins, update `garden-worlds.md` (decision log, question 3) and `board-colours.md`.
-- [ ] **E5 One red** (blocked on Q8). One token for the primary button and the mushroom cottage's
+- [ ] **E5 One red** (Q8: the button keeps `--ff-seal`, the cap deepens toward it; pick the cap's shade from the mock). One token for the primary button and the mushroom cottage's
   cap, with `--ff-on-seal` on it at 4.5:1 and the hint halo checked on dusk. No red text apart from
   `warn` and Expert's difficulty word (by design, `--ff-level-expert-text`, `smoke.spec.ts:1648`).
   Mocked with E1.
@@ -366,7 +376,7 @@ Mock before code. Each mock goes in `art/` and Michael picks, as with the board 
   (`game.css:361`).
 - [ ] **E8 One way to close.** Bottom sheets close with Not now or Done at the bottom; full pages
   (the journal) with ✕. Write it into `docs/design/assets.md` and make the sheets match.
-- [ ] **E9 The Glade's spore drifts.** Only if Michael asks (Q1).
+- [ ] **E9 The Glade's spore drifts.** Kept as picked (Q1); thin the specks only if a side-by-side with the island still jars.
 
 ### F. Evidence and the board
 
