@@ -1,5 +1,5 @@
 import { conflictPairs, crossings } from '@firefly/core';
-import type { Board, Evaluation } from '@firefly/core';
+import type { Board, Evaluation, Level } from '@firefly/core';
 
 /**
  * Teaching logic that reacts to the board (Michael's play feedback, 2026-11-12:
@@ -43,4 +43,21 @@ export function conflictWords(board: Board, fireflies: Iterable<number>, name: (
   const [pair] = conflictPairs(board, fireflies);
   if (!pair) return null;
   return `The fireflies at ${name(pair[0])} and ${name(pair[1])} can see each other.`;
+}
+
+/**
+ * The garden that teaches the mushroom: the first main-path garden with one (c11's first). There
+ * every mushroom shows which tiles it counts until the garden is done (Mushroom Glade plan, A2).
+ */
+export function mushroomLesson(mainPath: readonly string[], level: (id: string) => Level): string | null {
+  return mainPath.find((id) => (level(id).twists?.mushrooms?.length ?? 0) > 0) ?? null;
+}
+
+/**
+ * The mushrooms whose four side tiles glow: every one on the teaching garden, and any a shown
+ * hint's reason names (`because`). Its diagonals never glow.
+ */
+export function countingMushrooms(board: Board, teaching: boolean, because: ReadonlySet<number>): ReadonlySet<number> {
+  const named = teaching ? board.kind.keys() : because;
+  return new Set([...named].filter((i) => board.kind[i] === 'mushroom'));
 }

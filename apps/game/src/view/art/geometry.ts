@@ -322,3 +322,31 @@ export function cappedRipple(
 export function bloomDelays(cells: readonly number[], origin: number, width: number, motion: boolean): Map<number, number> {
   return cappedRipple(cells, origin, width, MOTION_TIMING.bloomPerCell, MOTION_TIMING.bloomSpan, motion);
 }
+
+/** A side direction on screen, from a mushroom to one of its side tiles: up, right, down, left. */
+export type Side = 0 | 1 | 2 | 3;
+/** Each side's step as `[dc, dr]`: screen x then y (layout.ts's `STEP` and core are `[dr, dc]`). */
+export const SIDE_STEPS: readonly (readonly [number, number])[] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+
+/** The side `[dc, dr]` points to, or null when it is not one of the four (a diagonal, say). */
+export function sideOf(dc: number, dr: number): Side | null {
+  const k = SIDE_STEPS.findIndex(([x, y]) => x === dc && y === dr);
+  return k < 0 ? null : (k as Side);
+}
+
+/**
+ * Where one half of a mushroom's spore plume is drawn, in the units of the tile it sits on: `cap`
+ * on the mushroom's own tile, `side` on the side tile it drifts across. Each half keeps to its own
+ * tile and half the gap toward the other, so the plume runs on unbroken and never reaches a
+ * diagonal tile (the mushroom's whole lesson: diagonals don't count).
+ */
+export function plumeBox(part: 'cap' | 'side', side: Side, gapUnits: number): UnitBox {
+  const [dx, dy] = SIDE_STEPS[side]!;
+  // The cap half reaches toward the side tile; the side half reaches back toward the mushroom.
+  const sx = part === 'cap' ? dx : -dx, sy = part === 'cap' ? dy : -dy;
+  const half = gapUnits / 2;
+  return {
+    x: sx < 0 ? -half : 0, y: sy < 0 ? -half : 0,
+    w: UNIT + (sx !== 0 ? half : 0), h: UNIT + (sy !== 0 ? half : 0),
+  };
+}

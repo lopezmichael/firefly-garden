@@ -104,7 +104,7 @@ Recommendations first. Record each answer here before the slice that needs it.
 
 - [x] Michael: the board mushroom and its counting glow picked (decision 1)
 - [ ] A1 Mushroom art on the board, three states, reduced motion
-- [ ] A2 The counting glow on c11 and in hint reasons
+- [x] A2 The counting glow on c11 and in hint reasons
 - [ ] A3 Hints, status and conflict words for mushrooms
 - [ ] A4 c11 to c15 played; economy and hint-model gates hold
 - [ ] A5 The world flight Orchard → Glade; the chain moves on

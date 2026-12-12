@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BEAM, beamEnds, beamRetract, beamReveal, bushLayout, gazeMotes, quiver, cappedRipple, CELEBRATION, dotPositions, FACE_CENTER_Y, flightAt, FLY_BOXES, bloomDelays, haloStrength, MOTION_TIMING, pieceLayout, SPORE_SLOTS, syncFlash, outlinePolylines, rippleDelays, ROSE_SLOTS, ROSE_VARIANTS, roseVariants, UNIT } from '../src/view/art/geometry.ts';
+import type { Side } from '../src/view/art/geometry.ts';
+import { BEAM, beamEnds, beamRetract, beamReveal, bushLayout, gazeMotes, quiver, cappedRipple, CELEBRATION, dotPositions, FACE_CENTER_Y, flightAt, FLY_BOXES, bloomDelays, haloStrength, MOTION_TIMING, pieceLayout, SPORE_SLOTS, syncFlash, outlinePolylines, rippleDelays, ROSE_SLOTS, ROSE_VARIANTS, roseVariants, plumeBox, sideOf, SIDE_STEPS, UNIT } from '../src/view/art/geometry.ts';
 
 const DOT_R = 3.6;
 
@@ -335,5 +336,30 @@ describe('the conflict beam\'s motion (crossed gazes)', () => {
     expect(quiver(0, peak)).toBeCloseTo(0);
     expect(quiver(1, peak)).toBeCloseTo(0);
     expect(Math.abs(quiver(0.5, peak))).toBeCloseTo(1);
+  });
+});
+
+describe('the counting plume', () => {
+  const gap = 84 * 0.07;
+  it('names the four sides and nothing else', () => {
+    SIDE_STEPS.forEach(([dc, dr], k) => expect(sideOf(dc, dr)).toBe(k));
+    for (const [dc, dr] of [[1, 1], [-1, 1], [1, -1], [-1, -1], [0, 0], [2, 0]] as const) expect(sideOf(dc, dr)).toBeNull();
+  });
+  it('the cap half on the right reaches half the gap toward its side tile, the side half back', () => {
+    expect(plumeBox('cap', 1, gap)).toEqual({ x: 0, y: 0, w: UNIT + gap / 2, h: UNIT });
+    expect(plumeBox('side', 1, gap)).toEqual({ x: -gap / 2, y: 0, w: UNIT + gap / 2, h: UNIT });
+    expect(plumeBox('cap', 0, gap)).toEqual({ x: 0, y: -gap / 2, w: UNIT, h: UNIT + gap / 2 });
+    expect(plumeBox('side', 0, gap)).toEqual({ x: 0, y: 0, w: UNIT, h: UNIT + gap / 2 });
+  });
+  it('no half ever reaches across its own tile, so a diagonal tile stays clear', () => {
+    for (const side of [0, 1, 2, 3] as Side[]) {
+      const [dx] = SIDE_STEPS[side]!;
+      for (const part of ['cap', 'side'] as const) {
+        const b = plumeBox(part, side, gap);
+        const [lo, hi] = dx !== 0 ? [b.y, b.y + b.h] : [b.x, b.x + b.w];
+        expect(lo).toBe(0);
+        expect(hi).toBe(UNIT);
+      }
+    }
   });
 });

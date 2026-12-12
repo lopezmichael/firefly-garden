@@ -11,6 +11,9 @@ import { buildBoard, evaluate, parseLevel } from '@firefly/core';
 import type { BushSpec, Coord } from '@firefly/core';
 import { BoardView } from '../src/view/board.ts';
 import { readBoardPalette } from '../src/view/theme.ts';
+import { BOARD_WORLDS } from '../src/view/tokens.ts';
+import type { BoardWorld } from '../src/view/tokens.ts';
+import { countingMushrooms } from '../src/state/teach.ts';
 
 interface Specimen {
   readonly label: string;
@@ -69,6 +72,7 @@ async function show(s: Specimen): Promise<void> {
     because: new Set((s.because ?? []).map(idx)),
     crossed: new Set((s.crossed ?? []).map(idx)),
     marks: new Set<number>(),
+    counting: new Set<number>(),
     solved: false,
   }, { quiet: true });
 }
@@ -76,7 +80,8 @@ async function show(s: Specimen): Promise<void> {
 /**
  * `?level=<id>`: a real launch level at phone width (the tall band's board area),
  * with the first `placed` solution fireflies on it (all of them by default), to
- * check how busy a big board gets.
+ * check how busy a big board gets. `&counting`: every mushroom shows its counting plume;
+ * `&world=<rose|orchard|glade>`: the board in that world's colours.
  */
 async function showLevel(id: string, placed: number | null, width: number): Promise<void> {
   const { default: launch } = await import('../../../levels/launch.json');
@@ -90,11 +95,16 @@ async function showLevel(id: string, placed: number | null, width: number): Prom
   const cap = document.createElement('p');
   cap.textContent = `${id} · ${level.w}×${level.h} · ${sol.length} of ${level.solution?.length ?? 0} fireflies · ${width} px`;
   root.append(host, cap);
-  const view = await BoardView.create(host, { palette: pal, reducedMotion: reduced, onTap: () => undefined });
+  // `&world=glade`: drawn in that world's colours (the Glade's mushrooms on the Glade's board).
+  const query = new URLSearchParams(location.search);
+  const asked = query.get('world');
+  const world: BoardWorld = BOARD_WORLDS.find((w) => w === asked) ?? 'rose';
+  const view = await BoardView.create(host, { palette: readBoardPalette(world), reducedMotion: reduced, onTap: () => undefined });
   view.setLevel(board, 'identity');
   view.resize(width, width);
-  const at = (flies: number[]) => ({ evaluation: evaluate(board, flies), locked: new Set<number>(), because: new Set<number>(), crossed: new Set<number>(), marks: new Set<number>(), solved: evaluate(board, flies).solved });
-  if (!new URLSearchParams(location.search).has('solve')) {
+  const counting = countingMushrooms(board, query.has('counting'), new Set());
+  const at = (flies: number[]) => ({ evaluation: evaluate(board, flies), locked: new Set<number>(), because: new Set<number>(), crossed: new Set<number>(), marks: new Set<number>(), counting, solved: evaluate(board, flies).solved });
+  if (!query.has('solve')) {
     view.render(at(sol), { quiet: true });
     return;
   }

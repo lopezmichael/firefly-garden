@@ -6,9 +6,9 @@ import type { Board, Evaluation, Transform } from '@firefly/core';
 import { canonicalCell, displayDims, fitBoard, gardenRuns } from './layout.ts';
 import type { BoardFit } from './layout.ts';
 import type { Palette } from './theme.ts';
-import { BEAM, BEAM_SOURCE, beamEnds, beamRetract, beamReveal, gazeMotes, quiver, dotPositions, FACE_CENTER_Y, bloomDelays, bloomSlots, cappedRipple, CELEBRATION, flightAt, FLY_BOXES, FLY_MOTION, haloStrength, MOTION_TIMING, outlinePolylines, PIECE_PARTICLES, pieceLayout, pulse, rippleDelays, roseVariants, ROSE_SLOTS, SWAY_ORIGIN, syncFlash, UNIT, WING_ROOT } from './art/geometry.ts';
-import type { BushKind, Piece, UnitBox } from './art/geometry.ts';
-import { drawMushroom, drawSporePuff } from './art/mushroom.ts';
+import { BEAM, BEAM_SOURCE, beamEnds, beamRetract, beamReveal, gazeMotes, quiver, dotPositions, FACE_CENTER_Y, bloomDelays, bloomSlots, cappedRipple, CELEBRATION, flightAt, FLY_BOXES, FLY_MOTION, haloStrength, MOTION_TIMING, outlinePolylines, PIECE_PARTICLES, pieceLayout, plumeBox, pulse, rippleDelays, roseVariants, ROSE_SLOTS, sideOf, SWAY_ORIGIN, syncFlash, UNIT, WING_ROOT } from './art/geometry.ts';
+import type { BushKind, Piece, Side, UnitBox } from './art/geometry.ts';
+import { drawMushroom, drawSporePlume, drawSporePuff } from './art/mushroom.ts';
 import { drawBush, drawConflictTile, drawMote, drawPetal, drawDarkTile, drawFlyBody, drawFlyGlow, drawFlyShadow, drawFlyWing, drawHintHalo, drawLitTile, drawPollen, drawRose, drawXMark, drawHalo, drawSpark } from './art/pieces.ts';
 import type { FlyKind } from './art/pieces.ts';
 
@@ -24,6 +24,11 @@ export interface BoardState {
   readonly locked: ReadonlySet<number>;
   /** Cells a hint points at, or whose reason a hint X shows (the ring). */
   readonly because: ReadonlySet<number>;
+  /**
+   * Mushrooms whose four side tiles glow (the counting plume): every one on the garden that
+   * teaches them, and any a hint's reason names.
+   */
+  readonly counting: ReadonlySet<number>;
   /** Hint X marks (locked). Drawn exactly like the player's own. */
   readonly crossed: ReadonlySet<number>;
   /** The player's own X marks. */
@@ -38,6 +43,10 @@ const X_PIVOT_Y = 38 / 84;
 export const HOLD_MS = 320;
 /** The X mark's moments, in ms (skipped under reduced motion: it simply appears and goes). */
 const X_MOTION = { boopMs: 300, liftMs: 380, puffMs: 620, grains: 7 } as const;
+/** How long a counting plume takes to drift in (skipped under reduced motion: it simply appears). */
+const PLUME_IN_MS = 700;
+/** One half of a counting plume: its side (0 to 3), plus 4 for the half on the side tile (else the cap's). */
+type PlumeHalf = number;
 const easeOutBack = (t: number) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
 
 /** One cell size's firefly drawings, baked into the board's texture cache. */
@@ -187,6 +196,11 @@ interface CellView {
   pendingLook?: TileLook;
   pendingToken?: object;
   bushKey?: string;
+  /**
+   * The halves of counting plumes drawn on this cell (its own mushroom's, or a neighbour's), above
+   * the tile, keyed by `PlumeHalf`. Made the first time a plume reaches the cell.
+   */
+  plume?: { readonly layer: Container; readonly halves: Map<PlumeHalf, Sprite> };
 }
 
 /** A moment on the board's clock: `step` gets 0..1 from `start` (ms) over `dur`, and 1 last. */
@@ -275,6 +289,10 @@ export class BoardView {
   private fit: BoardFit | null = null;
   private art: FlyArt | null = null;
   private cells: CellView[] = [];
+  /** Each cell's view by its canonical index. */
+  private readonly cellAt = new Map<number, CellView>();
+  /** Cells showing a counting plume's half, so a garden with none does no plume work. */
+  private readonly plumed = new Set<CellView>();
   private ghosts: Ghost[] = [];
   /** Running moments (light spreading, roses opening, a slump, the bloom); never filled without motion. */
   private tweens: Tween[] = [];
@@ -636,13 +654,18 @@ export class BoardView {
   }
 
   /** Every firefly part for one cell size, each baked tight around its drawing (FLY_BOXES). */
+  /** A drawing baked into just its unit box `b` (drawn in the cell's own pixels, as if the box were the whole cell). */
+  private tightTexture(key: string, cell: number, b: UnitBox, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
+    const u = cell / UNIT;
+    return this.texture(key, cell, (ctx) => {
+      ctx.translate(-b.x * u, -b.y * u);
+      draw(ctx);
+    }, { w: b.w * u, h: b.h * u });
+  }
+
   private flyArt(cell: number): FlyArt {
-    const c = this.pal.css, u = cell / UNIT;
-    const tight = (key: string, b: UnitBox, draw: (ctx: CanvasRenderingContext2D) => void) =>
-      this.texture(key, cell, (ctx) => {
-        ctx.translate(-b.x * u, -b.y * u);
-        draw(ctx);
-      }, { w: b.w * u, h: b.h * u });
+    const c = this.pal.css;
+    const tight = (key: string, b: UnitBox, draw: (ctx: CanvasRenderingContext2D) => void) => this.tightTexture(key, cell, b, draw);
     const kinds = ['player', 'hint', 'conflict'] as const;
     const per = (name: string, b: UnitBox, draw: (ctx: CanvasRenderingContext2D, kind: FlyKind) => void) =>
       Object.fromEntries(kinds.map((k) => [k, tight(`fly-${name}-${k}`, b, (ctx) => draw(ctx, k))])) as Record<FlyKind, Texture>;
@@ -662,6 +685,8 @@ export class BoardView {
     this.endPress();
     this.cellsLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.cells = [];
+    this.cellAt.clear();
+    this.plumed.clear();
     this.outline.clear();
     this.outlineKey = null;
     this.beams.clear();
@@ -796,6 +821,7 @@ export class BoardView {
         }
         this.cellsLayer.addChild(root);
         this.cells.push(v);
+        this.cellAt.set(i, v);
       }
     }
     // A rebuild mid-celebration drops the pending releases: land them, so no firefly is left
@@ -923,6 +949,7 @@ export class BoardView {
         });
       }
     }
+    this.drawPlumes(state.counting, animate);
     this.drawOutline(state.because);
     // A new beam waits for its firefly to land (it may still be flying in from the jar).
     this.drawBeams(ev, landAt);
@@ -1360,6 +1387,73 @@ export class BoardView {
       g.circle(mx, my, cell * 0.085 * flick).fill({ color: hot, alpha: 0.95 });
       g.circle(mx, my, cell * 0.04).fill({ color: warn, alpha: 1 });
     }
+  }
+
+  /**
+   * The counting plumes: from each counting mushroom, spores drift onto each of its side tiles (its
+   * `around`), half drawn on the mushroom's tile and half on the side tile, above both tiles and
+   * below the fireflies, X marks and numbers. Only cells whose halves change are redrawn; a new
+   * half drifts in with motion and simply appears without.
+   */
+  private drawPlumes(counting: ReadonlySet<number>, animate: boolean): void {
+    if (!this.board || !this.fit || (counting.size === 0 && this.plumed.size === 0)) return;
+    const wanted = new Map<CellView, Set<PlumeHalf>>();
+    const want = (v: CellView, h: PlumeHalf) => {
+      const set = wanted.get(v) ?? new Set<PlumeHalf>();
+      wanted.set(v, set.add(h));
+    };
+    for (const m of counting) {
+      const vm = this.cellAt.get(m);
+      if (!vm) continue;
+      for (const p of this.board.around[m] ?? []) {
+        const vp = this.cellAt.get(p);
+        if (!vp) continue;
+        // Display coordinates, so the plume drifts the way the turned board shows.
+        const side = sideOf(vp.dc - vm.dc, vp.dr - vm.dr);
+        if (side === null) continue;
+        want(vm, side);
+        want(vp, side + 4);
+      }
+    }
+    const { cell, gap } = this.fit;
+    const u = cell / UNIT, gapUnits = gap / u;
+    for (const v of new Set([...this.plumed, ...wanted.keys()])) {
+      const halves = wanted.get(v) ?? new Set<PlumeHalf>();
+      const plume = v.plume ?? this.plumeLayer(v);
+      for (const [h, sp] of plume.halves) {
+        if (halves.has(h)) continue;
+        sp.destroy();
+        plume.halves.delete(h);
+      }
+      for (const h of halves) {
+        if (plume.halves.has(h)) continue;
+        const side = (h % 4) as Side, part = h >= 4 ? 'side' : 'cap';
+        const box = plumeBox(part, side, gapUnits);
+        const sp = new Sprite(this.tightTexture(`plume-${h}-${Math.round(gap * 4)}`, cell, box,
+          (ctx) => drawSporePlume(ctx, this.pal.css, cell, part, side, gapUnits)));
+        sp.position.set(box.x * u, box.y * u);
+        sp.width = box.w * u;
+        sp.height = box.h * u;
+        plume.layer.addChild(sp);
+        plume.halves.set(h, sp);
+        if (animate) {
+          sp.alpha = 0;
+          this.tweens.push({ start: this.time, dur: PLUME_IN_MS, step: (t) => { if (!sp.destroyed) sp.alpha = t * (2 - t); } });
+        }
+      }
+      if (halves.size > 0) this.plumed.add(v);
+      else this.plumed.delete(v);
+    }
+  }
+
+  /** A cell's plume layer, made when a plume first reaches it: above the tile (and a mushroom's puffs), below the rest. */
+  private plumeLayer(v: CellView): NonNullable<CellView['plume']> {
+    const layer = new Container();
+    layer.eventMode = 'none';
+    const under = v.roses ?? v.tile ?? v.bush;
+    v.root.addChildAt(layer, under ? v.root.getChildIndex(under) + 1 : 0);
+    v.plume = { layer, halves: new Map() };
+    return v.plume;
   }
 
   /** The dashed gold outline around the cells a hint names (one shape per touching group). */

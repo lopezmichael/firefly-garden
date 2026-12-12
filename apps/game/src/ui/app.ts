@@ -18,7 +18,7 @@ import type { Cue, Move } from '../state/cues.ts';
 import { describeCell } from '../state/describe.ts';
 import { boardStatus, completeLine, completeTitle, finishedStatus, gardenHeading, FIRST_GARDEN, introStatus, noticeStatus, opensUntouched } from '../state/status.ts';
 import type { Notice, StatusText } from '../state/status.ts';
-import { conflictWords, crossTipDue } from '../state/teach.ts';
+import { conflictWords, countingMushrooms, crossTipDue, mushroomLesson } from '../state/teach.ts';
 import type { TipId } from '../state/teach.ts';
 import { Wallet } from '../state/wallet.ts';
 import { CODE_MESSAGES, readGardenCode, writeGardenCode } from '../state/gardenCode.ts';
@@ -176,6 +176,8 @@ export class GameApp {
   private notice: Notice | null = null;
   /** The untouched board's opening line (first garden, or a chapter's debut), or null. */
   private opening: StatusText | null = null;
+  /** The garden that teaches the mushroom (its counting glow stays on there), if this build has one. */
+  private readonly lessonId: string | null;
   /** When (Date.now()) the current garden was solved, until the player moves on (for `continue`). */
   private solvedAt: number | null = null;
   private readonly journal = new Journal();
@@ -227,6 +229,7 @@ export class GameApp {
     private readonly catalog: Catalog,
     private readonly platform: Platform,
   ) {
+    this.lessonId = mushroomLesson(catalog.mainPath, (id) => catalog.level(id));
     this.screen = new PlayScreen({
       undo: () => this.undo(),
       reset: () => this.move('reset', () => {
@@ -2068,12 +2071,14 @@ export class GameApp {
     if (!play) return;
     const ev = play.evaluation;
     const shown: ShownHint | null = play.shown;
+    // The ring: a point's bush or tile; for a cross, the lead reason's bush or tiles and the
+    // X marks that reason covers, so "this tile" in its line is the one ringed.
+    const because = new Set(shown?.kind === 'point' ? shown.because : shown?.kind === 'cross' ? [...shown.because, ...shown.parts[0]!.cells] : []);
     this.board.render({
       evaluation: ev,
       locked: play.locked,
-      // The ring: a point's bush or tile; for a cross, the lead reason's bush or tiles and the
-      // X marks that reason covers, so "this tile" in its line is the one ringed.
-      because: new Set(shown?.kind === 'point' ? shown.because : shown?.kind === 'cross' ? [...shown.because, ...shown.parts[0]!.cells] : []),
+      because,
+      counting: countingMushrooms(play.board, this.current?.id === this.lessonId && !ev.solved, because),
       crossed: play.crossed,
       marks: play.marks,
       solved: ev.solved,

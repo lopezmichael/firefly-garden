@@ -2,6 +2,8 @@ import { createRng } from '@firefly/core';
 import { inUnits, blockerCard, warnBorder } from './pieces.ts';
 import type { Css } from './pieces.ts';
 import { wobbleEllipse } from './textures.ts';
+import { FACE_CENTER_Y, plumeBox, SIDE_STEPS, UNIT } from './geometry.ts';
+import type { Side } from './geometry.ts';
 
 /**
  * The board mushroom (Mushroom Glade, twist): a cluster seen from the tiles' own angle, high and a
@@ -262,6 +264,85 @@ export function drawSporePuff(ctx: CanvasRenderingContext2D, c: Css, px: number,
     ctx.beginPath();
     ctx.arc(5 + rand() * 10, 5 + rand() * 10, 0.7 + rand() * 0.4, 0, 2 * Math.PI);
     ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** One spore speck with its halo, and a hair of deeper lilac so it still reads on a lit tile. */
+function speck(ctx: CanvasRenderingContext2D, c: Css, x: number, y: number, r: number, alpha: number, bright: boolean): void {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const halo = r * (bright ? 4.5 : 2.6);
+  const g = ctx.createRadialGradient(x, y, 0, x, y, halo);
+  g.addColorStop(0, `${c.spore}${bright ? 'dd' : '99'}`);
+  g.addColorStop(1, `${c.spore}00`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, halo, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.fillStyle = c.spore;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.globalAlpha = alpha * 0.35;
+  ctx.strokeStyle = c.mushroomConeLo;
+  ctx.lineWidth = 0.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Half of a mushroom's counting plume (Michael's pick, 2026-12-12): spores drift off the mushroom's
+ * own cap toward one side tile like a breath of smoke, a faint mist that widens and fades along a
+ * gently curving path with loose specks through it. `cap` draws the half on the mushroom's tile,
+ * `side` the half on the side tile; each is clipped to `plumeBox`, in the tile's own frame (`cell` CSS
+ * pixels to a tile; the caller bakes just the box). Seeded per side, so both halves are one plume and a garden always
+ * looks the same.
+ */
+export function drawSporePlume(ctx: CanvasRenderingContext2D, c: Css, cell: number, part: 'cap' | 'side', side: Side, gapUnits: number): void {
+  const [dx, dy] = SIDE_STEPS[side]!;
+  const box = plumeBox(part, side, gapUnits);
+  ctx.save();
+  ctx.scale(cell / UNIT, cell / UNIT);
+  ctx.beginPath();
+  ctx.rect(box.x, box.y, box.w, box.h);
+  ctx.clip();
+  // Drawn in the side tile's units: the cap half moves the side tile to where it sits from the mushroom.
+  const step = UNIT + gapUnits;
+  if (part === 'cap') ctx.translate(dx * step, dy * step);
+  // From just off the cap's centre to well into the side tile's face.
+  const mid = UNIT / 2, cy = FACE_CENTER_Y;
+  const sx = mid - dx * step + dx * 22, sy = cy - dy * step + dy * 18;
+  const ex = mid + dx * 22, ey = cy + dy * 20;
+  const rand = createRng(17 + side * 101).next;
+  const curl = (rand() < 0.5 ? -1 : 1) * (3 + rand() * 3);
+  const along = (t: number, off: number): [number, number] => {
+    const o = off + Math.sin(t * Math.PI * 1.2) * curl;
+    return [sx + (ex - sx) * t - dy * o, sy + (ey - sy) * t + dx * o];
+  };
+  const spread = (t: number) => 3 + t * 26;
+  // The mist: overlapping soft puffs, faint, widening, fading at the far end.
+  for (let k = 0; k < 11; k++) {
+    const t = 0.04 + (k / 10) * 0.96;
+    const [x, y] = along(t, (rand() - 0.5) * spread(t) * 0.6);
+    const r = 6 + t * 22 + rand() * 4;
+    const a = Math.round((0.42 - t * 0.2) * 255).toString(16).padStart(2, '0');
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `${c.sporeWash}${a}`);
+    g.addColorStop(1, `${c.sporeWash}00`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  // The specks: denser near the cap, loosening as they drift; a few catch the light.
+  for (let k = 0; k < 72; k++) {
+    const t = Math.pow(rand(), 0.75);
+    const off = (rand() + rand() + rand() - 1.5) * spread(t) * 1.15;
+    const [x, y] = along(t, off);
+    const r = (0.5 + rand() * 1.0) * (0.75 + t * 0.55);
+    const fade = 1 - Math.pow(t, 3) * 0.7;
+    speck(ctx, c, x, y, r, fade * (0.55 + rand() * 0.45), rand() < 0.12);
   }
   ctx.restore();
 }
