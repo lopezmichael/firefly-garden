@@ -29,6 +29,7 @@ art must follow and the steps to add a world.
 | 2026-12-10 | **Burrow doors** in the island walls become a feature (section 5) |
 | 2026-12-10 | **The tiles carry the whimsy.** Tiles are carved, architectural blocks with terraces, stairs, arches and stepped plinths, in the general spirit of Monument Valley. We take that game's mood only, never its structures, characters or levels |
 | 2026-12-11 | **Flat colour with a soft outline.** Michael liked flat colour best but wanted the ink line's definition (the mushroom cottage was the example). The outline is a deep shade of the world's own colour, never black |
+| 2026-12-12 | **The board keeps its ink and wash, in its world's colours.** Two mock rounds (`art/board-look/`): flat blocks and a board-as-island lost the lit paper tile, so the board keeps today's shapes, takes the Rose Bed's colours (plum ink, violet dusk, warm stone edges, sea-green moss) and each world tints its own gardens. [Plan](../plans/2026-12-12-board-colours.md) |
 | 2026-12-11 | **Dusk indigo and plum** is the Rose Bed's look. Whether every world shares it or each world gets its own palette is open (section 6) |
 | 2026-12-11 | **Planter beds sit just a little above the ground.** They are not boxes standing on a tile (round 5's first try) and not sunken soil (round 4) |
 | 2026-12-11 | **A big tile kit** with many options, for building many worlds |
@@ -337,10 +338,8 @@ as a reference if wanted. The game's renderer will be a TypeScript port.
 1. **Palettes:** one dusk palette everywhere, or a palette per world inside one dusk
    (recommended)?
 2. **Outline weight:** is round 5's weight right, or should it be closer to the ink version?
-3. **How the puzzle board fits:** the puzzle screens stay ink and wash
-   (`docs/design/assets.md`) while the home is flat colour with a soft outline. The shared chrome
-   and the gold glow tie them together. Does the board need a light pass toward the home's look,
-   or is the contrast welcome?
+3. ~~**How the puzzle board fits**~~ Decided 2026-12-12: the board stays ink and wash in its
+   world's colours (section 1).
 4. **Friends:** which friend lives behind which island's burrow door, and what unlocks each? The
    Orchard's is a hedgehog that moves in when the island is finished (Michael, 2026-12-11).
 5. **Hero pieces** still to design: the Orchard's tree (chosen; drawn in slice C of the Orchard plan), the Lantern Walk's tower, the Koi Pond's

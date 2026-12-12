@@ -79,7 +79,7 @@ export class PlayScreen {
   private sceneDpr = 0;
   private resolutionQuery: MediaQueryList | null = null;
 
-  constructor(handlers: ScreenHandlers, private readonly palette: Palette) {
+  constructor(handlers: ScreenHandlers, private palette: Palette) {
     // The scenery (theme plan, milestone 6): night, grain and hills baked into one canvas,
     // the crescent moon and drifting motes as DOM over it.
     const sky = el('div', 'ff-sky');
@@ -178,6 +178,13 @@ export class PlayScreen {
     if (!controls) return;
     if (band === 'wide') controls.prepend(this.hintButton);
     else controls.append(this.hintButton);
+  }
+
+  /** The garden in play is in another world: paint the scene behind the board in its colours. */
+  setPalette(palette: Palette): void {
+    if (palette === this.palette) return;
+    this.palette = palette;
+    this.queueScene();
   }
 
   private queueScene(): void {

@@ -22,6 +22,28 @@ export const COLOR_TOKENS = [
   'level-hard', 'level-expert', 'level-expert-text',
 ] as const;
 
+/**
+ * The board tokens a world tints: each `[data-board-world='<world>']` block in theme.css sets exactly
+ * these (docs/plans/2026-12-12-board-colours.md). The firefly's gold, the glow and the states are
+ * not among them: they read the same in every world.
+ */
+export const BOARD_TINT_TOKENS = [
+  'night', 'night-deep', 'hill-dusk', 'hill-ink', 'hill-dots', 'paper', 'sumi', 'dusk', 'dusk-edge', 'dusk-wash',
+  'gold-edge', 'gold-pool', 'glow-warm', 'moss', 'moss-lo', 'moss-hi', 'moss-plain', 'moss-plain-lo', 'leaf',
+  'wilt', 'wilt-lo', 'rose', 'rose-deep', 'rose-pale', 'rose-spiral', 'rose-leaf',
+] as const satisfies readonly (typeof COLOR_TOKENS)[number][];
+
+/** The worlds with board tints of their own. A world is added here with its block in theme.css. */
+export const BOARD_WORLDS = ['rose', 'orchard', 'glade'] as const;
+export type BoardWorld = (typeof BOARD_WORLDS)[number];
+
+/** Which world's colours a garden's board takes, by its chapter's area. Areas with no tint yet take the Rose Bed's. */
+const BOARD_WORLD_OF: ReadonlyMap<string, BoardWorld> = new Map([['Rose Bed', 'rose'], ['Orchard', 'orchard'], ['Mushroom Glade', 'glade']]);
+
+export function boardWorldOf(area: string): BoardWorld {
+  return BOARD_WORLD_OF.get(area) ?? 'rose';
+}
+
 /** Island pieces every world shares (`--ff-isle-<name>`), read by the island renderer. */
 export const ISLE_TOKENS = [
   'shadow', 'glow', 'glow-edge', 'door-line', 'wall', 'wall-lo', 'chimney', 'cap', 'cap-lo', 'cap-spot', 'smoke',

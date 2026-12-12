@@ -10,7 +10,7 @@ import '../src/theme.css';
 import { buildBoard, evaluate, parseLevel } from '@firefly/core';
 import type { BushSpec, Coord } from '@firefly/core';
 import { BoardView } from '../src/view/board.ts';
-import { readPalette } from '../src/view/theme.ts';
+import { readBoardPalette } from '../src/view/theme.ts';
 
 interface Specimen {
   readonly label: string;
@@ -42,7 +42,7 @@ const SPECIMENS: readonly Specimen[] = [
 ];
 
 const reduced = new URLSearchParams(location.search).has('reduced');
-const pal = readPalette();
+const pal = readBoardPalette('rose');
 const root = document.getElementById('app')!;
 root.style.cssText = 'display:flex;flex-wrap:wrap;gap:28px 36px;padding:28px;align-items:flex-start;font:13px Figtree,sans-serif;color:var(--ff-paper)';
 const CELL = 104;

@@ -21,6 +21,10 @@ four screens and the three play bands.
 - **New board pieces follow `board-pieces.md`**: the tiles' camera angle, rule effects flat on
   the board under the clue layer, natural seeded scatter, states that change the piece in place,
   and a check at real size on a board.
+- **The board wears its world's colours** (Michael, 2026-12-12; `docs/plans/2026-12-12-board-colours.md`):
+  the same shapes and ink and wash everywhere, in the Rose Bed's colours by default, and each world tints
+  its own gardens from its island palette (`[data-board-world]` blocks in `theme.css`, the tokens in
+  `BOARD_TINT_TOKENS`). The firefly's gold, the glow, the warn colour and the X never change.
 - **Shape plus colour for every state**, contrast checked on the canvas (numbers and text at
   4.5:1 or better, 3:1 for numbers of 24 px and up and for graphics).
 

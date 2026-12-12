@@ -7,9 +7,9 @@ import '../src/fonts.css';
 import '../src/theme.css';
 import { drawBush, drawDarkTile, drawLitTile, drawRose } from '../src/view/art/pieces.ts';
 import { bakeChromePaper, CHROME_PAPER_PX } from '../src/view/art/textures.ts';
-import { readPalette } from '../src/view/theme.ts';
+import { readBoardPalette } from '../src/view/theme.ts';
 
-const pal = readPalette();
+const pal = readBoardPalette('rose');
 const c = pal.css;
 
 /** Draw one piece into a fresh canvas the way the board's texture cache does. */

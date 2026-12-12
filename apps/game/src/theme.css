@@ -213,6 +213,98 @@
   --ff-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
 
+/* The board in each world's colours (docs/plans/2026-12-12-board-colours.md), from its island
+   palette (garden-worlds.md section 6). The board and the play scene always read one of these blocks
+   (readBoardPalette): a world with no tints of its own takes the Rose Bed's. The same names in :root
+   are the chrome's (and the board's before this). Each block sets exactly BOARD_TINT_TOKENS
+   (view/tokens.ts). The firefly's gold and the states never change. */
+[data-board-world='rose'] {
+  --ff-night: #1f1c42;
+  --ff-night-deep: #100e24;
+  --ff-hill-dusk: #2e2a58;
+  --ff-hill-ink: #141230;
+  --ff-hill-dots: #4c7a68;
+  --ff-paper: #f3e6cf;
+  --ff-sumi: #3b2745;          /* the island's soft plum outline */
+  --ff-dusk: #34315f;          /* from the Rose Bed's sky */
+  --ff-dusk-edge: #1d1a3c;
+  --ff-dusk-wash: #3d3a6c;
+  --ff-gold-edge: #c48a63;     /* the island's warm stone */
+  --ff-gold-pool: #dca066;
+  --ff-glow-warm: #fff1d0;
+  --ff-moss: #356a58;          /* the island's sea-green leaf, kept deep for the number */
+  --ff-moss-lo: #2c5b4b;
+  --ff-moss-hi: #7cc1a0;
+  --ff-moss-plain: #2f5f50;
+  --ff-moss-plain-lo: #284f43;
+  --ff-leaf: #5f9e84;
+  --ff-wilt: #58503e;
+  --ff-wilt-lo: #4a4334;
+  --ff-rose: #f4a3b8;
+  --ff-rose-deep: #e98aa3;
+  --ff-rose-pale: #f7c1cd;
+  --ff-rose-spiral: #9a3a5c;
+  --ff-rose-leaf: #4e8a72;
+}
+
+[data-board-world='orchard'] {
+  --ff-night: #2b1a30;
+  --ff-night-deep: #160c18;
+  --ff-hill-dusk: #47293f;
+  --ff-hill-ink: #1a0f1c;
+  --ff-hill-dots: #6f8a52;
+  --ff-paper: #f6e9cf;
+  --ff-sumi: #4a2a36;
+  --ff-dusk: #4b2f44;          /* plum wine, from the Orchard's warm sky */
+  --ff-dusk-edge: #261627;
+  --ff-dusk-wash: #5a3a52;
+  --ff-gold-edge: #c98a5c;
+  --ff-gold-pool: #dca066;
+  --ff-glow-warm: #fff1d0;
+  --ff-moss: #44663a;          /* the orchard's olive leaf */
+  --ff-moss-lo: #3a5832;
+  --ff-moss-hi: #a8d08a;
+  --ff-moss-plain: #3f5f36;
+  --ff-moss-plain-lo: #35502e;
+  --ff-leaf: #78a663;
+  --ff-wilt: #5a5038;
+  --ff-wilt-lo: #4c4430;
+  --ff-rose: #ef8a6f;          /* fruit-coloured blooms */
+  --ff-rose-deep: #e66a5a;
+  --ff-rose-pale: #f6b8a0;
+  --ff-rose-spiral: #8a3426;
+  --ff-rose-leaf: #6f9a5e;
+}
+
+[data-board-world='glade'] {
+  --ff-night: #0c1d2a;
+  --ff-night-deep: #071319;
+  --ff-hill-dusk: #163a42;
+  --ff-hill-ink: #08151d;
+  --ff-hill-dots: #3f7a6e;
+  --ff-paper: #f2ead2;
+  --ff-sumi: #14302f;
+  --ff-dusk: #1f4148;          /* teal night */
+  --ff-dusk-edge: #0c1d2a;
+  --ff-dusk-wash: #26505a;
+  --ff-gold-edge: #b8964e;
+  --ff-gold-pool: #d3b45e;
+  --ff-glow-warm: #fff4d2;
+  --ff-moss: #2f6a5c;
+  --ff-moss-lo: #275b4f;
+  --ff-moss-hi: #7fcfb6;
+  --ff-moss-plain: #2a5e52;
+  --ff-moss-plain-lo: #234f45;
+  --ff-leaf: #57a08a;
+  --ff-wilt: #4f5040;
+  --ff-wilt-lo: #424334;
+  --ff-rose: #c99be0;          /* lilac blooms */
+  --ff-rose-deep: #b183cc;
+  --ff-rose-pale: #dcbdf0;
+  --ff-rose-spiral: #5d3a7c;
+  --ff-rose-leaf: #3c7a68;
+}
+
 html, body {
   margin: 0;
   height: 100%;

@@ -239,7 +239,10 @@ export interface BoardViewOptions {
 
 export class BoardView {
   private readonly app: Application;
-  private readonly pal: Palette;
+  /** The board's colours: the world of the garden in play (`setLevel`). */
+  private pal: Palette;
+  /** The palette changed with the garden: the next build drops every texture drawn in the old one. */
+  private paletteChanged = false;
   private readonly onTap: (cell: number) => void;
   private readonly onHold: BoardViewOptions['onHold'];
   private readonly onPaint: BoardViewOptions['onPaint'];
@@ -398,7 +401,12 @@ export class BoardView {
     return this.cells.some((v) => v.fly?.root.visible === true);
   }
 
-  setLevel(board: Board, transform: Transform): void {
+  /** Show `board`, drawn in `palette` (its world's colours; the current ones if left out). */
+  setLevel(board: Board, transform: Transform, palette: Palette = this.pal): void {
+    if (palette !== this.pal) {
+      this.pal = palette;
+      this.paletteChanged = true;
+    }
     this.board = board;
     this.transform = transform;
     this.state = null;
@@ -671,6 +679,12 @@ export class BoardView {
     this.haloTexture?.destroy(true);
     this.haloTexture = null;
     this.endFlights();
+    if (this.paletteChanged) {
+      // Every sprite that used the old colours is gone (above): free their textures.
+      for (const t of this.textures.values()) t.destroy(true);
+      this.textures.clear();
+      this.paletteChanged = false;
+    }
     if (!this.board || this.area.w < 10 || this.area.h < 10) return;
     const b = this.board;
     const [cols, rows] = displayDims(this.transform, b.w, b.h);

@@ -27,8 +27,9 @@ import type { CodeCheck } from './sheets.ts';
 import { BoardView } from '../view/board.ts';
 import { CELEBRATION } from '../view/art/geometry.ts';
 import { bandFor, canonicalCell, displayCell, displayDims, keepOrTurn, keyAction, orientFor, stepFocus } from '../view/layout.ts';
-import type { Palette } from '../view/theme.ts';
-import { cancelFlights, fly, FLIGHT_MS, release, RELEASE_MS } from './flight.ts';
+import { readBoardPalette } from '../view/theme.ts';
+import { boardWorldOf } from '../view/tokens.ts';
+import { cancelFlights, fly, FLIGHT_MS, release, RELEASE_MS, setFlightWorld } from './flight.ts';
 import { PlayScreen } from './screen.ts';
 import { HintSheet, SettingsSheet } from './sheets.ts';
 import { areaInPlay, unlockToShow } from '../state/mapProgress.ts';
@@ -225,7 +226,6 @@ export class GameApp {
     private readonly host: HTMLElement,
     private readonly catalog: Catalog,
     private readonly platform: Platform,
-    private readonly palette: Palette,
   ) {
     this.screen = new PlayScreen({
       undo: () => this.undo(),
@@ -248,7 +248,7 @@ export class GameApp {
       settings: () => this.openSettings(),
       map: () => this.openHome(),
       double: () => void this.doubleGardenCoins(),
-    }, palette);
+    }, readBoardPalette('rose'));
     this.homeScreen = new IslandHome({
       go: () => this.leaveHome(),
       settings: () => this.openSettings(),
@@ -289,7 +289,7 @@ export class GameApp {
     this.plantSheet.background = behind;
     this.updateBand();
     this.board = await BoardView.create(this.screen.boardHost, {
-      palette: this.palette,
+      palette: readBoardPalette('rose'),
       reducedMotion: this.reducedMotion(),
       onTap: (cell) => this.tap(cell),
       onHold: (cell) => this.tap(cell, false, true),
@@ -1422,13 +1422,18 @@ export class GameApp {
     this.focusRing = false;
     this.board.setFocus(null);
     const board = play.board;
-    const { clientWidth: w, clientHeight: h } = this.screen.boardHost;
-    this.transform = orientFor(board.w, board.h, w, h);
-    this.board.setLevel(board, this.transform);
-    this.board.resize(w, h);
-
     const place = this.catalog.place(next.id);
     const chapter = place?.chapter ?? this.chapterForProgress();
+    // The garden is drawn in its world's colours, and so is the scene behind it.
+    const world = boardWorldOf(chapter.area);
+    const palette = readBoardPalette(world);
+    this.screen.setPalette(palette);
+    setFlightWorld(world);
+    const { clientWidth: w, clientHeight: h } = this.screen.boardHost;
+    this.transform = orientFor(board.w, board.h, w, h);
+    this.board.setLevel(board, this.transform, palette);
+    this.board.resize(w, h);
+
     const level = this.catalog.levels.get(next.id);
     const difficulty = level ? difficultyOf(level.tier) : undefined;
     if (next.reason === 'daily') {
