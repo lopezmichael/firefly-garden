@@ -8,6 +8,7 @@ coverage/
 .DS_Store
 .vite/
 dist-e2e/
+dist-friends/
 test-results/
 playwright-report/
 
@@ -21,4 +22,9 @@ art/island/out/
 art/orchard/out/
 art/glade/*/out/
 art/board-look/out/
+art/ui-critique/out/
+art/ui-critique/test-results/
 __pycache__/
+
+# Screenshots from `npm run screens` (uploaded to the UI review board, not committed)
+apps/game/e2e/screens-out/

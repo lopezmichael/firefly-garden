@@ -29,7 +29,8 @@ export interface PlantOffer {
 
 /** The look cards' drawing, in CSS pixels. */
 const THUMB = { w: 92, h: 60 } as const;
-const BANDS: Record<Band, string> = { restore: 'Restore', grow: 'Grow', wonder: 'Wonder' };
+/** The spot's band and what it means, on a line under the spot's name (world-economy.md, the bands). */
+const BANDS: Record<Band, string> = { restore: 'Restore: mends the island', grow: 'Grow: makes it yours', wonder: 'Wonder: something to save for' };
 const COUNTS = ['No', 'One', 'Two', 'Three', 'Four', 'Five'] as const;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -90,7 +91,7 @@ export class PlantSheet extends Sheet {
     this.plant.addEventListener('click', () => this.pick(this.chosen));
     this.decline.type = 'button';
     this.decline.addEventListener('click', () => this.pick(null));
-    this.panel.append(head, this.sub, this.looks, this.money, this.plant, this.decline);
+    this.compose([head, this.sub, this.looks, this.money], [this.plant, this.decline]);
     this.onClose = () => this.settle();
   }
 

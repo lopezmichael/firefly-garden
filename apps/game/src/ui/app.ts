@@ -36,15 +36,15 @@ import { areaInPlay, unlockToShow } from '../state/mapProgress.ts';
 import { ChapterCard } from './chapter.ts';
 import { Journal } from './journal.ts';
 import { IslandHome, MOVE_MS } from './island.ts';
-import type { DailyOffer, IslandView, SpotView } from './island.ts';
+import type { IslandView, SpotView } from './island.ts';
 import { PlantSheet } from './plantSheet.ts';
 import { grownSpots } from '../state/island/catalog.ts';
-import { draws, openSpots } from '../state/island/planted.ts';
+import { draws, openSpots, suggestedSpot } from '../state/island/planted.ts';
 import { CHAIN } from '../state/island/chain.ts';
 import { HOMES, homeOf } from '../state/island/homes.ts';
 import type { Plantings } from '../state/island/homes.ts';
 import { homeWords } from '../state/home.ts';
-import type { HomeStart } from '../state/home.ts';
+import type { DailyOffer, HomeStart } from '../state/home.ts';
 import { difficultyOf } from '../state/difficulty.ts';
 import { gardenSketch, journalPages, openingPage } from '../state/journal.ts';
 import { chapterFinishedBy, chapterLine, chapterTotals, formatDuration } from '../state/chapters.ts';
@@ -115,6 +115,8 @@ export interface E2EHooks {
   isSolved(id: string): boolean;
   /** Frames the home screen's garden has drawn (it draws none while still). */
   homeFrames(): number;
+  /** The emote Pip shows on the home screen now (a face and a symbol, never words; null for none), and where Pip is. */
+  homePip(): { emote: string | null; x: number; y: number } | null;
   /**
    * The home camera: its zoom (1 = fitted), the island nearest the middle, whether a zoom is
    * mid-gesture, and how many blurred (planned) islands the scene has baked.
@@ -184,7 +186,7 @@ export class GameApp {
   private solvedAt: number | null = null;
   private readonly journal = new Journal();
   private readonly chapterCard = new ChapterCard(() => void this.startNextChapter(), () => void this.doubleChapterBonus());
-  /** The solve just finished this chapter (index): Next becomes Finish the chapter. */
+  /** The solve just finished this chapter (index): Next becomes Finish chapter. */
   private chapterMoment: number | null = null;
   /** Bumped by anything that cuts the chapter sequence short (a new level, the island closing). */
   private chapterRun = 0;
@@ -286,6 +288,7 @@ export class GameApp {
     const stored = await this.loadStored();
     this.restoreState(stored);
     this.host.replaceChildren(this.screen.root);
+    // The chapter card's layer follows the home: while it shows, CSS hides the home card (B10).
     this.screen.root.append(this.homeScreen.root, this.chapterCard.root, this.journal.root, this.hintSheet.backdrop, this.settingsSheet.backdrop, this.plantSheet.backdrop);
     const behind = () => [...this.screen.root.children].filter(
       (c): c is HTMLElement => c instanceof HTMLElement && c !== this.hintSheet.backdrop && c !== this.settingsSheet.backdrop && c !== this.plantSheet.backdrop);
@@ -476,7 +479,7 @@ export class GameApp {
       if (this.homeScreen.isOpen) {
         this.welcomeBack();
         // A new day may bring a new daily garden (or end a finished one's "done for today").
-        this.homeScreen.setDaily(this.dailyState());
+        this.homeScreen.setDaily(this.dailyState(), homeWords(this.homeStart()));
       }
       this.scheduleSave();
     } else {
@@ -912,7 +915,7 @@ export class GameApp {
   // ---------------------------------------------------------------- chapter finished
 
   /**
-   * Tap 1 (Finish the chapter): the solved board shrinks into its chapter's stone while the island
+   * Tap 1 (Finish chapter): the solved board shrinks into its chapter's stone while the island
    * opens around it, then the chapter card settles over the island. Reduced motion: a cut.
    */
   private async finishChapter(index: number): Promise<void> {
@@ -951,7 +954,7 @@ export class GameApp {
     const view = last
       ? {
         title: 'Every garden is glowing',
-        line: `You lit all ${this.catalog.mainPath.length} gardens in this build. Thank you for playing; more gardens are on the way.`,
+        line: `You lit all ${this.catalog.mainPath.length} gardens so far. Thank you for playing; more gardens are on the way.`,
         stats: [
           { value: String(this.catalog.mainPath.length), label: 'gardens grown' },
           { value: String(this.catalog.chapters.length), label: 'chapters' },
@@ -1099,7 +1102,7 @@ export class GameApp {
 
   // ---------------------------------------------------------------- home
 
-  /** Where the home screen's button goes, and so what Pip says. */
+  /** Where the home screen's button goes, and so the card's news. */
   private homeStart(): HomeStart {
     const solved = (id: string) => this.session.isSolved(id);
     const word = (id: string) => difficultyOf(this.catalog.levels.get(id)?.tier ?? 1).word;
@@ -1113,12 +1116,20 @@ export class GameApp {
     const saved = this.launchSave;
     if (saved && !solved(saved.levelId)) return { kind: 'resume', at: where(saved.levelId), word: word(saved.levelId) };
     if (this.session.progress.history.length === 0 && this.session.progress.solved.size === 0) return { kind: 'first' };
-    if (!nextMain) return { kind: 'finished' };
+    if (!nextMain) return { kind: 'finished', daily: this.dailyState() };
     const unlock = this.pendingUnlock();
     if (unlock !== null) return { kind: 'unlock', chapter: unlock + 1 };
     const at = where(nextMain);
-    if (!at) return { kind: 'finished' };
-    return { kind: 'next', ...at, word: word(nextMain), glowing: this.catalog.mainPath.filter(solved).length };
+    if (!at) return { kind: 'finished', daily: this.dailyState() };
+    // A new island: the home shows the next garden's island (its world flight has landed: an area
+    // with no island yet keeps the home on the last one), it is past the first, and none of its
+    // gardens glows yet.
+    const area = this.catalog.place(nextMain)?.chapter.area;
+    const shown = CHAIN[this.islandInPlay()];
+    const fresh = area !== undefined && area !== this.catalog.chapters[0]?.area
+      && !!shown && !shown.mystery && shown.island.area === area
+      && !this.catalog.chapters.some((c) => c.area === area && c.levels.some(solved));
+    return { kind: 'next', ...at, word: word(nextMain), ...(fresh ? { arrived: area } : {}) };
   }
 
   /** A chapter finished whose stone flight the island hasn't played yet (its index), or null. */
@@ -1127,7 +1138,7 @@ export class GameApp {
   }
 
   /**
-   * Open the island home. Pip's words are read first, so a chapter finished since the island last
+   * Open the island home. Its news is read first, so a chapter finished since the island last
    * showed it says so while its firefly flies; then every finished chapter is marked seen (a reload
    * never replays it). The chapter card holds its own chapter's flight for its Start button
    * (`holdFlight`): not seen yet.
@@ -1187,8 +1198,8 @@ export class GameApp {
     const views = chapters.map((ch) => {
       const done = ch.levels.filter(solved).length;
       const state = done === ch.levels.length ? 'lit' as const : nextPlace?.chapter.id === ch.id ? 'current' as const : 'dark' as const;
-      const title = `Chapter ${this.catalog.chapters.indexOf(ch) + 1}`;
-      return { title, solved: done, total: ch.levels.length, state, waiting: this.parked.some((p) => ch.levels.includes(p.levelId)) };
+      const number = this.catalog.chapters.indexOf(ch) + 1;
+      return { number, title: `Chapter ${number}`, solved: done, total: ch.levels.length, state, waiting: this.parked.some((p) => ch.levels.includes(p.levelId)) };
     });
     const levels = chapters.flatMap((c) => c.levels);
     return {
@@ -1204,15 +1215,14 @@ export class GameApp {
       otherPlanting: new Map([...this.planted].filter(([id]) => id !== island.id)),
       friends: new Set(CHAIN.filter((c) => areaFinished(c.island.area, this.catalog, this.session.progress.solved)).map((c) => c.island.id)),
       spots: this.spotViews(),
-      finished: start.kind === 'finished',
-      daily: this.dailyState(),
+      daily: start.kind === 'finished' ? start.daily : this.dailyState(),
       flyFrom: flyFrom !== null && flyFrom >= 0 ? flyFrom : null,
     };
   }
 
   /**
-   * The island's spot buttons: every open spot (cheapest first, glowing when the coins cover it),
-   * then every planted spot with another look to change to.
+   * The island's spot buttons: every open spot (cheapest first; the one suggested glows, the rest
+   * wait behind the Plant button, B3), then every planted spot with another look to change to.
    */
   private spotViews(): SpotView[] {
     // The mystery islet has no spots to plant.
@@ -1220,19 +1230,20 @@ export class GameApp {
     if (!home) return [];
     const planted = this.plantedOn(home.island.id);
     const coins = this.wallet.coins;
-    const open = openSpots(planted, home.island, home.catalog, plantOpen(this.catalog, this.session.progress.solved, home.island.area))
-      .map((s): SpotView => ({ id: s.id, name: s.name, state: 'open', price: s.price, afford: s.price <= coins }));
+    const spots = openSpots(planted, home.island, home.catalog, plantOpen(this.catalog, this.session.progress.solved, home.island.area));
+    const suggested = suggestedSpot(spots, coins);
+    const open = spots.map((s): SpotView => ({ id: s.id, name: s.name, state: 'open', price: s.price, afford: s.price <= coins, suggested: s === suggested }));
     const swaps = home.island.spots
       .filter((s) => planted.has(s.id) && s.looks.filter(draws).length > 1)
       .map((s): SpotView => {
         const entry = home.catalog.find((c) => c.id === s.id);
-        return { id: s.id, name: entry?.name ?? s.id, state: 'planted', price: 0, afford: false };
+        return { id: s.id, name: entry?.name ?? s.id, state: 'planted', price: 0, afford: false, suggested: false };
       });
     return [...open, ...swaps];
   }
 
   /**
-   * A spot's button (or the coin chip's sprout): the plant sheet offers its looks. Planting spends
+   * A spot's button: the plant sheet offers its looks. Planting spends
    * its price once (refused if the coins no longer cover it); a planted spot changes look for free.
    * Only a spot the island offers right now is ever planted, whatever the button said.
    */
@@ -1442,9 +1453,10 @@ export class GameApp {
     const level = this.catalog.levels.get(next.id);
     const difficulty = level ? difficultyOf(level.tier) : undefined;
     if (next.reason === 'daily') {
-      // The day's garden belongs to no chapter: no progress track (the title keeps the area's name,
-      // which the moon is placed beside).
-      this.screen.setChapter('Daily', `The ${chapter.area}`, [], difficulty, "Today's garden");
+      // The day's garden belongs to no chapter: no progress track. Its title names it, and the row
+      // beside the difficulty names the area it is drawn in where the row has room (as the chapter
+      // number does): narrow phones show the difficulty alone.
+      this.screen.setChapter('', "Today's garden", [], difficulty, `In the ${chapter.area}`, `The ${chapter.area}`);
     } else {
       const dots = chapter.levels.map((id, i): 'done' | 'now' | 'todo' =>
         place && i === place.index ? 'now' : this.session.isSolved(id) ? 'done' : 'todo');
@@ -1712,9 +1724,9 @@ export class GameApp {
         this.screen.lightProgress(false);
       }, due);
     }
-    const title = cur.reason === 'daily' ? completeTitle(null) : completeTitle(this.gardenNumber(cur.id));
+    const title = completeTitle(daily ? 'daily' : this.gardenNumber(cur.id));
     this.screen.showComplete({
-      title, sub, coins, leaf: paid.leaf, more, doubler: this.gardenOffered, ...(chapter !== null ? { nextLabel: 'Finish the chapter' } : {}),
+      title, sub, coins, leaf: paid.leaf, more, doubler: this.gardenOffered, ...(chapter !== null ? { nextLabel: 'Finish chapter' } : {}),
     }, cardDelay, cardReady);
     this.screen.announce(`Solved! ${title} ${sub}${coins > 0 ? ` ${coins} coins earned.` : ''}`);
     this.screen.focusNext();
@@ -1983,6 +1995,7 @@ export class GameApp {
       },
       isSolved: (id) => this.session.isSolved(id),
       homeFrames: () => this.homeScreen.frames,
+      homePip: () => this.homeScreen.pip,
       homeCamera: () => this.homeScreen.camera,
       homeIslandPoint: (n) => this.homeScreen.islandPoint(n),
       worldFlight: (from) => this.homeScreen.playWorldFlight(from),

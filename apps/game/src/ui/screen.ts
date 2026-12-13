@@ -63,7 +63,8 @@ export class PlayScreen {
   private readonly undoButton = el('button', 'ff-quiet');
   private readonly resetButton = el('button', 'ff-quiet');
   private readonly hintButton = el('button', 'ff-hint');
-  private readonly hintCount = el('span');
+  /** The badge on the hint button's corner; its count is spoken in the button's label instead. */
+  private readonly hintCount = el('span', 'ff-hint-badge');
   private readonly announcer = el('div', 'ff-sr');
   private mapButton: HTMLButtonElement | null = null;
   private readonly complete: CompleteCard;
@@ -154,10 +155,10 @@ export class PlayScreen {
       b.addEventListener('click', () => fn());
     }
     this.hintButton.type = 'button';
-    // "Hint · 3 free": the garden's free hints left (or "2 saved" from a video; a video mark when none).
-    const cost = el('span', 'ff-cost');
-    cost.append(el('span', 'ff-cost-sep', '·'), this.hintCount);
-    this.hintButton.append(icon('hint'), document.createTextNode('Hint'), cost);
+    // The badge holds the garden's free hints left (or hints saved from a video; a video mark when
+    // none), so the label stays one word and never wraps on a phone.
+    this.hintCount.setAttribute('aria-hidden', 'true');
+    this.hintButton.append(icon('hint'), document.createTextNode('Hint'), this.hintCount);
     this.hintButton.addEventListener('click', () => handlers.hint());
     controls.append(this.hintButton, this.undoButton, this.resetButton);
 
@@ -380,10 +381,10 @@ export class PlayScreen {
   /** The hint button's count: this garden's free hints left, else hints saved from a video, else a video mark. */
   setHints(free: number, saved: number): void {
     if (free > 0) {
-      this.hintCount.replaceChildren(`${free} free`);
+      this.hintCount.replaceChildren(String(free));
       this.hintButton.setAttribute('aria-label', `Hint, ${free} free left`);
     } else if (saved > 0) {
-      this.hintCount.replaceChildren(`${saved} saved`);
+      this.hintCount.replaceChildren(String(saved));
       this.hintButton.setAttribute('aria-label', `Hint, ${saved} saved`);
     } else {
       this.hintCount.replaceChildren(icon('video'));

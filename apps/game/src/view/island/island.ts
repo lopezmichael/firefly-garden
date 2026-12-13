@@ -6,6 +6,7 @@
 
 import { tileKey } from '../../state/island/types.ts';
 import type { Prop, ResolvedIsland, Tile } from '../../state/island/types.ts';
+import type { StoneState } from './fit.ts';
 import { Ground } from './geo.ts';
 import type { Origin } from './geo.ts';
 import { Kit } from './props.ts';
@@ -24,8 +25,11 @@ export const ISLAND_FRAME: Frame = { w: 420, h: 470, ox: 210, oy: 120 };
 
 export interface DrawOptions {
   readonly frame?: Frame;
-  /** Draw the chapter stones (the comparison with the boards leaves them out: the boards had none). */
-  readonly stones?: boolean;
+  /**
+   * Draw the chapter stones' lanterns, each window as its chapter stands (dark past the list's end).
+   * The comparison with the boards leaves them out: the boards had none.
+   */
+  readonly stones?: readonly StoneState[];
   /** Draw with this palette instead of the island's world's (a silhouette). */
   readonly theme?: Theme;
   /** Leave out the soil plinth under the tiles (a piece drawn on its own, for the plant sheet). */
@@ -73,8 +77,6 @@ function prop(kit: Kit, ground: Ground, p: Prop, t: Tile): Shape[] {
     case 'picnic': return kit.picnic(x, y, s);
     case 'fence': return kit.fence(x, y, s);
     case 'hedgehog': return kit.hedgehog(x, y, s);
-    // A chapter stone: small, a marker along the path rather than a monument.
-    case 'stone': return kit.stone(x, y, s, 15);
   }
 }
 
@@ -109,10 +111,18 @@ export function drawIsland(r: ResolvedIsland, opt: DrawOptions = {}): Shape[] {
     const shapes = stair ? ground.stairs(stair) : ground.tile(t, at, (side) => faces.get(`${t.i},${t.j},${side}`));
     items.push({ key: [t.i + t.j, t.i, 0], shapes });
   }
-  const props = [...r.props, ...(opt.stones ? r.island.stones.map((s): Prop => ({ kind: 'stone', i: s.i, j: s.j, sub: 0.6 })) : [])];
-  for (const p of props) {
+  for (const p of r.props) {
     const t = at(p.i, p.j);
     if (t) items.push({ key: [p.i + p.j + 1 + p.sub, p.i, 1], shapes: prop(kit, ground, p, t) });
+  }
+  const stones = opt.stones;
+  if (stones) {
+    r.island.stones.forEach((st, k) => {
+      const t = at(st.i, st.j);
+      if (!t) return;
+      const [x, y] = ground.topOf(t);
+      items.push({ key: [st.i + st.j + 1.6, st.i, 1], shapes: kit.lantern(x, y, stones[k] ?? 'dark') });
+    });
   }
   for (const l of r.lanterns) {
     const a = at(l.from.i, l.from.j), b = at(l.to.i, l.to.j);

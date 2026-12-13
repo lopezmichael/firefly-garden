@@ -61,7 +61,6 @@
   .ff-app[data-band='wide'] nav.ff-controls button { flex: 1 1 0; flex-direction: row; height: 52px; font-size: 15px; }
   .ff-app[data-band='wide'] nav.ff-controls .ff-hint { flex: 1.5 1 0; white-space: nowrap; }
   .ff-app[data-band='wide'] nav.ff-controls .ff-hint * { white-space: nowrap; }
-  .ff-app[data-band='wide'] nav.ff-controls .ff-cost-sep { display: inline; }
 }
 
 .ff-sky { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -238,8 +237,16 @@
 .ff-controls button:disabled .ff-icon * { opacity: 0.45; }
 .ff-controls .ff-hint:disabled { color: var(--ff-on-seal); border-color: var(--ff-sumi); opacity: 0.5; }
 .ff-controls .ff-hint { background: var(--ff-seal); color: var(--ff-on-seal); }
-.ff-cost { display: inline-flex; align-items: center; gap: 4px; }
-.ff-app[data-band='wide'] .ff-cost-sep { display: none; }
+/* The hint count sits in a paper badge over the button's top edge, clear of the label and inside
+   the button's width (the label speaks it). */
+.ff-controls .ff-hint { position: relative; overflow: visible; }
+.ff-hint-badge {
+  position: absolute; top: -10px; right: 8px; min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 12px;
+  background: var(--ff-paper-warm); color: var(--ff-sumi); border: 1.5px solid var(--ff-sumi);
+  font: 700 13px / 1 var(--ff-font-body);
+}
+.ff-hint-badge .ff-icon { width: 14px; height: 14px; }
 .ff-icon {
   width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -280,7 +287,8 @@
 .ff-sheet {
   box-sizing: border-box; width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; color: var(--ff-sumi);
   border: 2px solid var(--ff-sumi); border-bottom: 0; border-radius: 20px 20px 0 0;
-  padding: 12px 20px max(26px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px;
+  --ff-sheet-pad: 20px;
+  padding: 12px var(--ff-sheet-pad) max(26px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px;
 }
 .ff-app[data-band='wide'] .ff-sheet { border-bottom: 2px solid var(--ff-sumi); border-radius: 20px; margin-bottom: 16px; }
 .ff-sheet-handle { align-self: center; width: 44px; height: 5px; border-radius: 3px; background: var(--ff-paper-handle); }
@@ -300,12 +308,19 @@
 }
 .ff-sheet-primary { border: 2px solid var(--ff-sumi); background: var(--ff-seal); color: var(--ff-on-seal); }
 .ff-sheet-primary:disabled { opacity: 0.45; cursor: default; }
-.ff-sheet-primary .ff-cost { gap: 4px; padding: 2px 8px; border-radius: 12px; background: var(--ff-paper); color: var(--ff-sumi); font-size: 14px; }
-.ff-sheet-primary .ff-cost .ff-coin { width: 14px; height: 14px; }
 .ff-sheet-ad, .ff-sheet-quiet { border: 2px solid var(--ff-sumi); color: var(--ff-sumi); }
 .ff-sheet-ad[hidden] { display: none; }
-/* Done stays on screen while a long sheet scrolls (a phone's settings run past the fold). */
-.ff-sheet .ff-sheet-done { position: sticky; bottom: 0; flex-shrink: 0; box-shadow: 0 -10px 12px -4px var(--ff-paper); }
+/* A long sheet (settings) scrolls its body alone; its footer (Done) stays put below it, on the sheet's paper. */
+.ff-sheet.ff-sheet-split { overflow: hidden; padding-bottom: 0; }
+.ff-sheet-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+  margin: 0 calc(-1 * var(--ff-sheet-pad)); padding: 0 var(--ff-sheet-pad) 12px;
+}
+.ff-sheet-foot { flex: none; display: flex; flex-direction: column; gap: 12px; padding: 12px 0 max(26px, env(safe-area-inset-bottom)); }
+.ff-sheet-foot-rule { border-top: 1.5px dashed var(--ff-paper-rule); }
+/* Without a rule, the body's own bottom padding is the gap above the buttons. */
+.ff-sheet-foot:not(.ff-sheet-foot-rule) { padding-top: 0; }
+.ff-plant .ff-sheet-body, .ff-plant .ff-sheet-foot { gap: 10px; }
 .ff-sheet-ad:disabled { opacity: 0.55; cursor: default; }
 .ff-sheet .ff-sheet-link {
   min-height: 46px; border: 0; background: transparent; color: var(--ff-sumi-soft);
@@ -332,8 +347,8 @@
 .ff-sheet .ff-segment[aria-checked='true'] { background: var(--ff-sumi); color: var(--ff-paper); }
 /* The plant sheet (the Planting 2 board): the spot's name and band, the looks as cards, the money line, "Plant for N". */
 .ff-plant { gap: 10px; }
-.ff-plant-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.ff-plant-band { margin: 0; font-size: 12px; font-weight: 700; color: var(--ff-sumi-quiet); white-space: nowrap; }
+.ff-plant-head { display: flex; flex-direction: column; gap: 2px; }
+.ff-plant-band { margin: 0; font-size: 13px; font-weight: 700; color: var(--ff-sumi-quiet); }
 .ff-plant-looks { display: flex; gap: 8px; }
 .ff-sheet .ff-plant-look {
   position: relative; flex: 1 1 0; min-width: 0; min-height: 0; padding: 10px 4px 8px; flex-direction: column; gap: 6px;
@@ -649,14 +664,7 @@
 }
 .ff-home-stage { position: absolute; inset: 0; touch-action: none; cursor: grab; }
 .ff-home[data-panning='true'] .ff-home-stage { cursor: grabbing; }
-/* The island nearest the middle, named once the player has looked away from the current one. */
-.ff-island-banner {
-  position: absolute; transform: translateX(-50%); margin: 0; padding: 5px 14px; border-radius: 16px; white-space: nowrap; pointer-events: none;
-  border: 2px solid var(--ff-sumi); background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper);
-  color: var(--ff-sumi); font: 400 15px / 1.2 var(--ff-font-display);
-}
-.ff-island-banner[hidden] { display: none; }
-/* The "???" over the island not designed yet (the banner names it for screen readers). */
+/* The "???" over the island not designed yet (the card's pill names it for screen readers). */
 .ff-island-pill {
   position: absolute; left: 0; top: 0; padding: 2px 10px; border-radius: 12px; pointer-events: none;
   border: 2px solid var(--ff-isle-silhouette-line); background: var(--ff-isle-silhouette-lo); color: var(--ff-isle-light);
@@ -676,6 +684,13 @@
 .ff-island-nav button:disabled { opacity: 0.3; cursor: default; }
 .ff-island-nav .ff-icon { width: 18px; height: 18px; }
 .ff-island-nav-dots { display: flex; }
+/* The island in view, named under its dot (B6); a long press names any dot. Not a tap target. */
+.ff-island-nav { -webkit-touch-callout: none; user-select: none; }
+.ff-island-nav-name {
+  position: absolute; top: calc(100% + 1px); transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+  font: 600 12px / 14px var(--ff-font-body); color: var(--ff-paper);
+}
+.ff-island-nav-name[data-peek] { color: var(--ff-gold); }
 .ff-island-nav .ff-island-nav-dot { width: 24px; }
 .ff-island-nav-dot::before { content: ''; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--ff-sumi); }
 .ff-island-nav-dot[aria-current='true']::before { background: var(--ff-sumi); }
@@ -701,13 +716,13 @@
   background: var(--ff-paper); color: var(--ff-sumi); font-weight: 700; font-size: 13px; white-space: nowrap; pointer-events: none;
 }
 .ff-home-gift[hidden] { display: none; }
-.ff-home-gift.ff-gift-in { animation: ff-gift 4200ms ease-out both; }
-@keyframes ff-gift {
-  0% { opacity: 0; top: 6px; }
-  10%, 80% { opacity: 1; top: -2px; }
-  100% { opacity: 0; top: -2px; }
-}
-.ff-app[data-motion='reduced'] .ff-home-gift.ff-gift-in { animation: none; }
+.ff-home-gift.ff-gift-in { animation: ff-gift-in 400ms ease-out both; }
+.ff-home-gift.ff-gift-out { animation: ff-gift-out 400ms ease-in both; }
+@keyframes ff-gift-in { from { opacity: 0; top: 6px; } to { opacity: 1; top: -2px; } }
+@keyframes ff-gift-out { from { opacity: 1; } to { opacity: 0; } }
+/* Under reduced motion the gift simply shows, and goes at once on the first tap (island.ts endGift). */
+.ff-app[data-motion='reduced'] .ff-home-gift.ff-gift-in,
+.ff-app[data-motion='reduced'] .ff-home-gift.ff-gift-out { animation: none; }
 .ff-home-card {
   position: absolute; left: 50%; transform: translateX(-50%); top: max(68px, calc(env(safe-area-inset-top) + 60px));
   width: min(340px, calc(100% - 32px)); box-sizing: border-box; padding: 7px 14px 8px; text-align: center;
@@ -716,13 +731,29 @@
   box-shadow: 0 6px 18px color-mix(in srgb, var(--ff-night-deep) 40%, transparent), 0 0 18px color-mix(in srgb, var(--ff-gold) 18%, transparent);
 }
 .ff-home-title { margin: 0; font: 400 20px / 1.2 var(--ff-font-display); }
-/* Pip's words: one line in the display face, then up to two lines (the space is kept, so the card
-   is one height for every message). */
-.ff-home-say { position: relative; height: 56px; margin-top: 3px; }
-.ff-home-say-words { position: absolute; inset: 0 0 auto; }
-.ff-home-say-title { margin: 0; font: 400 15px / 1.25 var(--ff-font-display); color: var(--ff-sumi); white-space: nowrap; }
-.ff-home-say-line { margin: 1px 0 0; font-weight: 600; font-size: 13px; line-height: 1.3; color: var(--ff-sumi-soft); }
-.ff-home-count { margin: 2px 0 0; font-weight: 700; font-size: 12px; color: var(--ff-sumi-quiet); }
+/* The news: one line in the display face, only when there is news (B2). It is set before the
+   island is fitted, so the card's height never changes while it shows. */
+.ff-home-news { margin: 2px 0 0; font: 400 15px / 1.25 var(--ff-font-display); color: var(--ff-sumi); white-space: nowrap; }
+.ff-home-news[hidden] { display: none; }
+/* Hidden while the chapter, island or ending card is up over the island (B10: its layer follows the
+   home, app.ts) and under the chapter sheet (B9). Visibility, not display: the card keeps its size,
+   so the island never moves. */
+.ff-home:has(+ .ff-chapter-layer:not([hidden])) :is(.ff-home-card, .ff-island-chapters),
+.ff-home[data-list='open'][data-inline='false'] .ff-home-card { visibility: hidden; }
+/* The card's states (B0, garden-worlds §9): collapsed once the player looks around (no news), a
+   pill naming the island in the middle while it isn't the current one (B1). */
+.ff-home[data-card='collapsed'] .ff-home-news { display: none; }
+.ff-home[data-card='pill'] .ff-home-card > :not(.ff-home-pill),
+.ff-home[data-card='pill'][data-inline='true'] .ff-island-chapters { display: none; }
+.ff-home[data-card='pill'] .ff-home-card { width: auto; max-width: calc(100% - 32px); padding: 5px 16px; border-radius: 16px; }
+.ff-home-pill { margin: 0; white-space: nowrap; font: 400 15px / 1.2 var(--ff-font-display); }
+.ff-home-pill[hidden] { display: none; }
+.ff-home-pill-words { display: block; font: 600 12px / 1.3 var(--ff-font-body); color: var(--ff-sumi-quiet); }
+.ff-home-count {
+  margin: 2px 0 0; font-weight: 700; font-size: 12px; color: var(--ff-sumi-quiet);
+  /* A tapped stone's note borrows this line: one line always, so the card keeps its height. */
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .ff-home-actions {
   position: absolute; left: 22px; right: 22px; bottom: max(30px, calc(env(safe-area-inset-bottom) + 16px));
   display: flex; flex-direction: column; gap: 8px;
@@ -756,22 +787,30 @@
 .ff-island-stones { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; pointer-events: none; }
 .ff-island-stone-item { position: absolute; left: 0; top: 0; }
 .ff-island-stone {
-  position: absolute; width: calc(30px * var(--ff-stone-k, 1)); height: calc(40px * var(--ff-stone-k, 1));
+  position: absolute; width: calc(30px * var(--ff-stone-k, 1)); height: calc(var(--ff-lantern-h) * var(--ff-stone-k, 1));
   transform: translate(-50%, -50%); border: 0; padding: 0; border-radius: 10px; background: transparent; cursor: pointer; pointer-events: auto;
   /* A drag may start on a stone: the browser must not take the gesture for its own pan. */
   touch-action: none;
 }
 .ff-island-stone:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
-/* A stone the flight just landed on rings gold once (the flight only plays with motion on). */
+/* The chapter's number on the lantern's window (B7), offset from the button's middle by the pane's
+   (island.ts sets the --ff-lantern-* sizes from LANTERN), and leaning with it (the tiles' 1:2 slope). */
+.ff-island-stone-n {
+  position: absolute; left: 50%; top: 50%; pointer-events: none;
+  transform: translate(calc(-50% + var(--ff-lantern-wx) * var(--ff-stone-k, 1)), calc(-50% + var(--ff-lantern-wy) * var(--ff-stone-k, 1))) skewY(26.6deg);
+  font-family: var(--ff-font-display); font-size: calc(10.5px * var(--ff-stone-k, 1)); line-height: 1; color: var(--ff-sumi);
+}
+.ff-island-stone[data-state='dark'] .ff-island-stone-n { color: var(--ff-paper); opacity: 0.75; }
+/* A stone the flight just landed on rings gold once round its foot (the flight only plays with motion on). */
 .ff-island-stone-item[data-landed='true'] .ff-island-stone::after {
-  content: ''; position: absolute; left: 50%; top: 70%; width: 46px; height: 23px; margin: -11.5px 0 0 -23px;
+  content: ''; position: absolute; left: 50%; top: calc(50% + var(--ff-lantern-foot) * var(--ff-stone-k, 1)); width: 46px; height: 23px; margin: -11.5px 0 0 -23px;
   border: 2.4px solid var(--ff-gold); border-radius: 50%; animation: ff-stone-land 0.9s ease-out forwards;
 }
 @keyframes ff-stone-land { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
 .ff-home[data-motion='reduced'] .ff-island-stone-item[data-landed='true'] .ff-island-stone::after { animation: none; opacity: 0; }
 .ff-island-flier { position: absolute; }
 /* Planting (island home plan, slice 4; the Planting boards). Each spot a button over its tile: an open
-   spot shows a sprout in a dashed ring, gold and pulsing when the coins cover it; a planted spot with
+   spot shows a sprout in a dashed ring, gold and pulsing when the coins cover it (one at a time, B3); a planted spot with
    other looks is an invisible button over its piece. */
 .ff-island-spots { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; pointer-events: none; }
 .ff-island-spot-item { position: absolute; left: 0; top: 0; }
@@ -794,7 +833,11 @@
 .ff-island-spot:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
 .ff-i-leaf { fill: var(--ff-leaf); stroke: var(--ff-sumi); }
 .ff-i-leaf-hi { fill: var(--ff-moss-hi); stroke: var(--ff-sumi); }
-/* The coin chip's sprout: a small round badge on its corner when the coins cover a spot; it opens the cheapest. */
+/* One spot glows by default, the suggested one; the Plant button shows them all, the affordable ones
+   glowing and the rest quiet (B3). None while the camera flies to another island. */
+.ff-home:not([data-spots='all']) .ff-island-spot-item[data-state='open']:not([data-suggested='true']) { display: none; }
+.ff-home[data-world-flight='flying'] .ff-island-spots { visibility: hidden; }
+/* The Plant button: a small round sprout on the coin chip's corner while any spot is open; it shows the spots. */
 .ff-home-sprout {
   position: absolute; right: -10px; top: -12px; width: 26px; height: 26px; box-sizing: border-box; padding: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--ff-sumi);
@@ -803,6 +846,7 @@
 .ff-home-sprout[hidden] { display: none; }
 .ff-home-sprout .ff-icon { width: 20px; height: 20px; }
 .ff-home-sprout:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
+.ff-home-sprout[aria-expanded='true'] { background: var(--ff-gold); }
 /* A planted piece dropping in (only made with motion on), and the pollen bursting round it. */
 .ff-island-piece { position: absolute; pointer-events: none; }
 .ff-island-pollen {
@@ -813,19 +857,25 @@
 .ff-home[data-motion='reduced'] .ff-island-pollen { animation: none; display: none; }
 /* "N of M glow" and the button that opens the chapter list. */
 .ff-home-count-row { display: flex; justify-content: center; align-items: baseline; gap: 10px; }
-.ff-island-list-btn {
+.ff-island-list-btn, .ff-island-chapters-close {
   border: 0; padding: 0 2px; background: none; color: var(--ff-sumi-soft); font: 700 12px var(--ff-font-body);
   text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
 }
 .ff-home[data-inline='true'] .ff-island-list-btn { display: none; }
-/* The chapter list: a sheet under the card on phones, a standing list in a tall side panel. */
+/* The chapter list: a sheet in the card's place on phones, a standing list in a tall side panel. */
 .ff-island-chapters {
-  position: absolute; box-sizing: border-box; margin: 0; padding: 6px; list-style: none; overflow-y: auto; z-index: 2;
+  position: absolute; box-sizing: border-box; margin: 0; padding: 6px; overflow-y: auto; z-index: 2;
   border: 2px solid var(--ff-sumi); border-radius: 14px; color: var(--ff-sumi);
   background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper);
   box-shadow: 0 6px 18px color-mix(in srgb, var(--ff-night-deep) 40%, transparent);
 }
 .ff-island-chapters[hidden] { display: none; }
+.ff-island-chapter-rows { margin: 0; padding: 0; list-style: none; }
+/* The sheet's head: the island's name and Close (the card it covers held both). Inline, no head. */
+.ff-island-chapters-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 2px 8px 6px; }
+.ff-island-chapters-name { font: 400 18px / 1.2 var(--ff-font-display); }
+.ff-island-chapters-close { min-height: 32px; padding: 0 4px; font-size: 13px; }
+.ff-home[data-inline='true'] .ff-island-chapters-head { display: none; }
 .ff-island-chapter { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 8px; border-radius: 8px; }
 .ff-island-chapter + .ff-island-chapter { border-top: 1px solid var(--ff-paper-track); }
 .ff-island-chapter strong { font-size: 13px; font-weight: 700; }

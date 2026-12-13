@@ -44,7 +44,7 @@ export interface Stair {
 export type PropKind =
   | 'cottage' | 'cone-tree' | 'round-tree' | 'fruit-tree' | 'topiary'
   | 'rose-dome' | 'bloom-dome' | 'seedlings'
-  | 'lamp' | 'gate' | 'bench' | 'frog-pad' | 'lily' | 'snail' | 'hedge' | 'stone'
+  | 'lamp' | 'gate' | 'bench' | 'frog-pad' | 'lily' | 'snail' | 'hedge'
   | 'herb-pots' | 'sunflower-pots' | 'landing-planks' | 'landing-stone'
   // The Orchard (art/orchard/, approved 2026-12-11).
   | 'swing-tree' | 'pear-tree' | 'plum-tree' | 'well' | 'windmill' | 'cider-press' | 'hives'

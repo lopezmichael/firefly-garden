@@ -42,6 +42,29 @@ async function open(page: Page): Promise<void> {
 }
 
 const level = (page: Page) => page.evaluate(() => window.__ff.level()!);
+/** The emote Pip shows on the home screen now, or null. */
+const pipEmote = async (page: Page) => (await page.evaluate(() => window.__ff.homePip()))?.emote ?? null;
+
+/** From the next load on, keeps every number the home's coin chip shows, in order (`coinCounts`). */
+const recordCoinCounts = (page: Page) => page.addInitScript(() => {
+  const seen: string[] = [];
+  (window as unknown as { counts: string[] }).counts = seen;
+  new MutationObserver(() => {
+    const t = document.querySelector('.ff-home-coins-n')?.textContent;
+    if (t && seen.at(-1) !== t) seen.push(t);
+  }).observe(document, { subtree: true, childList: true, characterData: true });
+});
+const coinCounts = async (page: Page) => (await page.evaluate(() => (window as unknown as { counts: string[] }).counts)).map(Number);
+
+/** Sets the saved balance before the game reads its save on the next load (an edit on the open page would be saved over). */
+const setCoins = (page: Page, coins: number) => page.addInitScript((n) => {
+  if (sessionStorage.getItem(`coins-${n}`)) return;
+  sessionStorage.setItem(`coins-${n}`, '1');
+  const key = 'firefly-garden:progress';
+  const o = JSON.parse(localStorage.getItem(key)!) as Record<string, unknown>;
+  o.coins = n;
+  localStorage.setItem(key, JSON.stringify(o));
+}, coins);
 
 /** A real press held past the hold time on a cell (the player's own X); `to` drags on before letting go. */
 async function holdCell(page: Page, cell: number, to: number[] = []): Promise<void> {
@@ -290,13 +313,23 @@ test('the welcome-back gift: none on the first day, once on a later day, never t
   expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(startingCoins);
   await page.waitForTimeout(400); // the validated save is written back
 
-  // The next morning: Pip has it ready, credited as the home opens and shown beside the coins.
+  // The next morning: Pip has it ready, credited as the home opens and shown beside the coins,
+  // which count up through it (B5). Every count the chip shows is kept, from before the page runs.
+  await recordCoinCounts(page);
   await page.clock.setFixedTime(day(12));
   await page.reload();
   const gift = page.locator('.ff-home-gift');
   await expect(gift).toBeVisible();
   await expect(gift).toHaveText(`+${economy.welcome} from the fireflies`);
   await expect(page.locator('.ff-home-coins-n')).toHaveText(String(startingCoins + economy.welcome!));
+  const counts = await coinCounts(page);
+  expect(counts.some((n) => n > startingCoins && n < startingCoins + economy.welcome!)).toBe(true);
+  // It waits past the old 4.2 s for the player, and goes on their first tap.
+  await page.waitForTimeout(5000);
+  await expect(gift).toBeVisible();
+  const sky = (await page.locator('.ff-home-stage').boundingBox())!;
+  await page.mouse.click(sky.x + 10, sky.y + sky.height * 0.45);
+  await expect(gift).toBeHidden();
   expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(startingCoins + economy.welcome!);
   expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'coins').at(-1)).toEqual(expect.objectContaining({ why: 'welcome', delta: economy.welcome }));
   await page.waitForTimeout(400);
@@ -348,6 +381,10 @@ test('the welcome-back gift on a small phone with a big balance stays clear of t
   const chip = (await gift.boundingBox())!, gear = (await page.locator('.ff-island-gear').boundingBox())!;
   expect(chip.x).toBeGreaterThanOrEqual(gear.x + gear.width);
   expect(chip.x + chip.width).toBeLessThanOrEqual(320);
+  // Untouched, it goes on its own after 8 s (B5).
+  await page.waitForTimeout(5000);
+  await expect(gift).toBeVisible();
+  await expect(gift).toBeHidden({ timeout: 5000 });
   // Showing the island again that day gifts nothing more.
   await page.locator('.ff-home:not([hidden]) .ff-home-go').click();
   await page.waitForFunction(() => window.__ff?.level() != null);
@@ -355,6 +392,37 @@ test('the welcome-back gift on a small phone with a big balance stays clear of t
   await expect(page.locator('.ff-island')).toBeVisible();
   await expect(gift).toBeHidden();
   expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'coins' && e.why === 'welcome')).toHaveLength(1);
+});
+
+test('under reduced motion the welcome gift shows the new balance at once and goes on the first key', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await page.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
+  await page.goto('/');
+  await page.waitForFunction(() => localStorage.getItem('firefly-garden:progress') !== null);
+  await page.waitForTimeout(400);
+  await recordCoinCounts(page);
+  await page.clock.setFixedTime(new Date(2026, 11, 12, 10, 0));
+  await page.reload();
+  const gift = page.locator('.ff-home-gift');
+  await expect(gift).toBeVisible();
+  // No count: the chip goes straight to the new balance.
+  await expect(page.locator('.ff-home-coins-n')).toHaveText(String(startingCoins + economy.welcome!));
+  const counts = await coinCounts(page);
+  expect(counts.filter((n) => n > startingCoins && n < startingCoins + economy.welcome!)).toEqual([]);
+  // Pip dozed while you were away (B11), and stays asleep as long as the gift stays, drawing no frames.
+  expect(await pipEmote(page)).toBe('doze');
+  await page.waitForTimeout(500);
+  const asleep = await page.evaluate(() => window.__ff.homeFrames());
+  await page.waitForTimeout(8500);
+  await expect(gift).toBeVisible();
+  expect(await pipEmote(page)).toBe('doze');
+  expect(await page.evaluate(() => window.__ff.homeFrames())).toBe(asleep);
+  await page.keyboard.press('Shift');
+  await expect(gift).toBeHidden();
+  // Putting the gift away wakes Pip with a wave.
+  expect(await pipEmote(page)).toBe('wave');
+  await ctx.close();
 });
 
 const dailyOn = (day: string) => `d-${String(dailyIndex(day, 366)).padStart(3, '0')}`;
@@ -427,7 +495,8 @@ test('the daily garden: offered once chapter 1 glows, kept mid-play in its own s
   // Today's garden: a firefly, then back to the island. It waits in its own slot, through a reload.
   await daily.click();
   await expect.poll(async () => (await level(page)).id).toBe(dailyOn('2026-12-11'));
-  await expect(page.locator('.ff-chapter-label')).toContainText('Daily');
+  await expect(page.locator('.ff-title')).toHaveText("Today's garden");
+  await expect(page.locator('.ff-chapter-label')).toContainText('The Rose Bed');
   await tapCell(page, (await level(page)).answer[0]!);
   await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
   await expect(daily).toHaveAccessibleName("Back to today's garden");
@@ -450,7 +519,8 @@ test('the daily garden: offered once chapter 1 glows, kept mid-play in its own s
   await solveByTaps(page);
   await expect(page.locator('.ff-complete')).toBeVisible();
   expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(before + economy.daily!);
-  await expect(page.locator('.ff-complete-sub')).toHaveText(/^Today's garden is glowing\. Solved in \d+:\d\d\.$/);
+  await expect(page.locator('.ff-complete-title')).toHaveText("Today's garden is glowing!");
+  await expect(page.locator('.ff-complete-sub')).toHaveText(/^Solved in \d+:\d\d\.$/);
   await expect(page.locator('.ff-complete-double')).toBeHidden();
   const events = await page.evaluate(() => window.__ff.events());
   expect(events.filter((e) => e.type === 'daily').map((e) => e.outcome)).toEqual(['quit', 'solved']);
@@ -524,6 +594,8 @@ test('planting: an affordable spot glows, the sheet plants a look for its price 
   // Chapter 3's and chapter 5's spots (the lamps, the bridge landing) are not offered yet.
   await expect(page.locator('.ff-island-spot-item[data-spot="lamps"], .ff-island-spot-item[data-spot="bridge"]')).toHaveCount(0);
   await expect(page.locator('.ff-home-sprout')).toBeVisible();
+  // The path is the one spot shown by default (B3): a restore spot, the cheapest.
+  await expect(path).toHaveAttribute('data-suggested', 'true');
   const before = (await page.evaluate(() => window.__ff.wallet())).coins;
 
   await path.locator('button').click();
@@ -598,6 +670,7 @@ test('planting on the Orchard: its own spots open by its own chapters, a piece i
   await expect(page.locator('.ff-island-spot-item[data-spot="row-1"]')).toHaveAttribute('data-state', 'open');
   await expect(page.locator('.ff-island-spot-item[data-spot="lamps"], .ff-island-spot-item[data-spot="cider"], .ff-island-spot-item[data-spot="bed-1"]')).toHaveCount(0);
 
+  await page.locator('.ff-home-sprout').click();
   await mill.locator('button').click();
   const sheet = page.locator('.ff-plant');
   await expect(sheet.locator('.ff-sheet-title')).toHaveText('The windmill');
@@ -624,44 +697,76 @@ test('planting: the welcome gift landing while the island is open makes a spot g
   await page.goto('/');
   await page.waitForFunction(() => localStorage.getItem('firefly-garden:progress') !== null);
   // 25 coins: nothing open is affordable (the path is 30) until the next day's gift of 10.
-  await page.addInitScript(() => {
-    if (sessionStorage.getItem('poor')) return;
-    sessionStorage.setItem('poor', '1');
-    const key = 'firefly-garden:progress';
-    const o = JSON.parse(localStorage.getItem(key)!) as Record<string, unknown>;
-    o.coins = 25;
-    localStorage.setItem(key, JSON.stringify(o));
-  });
+  await setCoins(page, 25);
   await page.reload();
   await expect(page.locator('.ff-island-spot-item[data-spot="path"]')).toHaveAttribute('data-afford', 'false');
-  await expect(page.locator('.ff-home-sprout')).toBeHidden();
+  // The Plant button shows while any spot is open, affordable or not (B3); no spot glows.
+  await expect(page.locator('.ff-home-sprout')).toBeVisible();
+  await expect(page.locator('.ff-island-spot-item[data-suggested="true"]')).toHaveCount(0);
   await page.waitForTimeout(400);
   await page.clock.setFixedTime(new Date(2026, 11, 12, 10, 0));
   await page.reload();
   await expect(page.locator('.ff-home-coins-n')).toHaveText(String(25 + economy.welcome!));
   await expect(page.locator('.ff-island-spot-item[data-spot="path"]')).toHaveAttribute('data-afford', 'true');
-  await expect(page.locator('.ff-home-sprout')).toBeVisible();
+  await expect(page.locator('.ff-island-spot-item[data-spot="path"]')).toHaveAttribute('data-suggested', 'true');
+  await expect(page.locator('.ff-island-spot-item[data-spot="path"] button')).toBeVisible();
+});
+
+test('planting: one spot glows, the Plant button shows the rest, and a tap elsewhere puts them away but a drag does not (B3)', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
+  await page.goto('/');
+  await page.waitForFunction(() => localStorage.getItem('firefly-garden:progress') !== null);
+  await setCoins(page, 215);
+  await page.reload();
+  const home = page.locator('.ff-home');
+  await expect(home).toHaveAttribute('data-scene', 'ready');
+  const plant = page.locator('.ff-home-sprout'), spots = page.locator('.ff-island-spot-item[data-state="open"] button');
+  // 215 coins cover every open spot, yet one glows: the path (restore first).
+  expect(await page.locator('.ff-island-spot-item[data-afford="true"]').count()).toBeGreaterThan(1);
+  await expect(spots.filter({ visible: true })).toHaveCount(1);
+  await expect(page.locator('.ff-island-spot-item[data-spot="path"] button')).toBeVisible();
+  await expect(plant).toHaveAccessibleName('Places to plant');
+  await expect(plant).toHaveAttribute('aria-expanded', 'false');
+  // The Plant button shows them all.
+  await plant.click();
+  await expect(plant).toHaveAttribute('aria-expanded', 'true');
+  const all = await spots.count();
+  await expect(spots.filter({ visible: true })).toHaveCount(all);
+  // A drag across the island leaves them out.
+  const box = (await page.locator('.ff-home-stage').boundingBox())!;
+  const c = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 6; i++) await page.mouse.move(c.x - 20 * i, c.y);
+  await page.mouse.up();
+  await expect(plant).toHaveAttribute('aria-expanded', 'true');
+  await expect(spots.filter({ visible: true })).toHaveCount(all);
+  // A tap elsewhere puts them away: the path alone again.
+  await page.mouse.click(box.x + 10, box.y + box.height * 0.45);
+  await expect(plant).toHaveAttribute('aria-expanded', 'false');
+  await expect(spots.filter({ visible: true })).toHaveCount(1);
+  // From the keyboard: a spot shown and focused, then put away, hands focus to the Plant button.
+  await plant.focus();
+  await page.keyboard.press('Enter');
+  const bed = page.locator('.ff-island-spot-item[data-spot="bed-1"] button');
+  await bed.focus();
+  // Put away without a press that would itself move focus: the code must hand it over.
+  await plant.evaluate((b) => (b as HTMLElement).click());
+  await expect(plant).toHaveAttribute('aria-expanded', 'false');
+  await expect(plant).toBeFocused();
 });
 
 test('planting: a spot the coins don\'t cover can\'t be planted, and a piece drops in with motion and lands still without', async ({ page, browser }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
   await page.goto('/');
   await page.waitForFunction(() => localStorage.getItem('firefly-garden:progress') !== null);
-  // Set the balance before the game reads its save (a script edit after load would be written over).
-  const setCoins = (coins: number) => page.addInitScript((n) => {
-    if (sessionStorage.getItem(`coins-${n}`)) return;
-    sessionStorage.setItem(`coins-${n}`, '1');
-    const key = 'firefly-garden:progress';
-    const o = JSON.parse(localStorage.getItem(key)!) as Record<string, unknown>;
-    o.coins = n;
-    localStorage.setItem(key, JSON.stringify(o));
-  }, coins);
-  await setCoins(35);
+  await setCoins(page, 35);
   await page.reload();
   // 35 coins: the path (30) glows, the front bed (45) is open but doesn't.
   await expect(page.locator('.ff-island-spot-item[data-spot="path"]')).toHaveAttribute('data-afford', 'true');
   const bed = page.locator('.ff-island-spot-item[data-spot="bed-1"]');
   await expect(bed).toHaveAttribute('data-afford', 'false');
+  await page.locator('.ff-home-sprout').click();
   await bed.locator('button').click();
   const sheet = page.locator('.ff-plant');
   await expect(sheet.locator('.ff-plant-after')).toHaveText('10 more to go');
@@ -670,8 +775,9 @@ test('planting: a spot the coins don\'t cover can\'t be planted, and a piece dro
   await expect(sheet).toBeHidden();
 
   // With motion, the corner tree drops in over the island, then is baked in.
-  await setCoins(200);
+  await setCoins(page, 200);
   await page.reload();
+  await page.locator('.ff-home-sprout').click();
   await page.locator('.ff-island-spot-item[data-spot="tree-1"] button').click();
   // Watched rather than polled: on a busy machine the 0.9 s drop can be over before a poll.
   await page.evaluate(() => {
@@ -691,6 +797,7 @@ test('planting: a spot the coins don\'t cover can\'t be planted, and a piece dro
   const still = await ctx.newPage();
   await still.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
   await still.goto('/');
+  await still.locator('.ff-home-sprout').click();
   await still.locator('.ff-island-spot-item[data-spot="tree-1"] button').click();
   await still.evaluate(() => {
     const w = window as unknown as { dropped: number };
@@ -1057,14 +1164,14 @@ async function toChapterEnd(page: Page): Promise<{ last: string; next: string }>
   return { last, next: chapters[1]![0]! };
 }
 
-test('finishing a chapter: Finish the chapter, the card over the island with its bonus, then Start chapter 2', async ({ page }) => {
+test('finishing a chapter: Finish chapter, the card over the island with its bonus, then Start chapter 2', async ({ page }) => {
   await open(page);
   const { last, next } = await toChapterEnd(page);
   await expect.poll(async () => (await level(page)).id).toBe(last);
   const coins = (await page.evaluate(() => window.__ff.wallet())).coins;
   await solveByTaps(page);
   const nextButton = page.locator('.ff-complete-next');
-  await expect(nextButton).toHaveText(/Finish the chapter/);
+  await expect(nextButton).toHaveText(/Finish chapter/);
   await expect(nextButton).toBeFocused();
   // Every garden of the chapter without a hint (the skipped ones were recorded so): the leaf and the clean-chapter bonus too.
   expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(coins + payOf(last) + economy.leaf! + economy.chapterBonus! + economy.cleanChapter!);
@@ -1102,7 +1209,7 @@ test('finishing a chapter: Finish the chapter, the card over the island with its
   await expect(go).toBeFocused();
   // Tap 2: one firefly flies stone to stone, then chapter 2's first garden opens.
   await go.click();
-  // The chapter's tenth garden offered its doubler too, passed by on Finish the chapter; the card's was taken (once, retry and all).
+  // The chapter's tenth garden offered its doubler too, passed by on Finish chapter; the card's was taken (once, retry and all).
   expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'offer').map((e) => `${e.kind}:${e.choice}`))
     .toEqual(['garden-doubler:decline', 'chapter-doubler:watch']);
   await expect(page.locator('.ff-island-flier')).toHaveCount(1);
@@ -1122,10 +1229,18 @@ test('a reload on the chapter card: the island plays the flight once as it opens
   await page.locator('.ff-complete-next').click();
   await expect(page.locator('.ff-chapter-card')).toBeVisible();
   await page.reload();
-  await expect(page.locator('.ff-home-say')).toContainText('Chapter 1 is glowing');
+  await expect(page.locator('.ff-home-news')).toHaveText('Chapter 1 is glowing');
   await expect(page.locator('.ff-island-flier')).toHaveCount(1);
   await expect(page.locator('.ff-home-go')).toContainText('Start chapter 2');
   await expect(page.locator('.ff-island-stone-item[data-state="lit"]')).toHaveCount(1);
+  // The first look around collapses the card: the news goes for this visit, and the island stays put (B0).
+  const stone = await page.locator('.ff-island-stone').first().boundingBox();
+  await page.locator('.ff-home-go').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.ff-home')).toHaveAttribute('data-card', 'collapsed');
+  await expect(page.locator('.ff-home-news')).toBeHidden();
+  await page.keyboard.press('Home');
+  await expect.poll(async () => Math.round((await page.locator('.ff-island-stone').first().boundingBox())!.y)).toBe(Math.round(stone!.y));
   // Seen once: next time the island opens still and Continue carries on into the new chapter.
   await page.reload();
   await expect(page.locator('.ff-home-go')).toContainText('Light garden 1');
@@ -1146,29 +1261,43 @@ test('opening lines: the first garden teaches the goal, a chapter\'s first garde
   await expect(page.locator('.ff-status-title')).toHaveText(/^New: /);
 });
 
-test('a returning player is welcomed home, and a garden left unfinished is marked waiting in the chapter list', async ({ page }) => {
+test('a garden left unfinished is marked waiting in the chapter list, which takes the card\'s place, and is back on a reload', async ({ page }) => {
   await open(page);
   await tapCell(page, (await level(page)).answer[0]!);
   await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
   await expect(page.locator('.ff-island')).toBeVisible();
-  // The chapter list opens as a sheet on a phone, and Escape closes it back to its button.
-  const list = page.locator('.ff-island-list-btn');
+  // The chapter list opens as a sheet in the card's place on a phone (B9), not stacked under it.
+  const list = page.locator('.ff-island-list-btn'), sheet = page.locator('.ff-island-chapters'), card = page.locator('.ff-home-card');
+  const cardBox = (await card.boundingBox())!;
   await list.click();
   await expect(list).toHaveAttribute('aria-expanded', 'true');
+  await expect(card).toBeHidden();
+  expect(Math.round((await sheet.boundingBox())!.y)).toBe(Math.round(cardBox.y));
+  await expect(page.locator('.ff-island-chapters-name')).toHaveText('The Rose Bed');
+  // Focus goes into the sheet, since the card's button is covered.
+  await expect(page.locator('.ff-island-chapters-close')).toBeFocused();
   await expect(page.locator('.ff-island-chapter[data-waiting="true"]')).toBeVisible();
   await expect(page.locator('.ff-island-chapter[data-waiting="true"]')).toContainText('a garden is waiting');
+  // Escape brings the card back, and so does Close.
   await page.keyboard.press('Escape');
-  await expect(page.locator('.ff-island-chapters')).toBeHidden();
+  await expect(sheet).toBeHidden();
+  await expect(card).toBeVisible();
+  await expect(list).toBeFocused();
+  await list.click();
+  await page.locator('.ff-island-chapters-close').click();
+  await expect(sheet).toBeHidden();
   await expect(list).toBeFocused();
   await page.reload();
-  await expect(page.locator('.ff-home-say-title')).toHaveText('Welcome back!');
-  await expect(page.locator('.ff-home-say-line')).toHaveText('Your first garden is still waiting for you.');
+  // No greeting (B2): nothing new to say, so no news line.
+  await expect(page.locator('.ff-home-title')).toHaveText('The Rose Bed');
+  await expect(page.locator('.ff-home-news')).toBeHidden();
   // The parked board comes back as it was left.
   await pastHome(page);
   expect((await level(page)).placed).toHaveLength(1);
 });
 
-test('the build\'s last chapter ends on the ending card, then the finished island', async ({ page }) => {
+test('the build\'s last chapter ends on the ending card, then the finished island, where today\'s garden is the main button', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
   await open(page);
   const chapters = await page.evaluate(() => window.__ff.chapters());
   const all = chapters.flat();
@@ -1183,19 +1312,35 @@ test('the build\'s last chapter ends on the ending card, then the finished islan
   const card = page.locator('.ff-chapter-card');
   await expect(card).toContainText('Every garden is glowing');
   await expect(card).toContainText('Thank you for playing');
+  // The card hides the home card while it is up (B10).
+  await expect(page.locator('.ff-home-card')).toBeHidden();
   await page.locator('.ff-chapter-go').click();
   await expect(card).toBeHidden();
   await expect(page.locator('.ff-island')).toBeVisible();
+  await expect(page.locator('.ff-home-card')).toBeVisible();
   // Past a requested flight's start: none plays, there is no next stone.
   await page.waitForTimeout(400);
   expect(await page.locator('.ff-island-flier').count()).toBe(0);
-  await expect(page.locator('.ff-home-go')).toBeDisabled();
-  await expect(page.locator('.ff-home-go')).toContainText('Every garden glows');
-  // Every path garden glows: today's garden is what is left to play, so it takes focus.
-  await expect(page.locator('.ff-home-daily')).toBeFocused();
+  // At rest (B4): today's garden is the main button, and has focus; no second daily button.
+  const go = page.locator('.ff-home-go');
+  await expect(page.locator('.ff-home-news')).toHaveText('Every garden glows');
+  await expect(go).toBeEnabled();
+  await expect(go).toContainText("Today's garden");
+  await expect(go).toBeFocused();
+  await expect(page.locator('.ff-home-daily')).toBeHidden();
   // The home is on the last island (the Orchard): its five stones, all lit.
   await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
   await expect(page.locator('.ff-island-stone-item[data-state="lit"]')).toHaveCount(5);
+  // Today's garden from the main button; solved, the button waits for tomorrow and focus goes to Settings.
+  await go.click();
+  await expect.poll(async () => (await level(page)).id).toBe(dailyOn('2026-12-11'));
+  await solveByTaps(page);
+  await expect.poll(() => page.locator('.ff-complete-panel').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  await page.locator('.ff-complete-map').click();
+  await expect(page.locator('.ff-island')).toBeVisible();
+  await expect(go).toBeDisabled();
+  await expect(go).toContainText('A new garden tomorrow');
+  await expect(page.locator('.ff-island-gear')).toBeFocused();
 });
 
 test('finishing the Rose Bed: Build the bridge plays the world flight, the home opens on the Orchard, and Continue opens chapter 6', async ({ page }) => {
@@ -1230,6 +1375,8 @@ test('finishing the Rose Bed: Build the bridge plays the world flight, the home 
   await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
   await page.waitForTimeout(600);
   await expect(home).not.toHaveAttribute('data-world-flight', /.*/);
+  // Until one of its gardens glows, the card's news is the new island.
+  await expect(page.locator('.ff-home-news')).toHaveText('A new island!');
   await pastHome(page);
   expect((await level(page)).id).toBe(chapters[5]![0]);
 });
@@ -1521,6 +1668,11 @@ test('after the Orchard the Glade plays before its island is built: Continue ope
   await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
   await expect(page.locator('.ff-home')).not.toHaveAttribute('data-world-flight', /.*/);
   await expect(page.locator('.ff-island-stone-item[data-state="lit"]')).toHaveCount(5);
+  // Once chapter 10's flight is seen, the home is still the Orchard: it never calls the Glade a new island.
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
+  await expect(page.locator('.ff-home-news')).toBeHidden();
   await page.locator('.ff-home:not([hidden]) .ff-home-go').click();
   await expect.poll(async () => (await level(page)).id).toBe(chapters[glade]![0]);
   // Its first garden opens on the mushroom's teaching line, in the status card's own height.
@@ -1546,6 +1698,8 @@ test('the island shows its chapters on a small phone: a stone each, lit up to th
   const states = await page.locator('.ff-island-stone-item').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.state));
   expect(states).toEqual([...Array<string>(4).fill('lit'), 'current']);
   await expect(page.locator('.ff-island-stone').nth(4)).toHaveAccessibleName(`Chapter ${last + 1}: 3 of ${chapters[last]!.length} · you are here`);
+  // Each lantern's window shows its chapter's number across the game, as its label does.
+  await expect(page.locator('.ff-island-stone-n')).toHaveText(Array.from({ length: 5 }, (_, k) => String(last - 3 + k)));
   // The list sheet holds every chapter on screen, above the buttons.
   await page.locator('.ff-island-list-btn').click();
   await expect(page.locator('.ff-island-chapter')).toHaveCount(5);
@@ -1556,13 +1710,13 @@ test('the island shows its chapters on a small phone: a stone each, lit up to th
   expect(scrolls).toBe(false);
 });
 
-test('leaving an untouched board for the island is a peek: welcome back, then the same board and clock', async ({ page }) => {
+test('leaving an untouched board for the island is a peek: back to the same board and clock', async ({ page }) => {
   await open(page);
   const first = await level(page);
   await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
   await expect(page.locator('.ff-island')).toBeVisible();
   const clock = (await level(page)).seconds;
-  await expect(page.locator('.ff-home-say-title')).toHaveText('Welcome back!');
+  await expect(page.locator('.ff-home-news')).toBeHidden();
   await expect(page.locator('.ff-home-go')).toContainText('Back to garden 1');
   await expect(page.locator('.ff-home-go')).toBeFocused();
   // While the island is open the board is out of reach, the clock is paused, and a tap where the
@@ -1663,11 +1817,12 @@ test('every garden shows its running number, its place in the chapter and its di
   }
 });
 
-test('the home screen opens every launch: Pip greets, the garden lives behind, journal and settings open over it', async ({ page }) => {
+test('the home screen opens every launch: no greeting, the garden lives behind, journal and settings open over it', async ({ page }) => {
   await page.goto('/');
   const home = page.locator('.ff-home');
   await expect(home).toBeVisible();
-  await expect(page.locator('.ff-home-say-title')).toHaveText("Hello, I'm Pip!");
+  await expect(page.locator('.ff-home-title')).toHaveText('The Rose Bed');
+  await expect(page.locator('.ff-home-news')).toBeHidden();
   await expect(page.locator('.ff-home-go')).toContainText('Light the first garden');
   await expect(page.locator('.ff-home-go')).toBeFocused();
   await expect(home.locator('.ff-home-coins')).toHaveAccessibleName(`${startingCoins} coins`);
@@ -1690,24 +1845,52 @@ test('the home screen opens every launch: Pip greets, the garden lives behind, j
   expect((await level(page)).id).toBe((await page.evaluate(() => window.__ff.chapters()))[0]![0]);
 });
 
+test('settings on a tall and a small phone: the body scrolls alone, Done sits below it in view, and no line shows under it', async ({ page }) => {
+  for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await page.locator('.ff-home').getByRole('button', { name: 'Settings' }).click();
+    const sheet = page.locator('.ff-sheet').filter({ hasText: 'Settings' });
+    const body = sheet.locator('.ff-sheet-body'), done = sheet.locator('.ff-sheet-done');
+    await expect(done).toBeInViewport({ ratio: 1 });
+    // Scrolled to its end, the body's last line is whole, and the body ends above the footer.
+    await body.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    const b = (await body.boundingBox())!, foot = (await sheet.locator('.ff-sheet-foot').boundingBox())!;
+    const last = (await body.locator(':scope > :last-child').boundingBox())!;
+    expect(b.y + b.height).toBeLessThanOrEqual(foot.y + 0.5);
+    expect(last.y + last.height).toBeLessThanOrEqual(b.y + b.height + 0.5);
+    await done.click();
+    await expect(sheet).toBeHidden();
+  }
+});
+
 test('the home garden holds still under reduced motion', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
   await page.goto('/');
   await expect(page.locator('.ff-home')).toHaveAttribute('data-scene', 'ready');
   await page.waitForTimeout(300);
-  const still = await page.evaluate(() => window.__ff.homeFrames());
+  const frames = () => page.evaluate(() => window.__ff.homeFrames());
+  const still = await frames();
   expect(still).toBeGreaterThan(0);
+  // Pip waves (B11), whole and still: the arm up, no frames.
+  expect(await pipEmote(page)).toBe('wave');
   await page.waitForTimeout(1000);
-  expect(await page.evaluate(() => window.__ff.homeFrames())).toBe(still);
+  expect(await frames()).toBe(still);
+  // The wave ends on its own: one frame puts the arm down, then the garden holds still again.
+  await expect.poll(() => pipEmote(page), { timeout: 5000 }).toBeNull();
+  await expect.poll(frames).toBe(still + 1);
+  await page.waitForTimeout(1000);
+  expect(await frames()).toBe(still + 1);
   await ctx.close();
 });
 
-test('the chain: a drag looks up it (from open sky or a stone) and the banner names the island; arrows pan, Home comes back', async ({ page }) => {
+test('the chain: a drag looks up it (from open sky or a stone) and the card becomes a pill naming the island (B1); arrows pan, Home brings back the collapsed card', async ({ page }) => {
   await page.goto('/');
-  const home = page.locator('.ff-home'), banner = page.locator('.ff-island-banner');
+  const home = page.locator('.ff-home'), pill = page.locator('.ff-home-pill');
   await expect(home).toHaveAttribute('data-scene', 'ready');
-  await expect(banner).toBeHidden();
+  await expect(pill).toBeHidden();
+  await expect(home).toHaveAttribute('data-card', 'full');
   const stone = page.locator('.ff-island-stone').first();
   const before = await stone.boundingBox();
   const b = before!;
@@ -1719,22 +1902,29 @@ test('the chain: a drag looks up it (from open sky or a stone) and the banner na
   for (let i = 3; i >= 0; i--) await page.mouse.move(c.x + 15 * i, c.y);
   await page.mouse.up();
   await page.waitForTimeout(100);
-  await expect(page.locator('.ff-home-say-title')).toHaveText("Hello, I'm Pip!");
+  await expect(page.locator('.ff-home-title')).toHaveText('The Rose Bed');
   // A drag that starts on a stone pans the chain and opens no chapter note.
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) await page.mouse.move(b.x + b.width / 2 - 30 * i, b.y + b.height / 2 + 40 * i);
   await page.mouse.up();
-  await expect(page.locator('.ff-home-say-title')).toHaveText("Hello, I'm Pip!");
+  await expect(page.locator('.ff-home-title')).toHaveText('The Rose Bed');
   const after = (await stone.boundingBox())!;
   expect(after.x).toBeLessThan(b.x - 100);
   expect(after.y).toBeGreaterThan(b.y + 100);
-  await expect(banner).toBeVisible();
-  await expect(banner).toHaveText(/^(The Orchard · Planned|\?\?\? · Not yet designed)$/);
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveText(/^(The Orchard Finish the Rose Bed to cross|\?\?\? More to come)$/);
+  // The pill is the card itself: the Rose Bed's name and buttons give way to it.
+  await expect(home).toHaveAttribute('data-card', 'pill');
+  await expect(page.locator('.ff-home-title')).toBeHidden();
+  await expect(page.locator('.ff-island-list-btn')).toBeHidden();
   // Home looks back at the Rose Bed; the stones come back where they were.
   await page.locator('.ff-home-go').focus();
   await page.keyboard.press('Home');
-  await expect(banner).toBeHidden();
+  await expect(pill).toBeHidden();
+  // Back home the card is collapsed (B0): the name and its count, no news until the next visit.
+  await expect(home).toHaveAttribute('data-card', 'collapsed');
+  await expect(page.locator('.ff-home-title')).toBeVisible();
   await expect.poll(async () => Math.round((await stone.boundingBox())!.x)).toBe(Math.round(b.x));
   // Arrow keys pan a step at a time, and a tap on a stone still shows its chapter.
   await page.keyboard.press('ArrowRight');
@@ -1742,11 +1932,11 @@ test('the chain: a drag looks up it (from open sky or a stone) and the banner na
   await page.keyboard.press('ArrowLeft');
   await expect.poll(async () => Math.round((await stone.boundingBox())!.x)).toBe(Math.round(b.x));
   await stone.click();
-  await expect(page.locator('.ff-home-say-title')).toHaveText('Chapter 1');
+  await expect(page.locator('.ff-home-title')).toHaveText('Chapter 1');
   // Looking up the chain by keys alone reaches the Orchard's name.
   await page.locator('.ff-home-go').focus();
   for (let i = 0; i < 6; i++) { await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowUp'); }
-  await expect(banner).toHaveText('The Orchard · Planned');
+  await expect(pill).toHaveText('The Orchard Finish the Rose Bed to cross');
 });
 
 test('on a touch screen a drag that starts on a stone pans the chain', async ({ browser }) => {
@@ -1763,34 +1953,83 @@ test('on a touch screen a drag that starts on a stone pans the chain', async ({ 
   for (let i = 1; i <= 10; i++) await touch('touchMove', x - 12 * i, y + 16 * i);
   await touch('touchEnd', 0, 0);
   await expect.poll(async () => (await stone.boundingBox())!.y).toBeGreaterThan(b.y + 80);
-  await expect(page.locator('.ff-home-say-title')).toHaveText("Hello, I'm Pip!");
+  await expect(page.locator('.ff-home-title')).toHaveText('The Rose Bed');
   await ctx.close();
 });
 
 test('island to island: the arrows and dots fly between islands, the island in play\'s dot is ringed, and Home comes back', async ({ page }) => {
   await page.goto('/');
-  const home = page.locator('.ff-home'), banner = page.locator('.ff-island-banner');
+  const home = page.locator('.ff-home'), pill = page.locator('.ff-home-pill');
   await expect(home).toHaveAttribute('data-scene', 'ready');
   const camera = () => page.evaluate(() => window.__ff.homeCamera());
   const dots = page.locator('.ff-island-nav-dot');
   await expect(dots).toHaveCount(3);
+  const stone = page.locator('.ff-island-stone').first(), at = (await stone.boundingBox())!.y;
   await expect(dots.nth(0)).toHaveAttribute('data-home', '');
   await expect(dots.nth(0)).toHaveAttribute('aria-current', 'true');
   await expect(dots.nth(0)).toHaveAccessibleName('The Rose Bed · your island');
   await expect(page.getByRole('button', { name: 'Back down the chain' })).toBeDisabled();
+  // The island in view is named under its dot, always (B6), above the buttons.
+  const name = page.locator('.ff-island-nav-name');
+  const under = async (n: number) => {
+    const d = (await dots.nth(n).boundingBox())!, t = (await name.boundingBox())!;
+    expect(Math.abs(t.x + t.width / 2 - (d.x + d.width / 2))).toBeLessThan(2);
+    expect(t.y).toBeGreaterThan(d.y + d.height);
+  };
+  await expect(name).toHaveText('The Rose Bed');
+  await under(0);
+  const nb = (await name.boundingBox())!;
+  expect(nb.y + nb.height).toBeLessThanOrEqual((await page.locator('.ff-home-actions').boundingBox())!.y);
+  // A long press names any dot and flies nowhere; the name in view comes back after.
+  const far = (await dots.nth(2).boundingBox())!;
+  await page.mouse.move(far.x + far.width / 2, far.y + far.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await expect(name).toHaveText('???');
+  await under(2);
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+  expect((await camera()).near).toBe(0);
+  await expect(dots.nth(0)).toHaveAttribute('aria-current', 'true');
+  await expect(name).toHaveText('The Rose Bed', { timeout: 3000 });
+  // A long press slid off the row and let go elsewhere still lets the name go back, and a later
+  // Enter on that dot flies there as ever.
+  await page.mouse.move(far.x + far.width / 2, far.y + far.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await expect(name).toHaveText('???');
+  await page.mouse.move(far.x + far.width / 2, far.y - 120, { steps: 4 });
+  await page.mouse.up();
+  await expect(name).toHaveText('The Rose Bed', { timeout: 3000 });
+  await dots.nth(2).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await camera()).near).toBe(2);
+  await page.keyboard.press('Home');
+  await expect.poll(async () => (await camera()).near).toBe(0);
   await page.getByRole('button', { name: 'On up the chain' }).click();
   await expect.poll(async () => (await camera()).near).toBe(1);
-  await expect(banner).toHaveText('The Orchard · Planned');
+  await expect(name).toHaveText('The Orchard');
+  await under(1);
+  await expect(pill).toHaveText('The Orchard Finish the Rose Bed to cross');
   await expect(dots.nth(1)).toHaveAttribute('aria-current', 'true');
   await dots.nth(2).click();
   await expect.poll(async () => (await camera()).near).toBe(2);
   await expect(page.getByRole('button', { name: 'On up the chain' })).toBeDisabled();
-  await expect(banner).toHaveText('??? · Not yet designed');
+  await expect(pill).toHaveText('??? More to come');
+  // A resize while the card is a pill (a phone's address bar) fits the island around the full card,
+  // so the island is where it was once the card comes back.
+  await dots.nth(2).click();
+  await expect(home).toHaveAttribute('data-card', 'pill');
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: size.width, height: size.height - 60 });
+  await page.setViewportSize(size);
+  await dots.nth(2).focus();
   // Home, from a nav button that has focus, glides back to the island in play.
   await page.keyboard.press('Home');
   await expect.poll(async () => (await camera()).near).toBe(0);
-  await expect(banner).toBeHidden();
+  await expect(pill).toBeHidden();
   expect((await camera()).z).toBe(1);
+  await expect.poll(async () => Math.round((await stone.boundingBox())!.y)).toBe(Math.round(at));
 });
 
 test('the map button shows the whole chain (stones hide), a tap on an island flies there, and the button comes back in', async ({ page }) => {
@@ -1806,7 +2045,7 @@ test('the map button shows the whole chain (stones hide), a tap on an island fli
   await expect(home).toHaveAttribute('data-zoomed', 'out');
   await expect(map).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.ff-island-stone').first()).toBeHidden();
-  await expect(page.locator('.ff-island-banner')).toBeHidden();
+  await expect(page.locator('.ff-home-pill')).toBeHidden();
   // Every island is on screen, inside the space above the nav row.
   const nav = (await page.locator('.ff-island-nav').boundingBox())!;
   for (const n of [0, 1, 2]) {
@@ -1821,7 +2060,7 @@ test('the map button shows the whole chain (stones hide), a tap on an island fli
   await expect.poll(async () => (await camera()).z).toBe(1);
   expect((await camera()).near).toBe(1);
   await expect(home).toHaveAttribute('data-zoomed', 'in');
-  await expect(page.locator('.ff-island-banner')).toHaveText('The Orchard · Planned');
+  await expect(page.locator('.ff-home-pill')).toHaveText('The Orchard Finish the Rose Bed to cross');
   // Out and back in again with the button: it comes back to the island it left.
   await map.click();
   await expect.poll(async () => (await camera()).z).toBeLessThan(0.85);
@@ -1860,6 +2099,8 @@ test('ctrl-scroll zooms out about the cursor and settles; a pinch zooms too; the
   await page.keyboard.up('Control');
   await expect.poll(async () => (await camera()).live).toBe(false);
   expect((await camera()).z).toBe(1);
+  // Pip's first emote has ended (its end draws a frame of its own).
+  await expect.poll(() => pipEmote(page), { timeout: 8000 }).toBeNull();
   await page.waitForTimeout(200);
   const still = await frames();
   await page.waitForTimeout(600);
@@ -1876,7 +2117,7 @@ test('ctrl-scroll zooms out about the cursor and settles; a pinch zooms too; the
   await expect.poll(async () => (await camera()).live).toBe(false);
   expect((await camera()).z).toBeLessThan(0.7);
   expect((await camera()).blurBakes).toBe(blurBakes);
-  await expect(page.locator('.ff-home-say-title')).toHaveText("Hello, I'm Pip!");
+  await expect(page.locator('.ff-home-title')).toHaveText('The Rose Bed');
   await ctx.close();
 });
 
@@ -1934,14 +2175,17 @@ test('the world flight: the fireflies build the bridge as they cross, it lights,
   await page.goto('/');
   const home = page.locator('.ff-home');
   await expect(home).toHaveAttribute('data-scene', 'ready');
+  await expect(page.locator('.ff-island-spot-item[data-spot="path"] button')).toBeVisible();
   const done = page.evaluate(() => window.__ff.worldFlight(0));
   await expect(home).toHaveAttribute('data-world-flight', 'flying');
   await expect(home).toHaveAttribute('data-bridge', 'building');
+  // No spot shows while the camera flies (B3).
+  await expect(page.locator('.ff-island-spot-item[data-spot="path"] button')).toBeHidden();
   await done;
   await expect(home).toHaveAttribute('data-bridge', 'built');
   await expect(home).toHaveAttribute('data-world-flight', 'landed');
   await expect(home).toHaveAttribute('data-near', '1');
-  await expect(page.locator('.ff-island-banner')).toHaveText('The Orchard · Reached');
+  await expect(page.locator('.ff-home-pill')).toHaveText('The Orchard The bridge is built');
   // The flight leaves one drawing loop behind it, as before (never a second).
   const rate = async () => { const f0 = await page.evaluate(() => window.__ff.homeFrames()); await page.waitForTimeout(1000); return (await page.evaluate(() => window.__ff.homeFrames())) - f0; };
   const after = await rate();
@@ -1985,26 +2229,28 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
     await page.evaluate(() => window.__ff.markSolved(window.__ff.chapters()[0]!));
     await page.reload();
     await expect(page.locator('.ff-home-daily')).toBeVisible();
+    // Its flight not seen yet, so the card carries news, laid out with it.
+    await expect(page.locator('.ff-home-news')).toHaveText('Chapter 1 is glowing');
     await page.evaluate(() => document.fonts.ready);
     // The longest words the home screen can say.
     await page.evaluate(() => {
-      document.querySelector('.ff-home-say-line')!.textContent = 'The garden\u2019s gone dark. Shall we light it?';
+      document.querySelector('.ff-home-news')!.textContent = 'Chapter 19 is glowing';
       document.querySelector('.ff-home-go-label')!.textContent = 'Light the first garden';
       document.querySelector('.ff-home-go-sub')!.textContent = 'Every garden is glowing';
       document.querySelector('.ff-home-coins-n')!.textContent = '9999';
     });
     const box = (sel: string) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; });
     const fits = await page.evaluate(() => {
-      const words = document.querySelector('.ff-home-say-words')!, say = document.querySelector('.ff-home-say')!;
+      const news = document.querySelector('.ff-home-news')!;
       const go = document.querySelector('.ff-home-go-label')!, sub = document.querySelector('.ff-home-go-sub')!, goB = document.querySelector('.ff-home-go')!;
       return {
-        caption: words.getBoundingClientRect().bottom <= say.getBoundingClientRect().bottom - 2,
+        caption: news.scrollWidth <= news.clientWidth,
         label: go.getBoundingClientRect().width <= goB.getBoundingClientRect().width - 8,
         sub: sub.getBoundingClientRect().width <= goB.getBoundingClientRect().width - 8,
       };
     });
     expect(fits).toEqual({ caption: true, label: true, sub: true });
-    const [title, say, actions, coins] = [await box('.ff-home-title'), await box('.ff-home-say'), await box('.ff-home-actions'), await box('.ff-home-coins')];
+    const [title, say, actions, coins] = [await box('.ff-home-title'), await box('.ff-home-news'), await box('.ff-home-actions'), await box('.ff-home-coins')];
     const daily = await box('.ff-home-daily'), go = await box('.ff-home-go');
     expect(daily.b).toBeLessThanOrEqual(go.t);
     expect(daily.l).toBeGreaterThanOrEqual(actions.l - 0.5);
