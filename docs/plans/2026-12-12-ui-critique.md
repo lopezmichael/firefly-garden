@@ -266,6 +266,9 @@ rules from CLAUDE.md still hold for every slice:
   in the island's style and mocked in `art/` first for Michael to pick. Every emote has a
   reduced-motion path that still shows it (a still face or bubble), and none adds to the card's
   height. Nothing about an emote is needed to play: the card and buttons carry the meaning.
+  - **Mocked (2026-12-13):** `art/ui-critique/out/sheet-b11.png` (`islands.ts`, `sheet.ts`), on the
+    board for Michael to pick: A, the symbol in a paper bubble (recommended: only the bubble reads at
+    the game's size), or B, floating on a glow.
 - [x] **B3 Plant spots stop swamping the island.**
   - By default one spot glows: the cheapest affordable one, restore spots first (a new band sort;
     today spots sort by price only, `planted.ts`, `app.ts:1213-1231`).
@@ -310,6 +313,9 @@ rules from CLAUDE.md still hold for every slice:
   - During the stone-to-stone flight the camera eases toward the flier; under reduced motion it
     cuts to its end.
   - Screen 24's moment must read at 360 px.
+  - **Mocked (2026-12-13):** `art/ui-critique/out/sheet-b7.png`, drawn with the game's island
+    renderer at 360 px, on the board for Michael to pick: A stone lanterns (recommended), B numbered
+    stepping stones, C today's stone taller with a numbered seal.
 - [x] **B9 The chapter list replaces the card** (the Hidden row). It doesn't stack under it
   (screen 12); Escape or Chapters again brings the card back.
   - **Landed (2026-12-13):** on a phone the sheet opens at the card's top edge over the hidden card,

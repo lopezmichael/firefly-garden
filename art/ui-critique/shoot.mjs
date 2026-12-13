@@ -19,7 +19,7 @@ try {
   await page.goto('http://localhost:5199/');
   await page.waitForSelector('body[data-ready]');
   await page.waitForLoadState('networkidle');
-  for (const id of ['q2', 'q3', 'q4', 'q6', 'q8', 'q10']) await page.locator(`#${id}`).screenshot({ path: join(here, 'out', `sheet-${id}.png`) });
+  for (const id of ['q2', 'q3', 'q4', 'q6', 'q8', 'q10', 'b7', 'b11']) await page.locator(`#${id}`).screenshot({ path: join(here, 'out', `sheet-${id}.png`) });
 } finally {
   await browser.close();
   await server.close();
