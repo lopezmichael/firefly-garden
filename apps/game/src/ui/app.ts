@@ -39,7 +39,7 @@ import { IslandHome, MOVE_MS } from './island.ts';
 import type { IslandView, SpotView } from './island.ts';
 import { PlantSheet } from './plantSheet.ts';
 import { grownSpots } from '../state/island/catalog.ts';
-import { draws, openSpots } from '../state/island/planted.ts';
+import { draws, openSpots, suggestedSpot } from '../state/island/planted.ts';
 import { CHAIN } from '../state/island/chain.ts';
 import { HOMES, homeOf } from '../state/island/homes.ts';
 import type { Plantings } from '../state/island/homes.ts';
@@ -1219,8 +1219,8 @@ export class GameApp {
   }
 
   /**
-   * The island's spot buttons: every open spot (cheapest first, glowing when the coins cover it),
-   * then every planted spot with another look to change to.
+   * The island's spot buttons: every open spot (cheapest first; the one suggested glows, the rest
+   * wait behind the Plant button, B3), then every planted spot with another look to change to.
    */
   private spotViews(): SpotView[] {
     // The mystery islet has no spots to plant.
@@ -1228,19 +1228,20 @@ export class GameApp {
     if (!home) return [];
     const planted = this.plantedOn(home.island.id);
     const coins = this.wallet.coins;
-    const open = openSpots(planted, home.island, home.catalog, plantOpen(this.catalog, this.session.progress.solved, home.island.area))
-      .map((s): SpotView => ({ id: s.id, name: s.name, state: 'open', price: s.price, afford: s.price <= coins }));
+    const spots = openSpots(planted, home.island, home.catalog, plantOpen(this.catalog, this.session.progress.solved, home.island.area));
+    const suggested = suggestedSpot(spots, coins);
+    const open = spots.map((s): SpotView => ({ id: s.id, name: s.name, state: 'open', price: s.price, afford: s.price <= coins, suggested: s === suggested }));
     const swaps = home.island.spots
       .filter((s) => planted.has(s.id) && s.looks.filter(draws).length > 1)
       .map((s): SpotView => {
         const entry = home.catalog.find((c) => c.id === s.id);
-        return { id: s.id, name: entry?.name ?? s.id, state: 'planted', price: 0, afford: false };
+        return { id: s.id, name: entry?.name ?? s.id, state: 'planted', price: 0, afford: false, suggested: false };
       });
     return [...open, ...swaps];
   }
 
   /**
-   * A spot's button (or the coin chip's sprout): the plant sheet offers its looks. Planting spends
+   * A spot's button: the plant sheet offers its looks. Planting spends
    * its price once (refused if the coins no longer cover it); a planted spot changes look for free.
    * Only a spot the island offers right now is ever planted, whatever the button said.
    */

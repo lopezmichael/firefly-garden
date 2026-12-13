@@ -60,14 +60,16 @@ export interface IslandView {
   readonly daily: DailyOffer;
 }
 
-/** An island spot's button (slice 4): open to plant (glowing when affordable), or planted with other looks to swap to. */
+/** An island spot's button (slice 4): open to plant, or planted with other looks to swap to. */
 export interface SpotView {
   readonly id: string;
   readonly name: string;
   readonly state: 'open' | 'planted';
   readonly price: number;
-  /** Open, and the coins cover it: the spot glows and the coin chip wears its sprout. */
+  /** Open, and the coins cover it: it glows while the Plant button shows the spots. */
   readonly afford: boolean;
+  /** The one open spot shown, glowing, before the Plant button is pressed (B3). */
+  readonly suggested: boolean;
 }
 
 export interface IslandHandlers {
@@ -75,7 +77,7 @@ export interface IslandHandlers {
   journal(): void;
   settings(): void;
   daily(): void;
-  /** A spot's button, or the coin chip's sprout (the cheapest spot the coins cover). */
+  /** A spot's button. */
   plant(spot: string): void;
 }
 
@@ -116,9 +118,11 @@ function chainName(n: number): string {
   return c.mystery ? '???' : `The ${c.island.area}`;
 }
 
-function chainWords(n: number, st: ChainState | undefined): string {
+function chainWords(n: number, st: ChainState | undefined, current: number): string {
   if (st === 'mystery') return 'More to come';
-  if (st !== 'planned') return 'Reached';
+  // Behind the current island, every garden glows: the path only moves on once it all does. Ahead
+  // and reached, a world flight has just built the bridge to it.
+  if (st !== 'planned') return n < current ? 'Every garden glows' : 'The bridge is built';
   const before = CHAIN[n - 1];
   return before && !before.mystery ? `Finish the ${before.island.area} to cross` : 'Not reached yet';
 }
@@ -156,10 +160,9 @@ export class IslandHome {
   private readonly coinPill = el('div', 'ff-home-coins');
   /** The welcome-back gift, beside the coins for a moment (return-coins plan, 1). */
   private readonly gift = el('p', 'ff-home-gift');
-  /** The coin chip's sprout: shown when the coins cover an open spot; it opens the cheapest. */
+  /** The Plant button, the coin chip's sprout: shown while any spot is open, it shows them all (B3). */
   private readonly sprout = el('button', 'ff-home-sprout');
   private readonly spots = el('ol', 'ff-island-spots');
-  private spotList: readonly SpotView[] = [];
   /** A piece dropping in, and the pollen around it (null when none). */
   private landing: { canvas: HTMLCanvasElement; anim: Animation; done: () => void } | null = null;
   private readonly stones = el('ol', 'ff-island-stones');
@@ -169,9 +172,12 @@ export class IslandHome {
   private readonly go = el('button', 'ff-home-go');
   private readonly goLabel = el('span', 'ff-home-go-label');
   private readonly goSub = el('span', 'ff-home-go-sub');
-  private readonly banner = el('p', 'ff-island-banner');
-  /** What the banner shows (its name and words), so a pan only rewrites it when the island changes. */
-  private bannerKey = '';
+  /** The card as a pill: the name of the island nearest the middle when it isn't the current one (B1). */
+  private readonly pill = el('p', 'ff-home-pill');
+  /** What the pill shows (its name and words), so a pan only rewrites it when the island changes. */
+  private pillKey = '';
+  /** The player has looked around (panned, zoomed, opened a sheet) since the home opened: no news (B0). */
+  private collapsed = false;
   /** Island to island: back down the chain, a dot per island, up it, and the whole chain. */
   private readonly nav = el('nav', 'ff-island-nav');
   private readonly navPrev = el('button', 'ff-island-nav-arrow');
@@ -249,7 +255,9 @@ export class IslandHome {
     head.append(this.listName, this.listClose);
     this.list.append(head, this.rows);
     countRow.append(this.count, this.listButton);
-    this.card.append(this.title, this.news, countRow);
+    this.pill.setAttribute('role', 'status');
+    this.pill.hidden = true;
+    this.card.append(this.title, this.news, countRow, this.pill);
     this.list.hidden = true;
 
     // The gift hangs off the pill's left edge, so it follows the pill whatever its width.
@@ -257,9 +265,13 @@ export class IslandHome {
     this.sprout.type = 'button';
     this.sprout.hidden = true;
     this.sprout.append(icon('sprout'));
-    this.sprout.addEventListener('click', () => {
-      const first = this.spotList.find((v) => v.afford);
-      if (first) this.handlers.plant(first.id);
+    this.sprout.setAttribute('aria-label', 'Places to plant');
+    this.sprout.setAttribute('aria-controls', 'ff-island-spots');
+    this.spots.id = 'ff-island-spots';
+    this.sprout.addEventListener('click', () => this.showSpots(this.root.dataset.spots !== 'all'));
+    // A tap anywhere else puts the spots away; a drag (its click swallowed in watchDrag) leaves them.
+    this.root.addEventListener('click', (e) => {
+      if (e.target instanceof Node && !this.spots.contains(e.target) && !this.sprout.contains(e.target)) this.showSpots(false);
     });
     this.spots.setAttribute('aria-label', 'Places to plant');
     this.gift.hidden = true;
@@ -270,8 +282,9 @@ export class IslandHome {
     this.go.append(this.goLabel, this.goSub);
     // At rest the main button is today's garden (B4).
     this.go.addEventListener('click', () => (this.view?.words.action === 'daily' ? this.handlers.daily() : this.handlers.go()));
-    const journal = this.iconButton('ff-home-icon', 'book', 'Garden journal', () => this.handlers.journal());
-    this.settings = this.iconButton('ff-home-icon ff-island-gear', 'settings', 'Settings', () => this.handlers.settings());
+    // Opening a sheet collapses the card, as a pan does (B0).
+    const journal = this.iconButton('ff-home-icon', 'book', 'Garden journal', () => { this.collapse(); this.handlers.journal(); });
+    this.settings = this.iconButton('ff-home-icon ff-island-gear', 'settings', 'Settings', () => { this.collapse(); this.handlers.settings(); });
     this.daily.type = 'button';
     this.daily.append(icon('today'), el('span', 'ff-home-daily-label', "Today's garden"));
     this.daily.addEventListener('click', () => this.handlers.daily());
@@ -282,11 +295,9 @@ export class IslandHome {
     dailyRow.append(this.daily);
     this.actions.append(dailyRow, row);
     this.stones.setAttribute('aria-label', 'Chapter stones');
-    this.banner.setAttribute('role', 'status');
-    this.banner.hidden = true;
     this.mystery.setAttribute('aria-hidden', 'true');
     this.buildNav();
-    this.root.append(this.stage, this.mystery, this.spots, this.stones, this.banner, this.nav, this.settings, this.coinPill, this.card, this.list, this.actions);
+    this.root.append(this.stage, this.mystery, this.spots, this.stones, this.nav, this.settings, this.coinPill, this.card, this.list, this.actions);
     this.watchDrag();
     this.watchWheel();
     this.watchTap();
@@ -353,6 +364,9 @@ export class IslandHome {
     this.builtInto.clear();
     this.pan = { x: 0, y: 0 };
     this.root.dataset.near = String(this.current);
+    this.showSpots(false);
+    this.collapsed = false;
+    this.setCardState('full');
     this.root.hidden = false;
     this.root.dataset.motion = view.motion ? 'full' : 'reduced';
     if (!this.scene) {
@@ -426,7 +440,6 @@ export class IslandHome {
 
   /** The spot buttons and the coin chip's sprout. Focus on a spot's button stays on it. */
   private setSpots(spots: readonly SpotView[]): void {
-    this.spotList = spots;
     const focused = document.activeElement instanceof HTMLElement && this.spots.contains(document.activeElement)
       ? document.activeElement.closest<HTMLElement>('[data-spot]')?.dataset.spot : undefined;
     this.spots.replaceChildren(...spots.map((v) => {
@@ -434,20 +447,25 @@ export class IslandHome {
       li.dataset.spot = v.id;
       li.dataset.state = v.state;
       li.dataset.afford = String(v.afford);
+      li.dataset.suggested = String(v.suggested);
       const b = el('button', 'ff-island-spot');
       b.type = 'button';
       b.setAttribute('aria-label', v.state === 'planted' ? `${v.name}: planted. Change its look` : `${v.name}: plant for ${v.price} coins`);
       if (v.state === 'open') b.append(icon('sprout'));
-      b.addEventListener('click', () => this.handlers.plant(v.id));
+      b.addEventListener('click', () => this.plant(v.id));
       li.append(b);
       return li;
     }));
-    const cheapest = spots.find((v) => v.afford);
-    this.sprout.hidden = !cheapest;
-    this.coinPill.dataset.badge = String(!!cheapest);
-    if (cheapest) this.sprout.setAttribute('aria-label', `Plant: ${cheapest.name}, ${cheapest.price} coins`);
+    const none = !spots.some((v) => v.state === 'open');
+    this.sprout.hidden = none;
+    if (none) this.showSpots(false);
     this.placeSpots();
-    if (focused) this.spots.querySelector<HTMLElement>(`[data-spot="${CSS.escape(focused)}"] button`)?.focus({ preventScroll: true });
+    if (focused) {
+      // The same spot again, unless it is no longer shown (another became the suggested one).
+      const b = this.spots.querySelector<HTMLElement>(`[data-spot="${CSS.escape(focused)}"] button`);
+      if (b && b.getClientRects().length > 0) b.focus({ preventScroll: true });
+      else this.spotFocusAway();
+    }
   }
 
   /**
@@ -557,6 +575,21 @@ export class IslandHome {
     const e = this.resolved?.tiles.get(`${spot.at.i},${spot.at.j}`)?.e ?? 0;
     const [fx, fy] = project(ISLAND_FRAME, spot.at.i + spot.size / 2, spot.at.j + spot.size / 2, e);
     return toScreen(this.at, fx, fy);
+  }
+
+  /** The Plant button's spots (B3): all of them, the affordable ones glowing, or the suggested one alone. */
+  private showSpots(all: boolean): void {
+    if (this.root.dataset.spots === (all ? 'all' : 'one')) return;
+    this.root.dataset.spots = all ? 'all' : 'one';
+    this.sprout.setAttribute('aria-expanded', String(all));
+    const focus = document.activeElement;
+    if (focus instanceof HTMLElement && this.spots.contains(focus) && focus.getClientRects().length === 0) this.spotFocusAway();
+  }
+
+  /** Focus on a spot that is put away moves to the Plant button, else to Continue: never lost to the page. */
+  private spotFocusAway(): void {
+    if (this.sprout.hidden) this.focusContinue();
+    else this.sprout.focus({ preventScroll: true });
   }
 
   private placeSpots(): void {
@@ -704,13 +737,16 @@ export class IslandHome {
     this.root.dataset.list = open ? 'open' : 'closed';
     this.listButton.setAttribute('aria-expanded', String(open));
     this.list.hidden = !open && this.root.dataset.inline !== 'true';
+    if (open) this.collapse();
     if (open && this.root.dataset.inline !== 'true') this.listClose.focus({ preventScroll: true });
   }
 
   /** Closes the sheet and gives focus back to Chapters. */
   private closeList(): void {
     this.toggleList(false);
-    this.listButton.focus({ preventScroll: true });
+    // As a pill the card has no Chapters button to come back to.
+    if (this.root.dataset.card === 'pill') this.focusContinue();
+    else this.listButton.focus({ preventScroll: true });
   }
 
 
@@ -813,7 +849,7 @@ export class IslandHome {
     // Side by side only when there is room for the panel's 300 px and the island beside it.
     const split = w >= h * 1.2 && w >= 560;
     this.root.dataset.split = String(split);
-    const card = this.card.getBoundingClientRect(), acts = this.actions.getBoundingClientRect(), top = this.root.getBoundingClientRect();
+    const card = this.fullCardRect(), acts = this.actions.getBoundingClientRect(), top = this.root.getBoundingClientRect();
     const pad = 8;
     // The island-to-island row sits under the island's space, which keeps clear of it.
     const navH = this.nav.offsetHeight + 4;
@@ -837,6 +873,21 @@ export class IslandHome {
     } else this.z = this.clampZoom(this.z);
     this.applyPan();
     this.placeList(split && h >= LIST_INLINE_H);
+  }
+
+  /**
+   * The card's box as it is when the home opens (Full): the island is fitted around that, whatever
+   * state the card is in now, so a resize while it is collapsed or a pill fits the island the same.
+   */
+  private fullCardRect(): DOMRect {
+    const state = this.root.dataset.card;
+    if (state === 'full' || state === undefined) return this.card.getBoundingClientRect();
+    this.root.dataset.card = 'full';
+    this.pill.hidden = true;
+    const r = this.card.getBoundingClientRect();
+    this.root.dataset.card = state;
+    this.pill.hidden = state !== 'pill';
+    return r;
   }
 
   /**
@@ -888,7 +939,7 @@ export class IslandHome {
     return { x: clamp(p.x, Math.min(...xs), Math.max(...xs)), y: clamp(p.y, Math.min(...ys), Math.max(...ys)) };
   }
 
-  /** Moves the chain by the pan: the canvas, the stones, the "???" pill and the banner follow. */
+  /** Moves the chain by the pan: the canvas, the stones, the "???" pill follow. */
   private applyPan(): void {
     if (!this.base || !this.scene) return;
     this.pan = this.clampPan(this.pan);
@@ -911,7 +962,7 @@ export class IslandHome {
     this.placeChrome();
   }
 
-  /** The "???" pill over the mystery islet, and the banner naming the island nearest the middle when it isn't the current one. */
+  /** The "???" pill over the mystery islet, and the card naming the island nearest the middle when it isn't the current one. */
   private placeChrome(): void {
     const at = this.at, base = this.base;
     if (!at || !base) return;
@@ -920,7 +971,7 @@ export class IslandHome {
       const c = CHAIN[m]!;
       const [fx, fy] = project(this.frame, c.at.i + 1.5, c.at.j + 1.5, c.at.z + 44);
       const p = toScreen(at, fx, fy);
-      // Only inside the island's space, below the banner: never over the title card, the coins or a side panel.
+      // Only inside the island's space, below the card's pill: never over the title card, the coins or a side panel.
       this.mystery.hidden = p.y < (base.skyTop ?? 0) + 52 || p.x < 24 || p.x > (base.skyRight ?? base.w) - 24 || p.y > base.h - 24;
       this.mystery.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
     }
@@ -939,17 +990,43 @@ export class IslandHome {
     this.root.dataset.near = String(near);
     this.placeNav(near);
     if (show) {
-      const name = chainName(near), words = chainWords(near, this.chainStates()[near]);
-      if (this.bannerKey !== `${name} ${words}`) {
-        this.bannerKey = `${name} ${words}`;
+      const name = chainName(near), words = chainWords(near, this.chainStates()[near], this.current);
+      if (this.pillKey !== `${name} ${words}`) {
+        this.pillKey = `${name} ${words}`;
         // The space keeps the two apart for screen readers; the words sit on their own line.
-        this.banner.replaceChildren(`${name} `, el('span', 'ff-island-banner-words', words));
+        this.pill.replaceChildren(`${name} `, el('span', 'ff-home-pill-words', words));
       }
     }
-    this.banner.hidden = !show;
-    // Centred over the island's space (left of a side panel), just under its top.
-    this.banner.style.left = `${((base.skyRight ?? base.w) / 2).toFixed(0)}px`;
-    this.banner.style.top = `${((base.skyTop ?? 0) + 8).toFixed(0)}px`;
+    this.setCardState(show ? 'pill' : this.collapsed ? 'collapsed' : 'full');
+  }
+
+  /**
+   * The card's state (B0): full as the home opens, collapsed once the player looks around, a pill
+   * naming another island while it is the one in the middle. The island is fitted once, around the
+   * full card, so a smaller card never moves it.
+   */
+  private setCardState(state: 'full' | 'collapsed' | 'pill'): void {
+    if (this.root.dataset.card === state) return;
+    const inline = this.root.dataset.inline === 'true', focus = document.activeElement;
+    // The pill drops the card's buttons and the inline list: focus on one moves to the main button.
+    if (state === 'pill' && focus instanceof Node && (this.card.contains(focus) || (inline && this.list.contains(focus)))) this.focusContinue();
+    this.root.dataset.card = state;
+    this.pill.hidden = state !== 'pill';
+    // The inline list stands under the card, whose height just changed (the pill hides it).
+    if (inline && state !== 'pill') this.placeList(true);
+  }
+
+  /** The player has looked around: the card drops its news for the rest of this visit. */
+  private collapse(): void {
+    if (this.collapsed) return;
+    this.collapsed = true;
+    if (this.root.dataset.card === 'full') this.setCardState('collapsed');
+  }
+
+  /** A spot's button or the coin chip's sprout: the plant sheet opens over a collapsed card. */
+  private plant(id: string): void {
+    this.collapse();
+    this.handlers.plant(id);
   }
 
   /** Drag the chain to look around, from open sky or from a stone; it glides on after a fling when motion is on. */
@@ -963,6 +1040,7 @@ export class IslandHome {
       // A second finger down: a pinch takes over from the drag, about the fingers' midpoint.
       if (this.touches.size === 2 && !this.pinch) {
         this.stopGlide();
+        this.collapse();
         const [a, b] = [...this.touches.values()] as [Pt, Pt];
         this.pinch = { ids: [...this.touches.keys()], d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), z: this.z, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pan: { ...this.pan } };
         // Both fingers are down now (each leaves `touches` on its pointerup or pointercancel).
@@ -997,6 +1075,7 @@ export class IslandHome {
       if (!d.moved) {
         if (Math.hypot(dx, dy) < DRAG_START) return;
         d.moved = true;
+        this.collapse();
         // From here it is a drag: the root keeps the pointer, and the stone it began on gets no click.
         r.setPointerCapture(e.pointerId);
         this.root.dataset.panning = 'true';
@@ -1058,12 +1137,14 @@ export class IslandHome {
     const v = step[e.key];
     if (v) {
       e.preventDefault();
+      this.collapse();
       this.stopGlide();
       const step = PAN_STEP / ((this.base?.k ?? 1) * this.z);
       this.pan = { x: this.pan.x + v[0] * step, y: this.pan.y + v[1] * step };
       this.applyPan();
     } else if (e.key === 'Home') {
       e.preventDefault();
+      this.collapse();
       this.lookAt(this.current);
     }
   }
@@ -1146,6 +1227,8 @@ export class IslandHome {
     this.stopWorld();
     const token = ++this.world;
     this.root.dataset.worldFlight = 'flying';
+    // The spots hide while the camera flies: focus on one moves off it.
+    if (document.activeElement instanceof Node && this.spots.contains(document.activeElement)) this.spotFocusAway();
     return new Promise((done) => {
       // Kept so a flight ended early (hidden, shown afresh, replaced) still resolves.
       this.worldDone = done;
@@ -1269,6 +1352,7 @@ export class IslandHome {
   /** Flies to chain island `n`: centred, at the fitted zoom. */
   private flyTo(n: number): void {
     if (!CHAIN[n] || !this.base) return;
+    this.collapse();
     this.lookAt(n, FLY_MS);
     // Set after the glide starts (starting it clears the last one's target); none once it has cut.
     this.flyTarget = this.glide ? n : null;
@@ -1282,6 +1366,7 @@ export class IslandHome {
   /** The map button: out to the whole chain, or back in to the island nearest the middle. */
   private toggleMap(): void {
     if (!this.base) return;
+    this.collapse();
     const motion = this.root.dataset.motion === 'full';
     // Pressed mid-glide, it goes by where the glide is heading: out again means back in.
     if (!this.zoomedOut(this.glideTo?.z ?? this.z)) {
@@ -1319,7 +1404,7 @@ export class IslandHome {
     const states = this.chainStates();
     [...this.navDots.children].forEach((b, n) => {
       if (!(b instanceof HTMLButtonElement)) return;
-      const label = `${chainName(n)} · ${n === this.current ? 'your island' : chainWords(n, states[n])}`;
+      const label = `${chainName(n)} · ${n === this.current ? 'your island' : chainWords(n, states[n], this.current)}`;
       if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
       b.toggleAttribute('data-home', n === this.current);
       if (n === near) b.setAttribute('aria-current', 'true');
@@ -1341,6 +1426,7 @@ export class IslandHome {
       if (!this.base || !(e.target instanceof Node)) return;
       if (!this.stage.contains(e.target) && !this.stones.contains(e.target) && !this.spots.contains(e.target)) return;
       e.preventDefault();
+      this.collapse();
       const line = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.root.clientHeight : 1;
       const dx = e.deltaX * line, dy = e.deltaY * line;
       if (!e.ctrlKey) {

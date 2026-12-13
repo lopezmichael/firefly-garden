@@ -243,8 +243,15 @@ rules from CLAUDE.md still hold for every slice:
   Collapse is instant under reduced motion, and each state keeps the card's spoken name.
   - **Landed (2026-12-13):** the table is in `garden-worlds.md` (§9, "The home card's states").
     Full and Hidden are built; Collapsed, Pill and Map come with B1.
-- [ ] **B1 The top card follows the camera** (the Pill row). e2e: pan to the Orchard and the card
+- [x] **B1 The top card follows the camera** (the Pill row). e2e: pan to the Orchard and the card
   is a pill; Home brings back the collapsed card.
+  - **Landed (2026-12-13):** the banner is gone; the card itself turns into the pill, with the
+    island's name and where it stands in place of a glow count (an island ahead has none yet). An
+    island behind the current one reads "Every garden glows" (was "Reached"); one a world flight
+    just reached reads "The bridge is built". Focus on a card button the pill drops moves to the
+    main button. Map is Collapsed, as the table says. A resize while the card is collapsed or a
+    pill still fits the island around the Full card (`fullCardRect`), so it never moves when the
+    card comes back; the e2e catches it.
 - [x] **B2 No greeting, a news line** (Q11). `home.ts` loses its greeting titles ("Hello, I'm Pip!",
   "Welcome back!", "You did it!"); what they said that is news becomes one short line on the card
   ("A new island!", "Chapter 3 is glowing", "Every garden glows"), shown in the Full state only and
@@ -259,7 +266,7 @@ rules from CLAUDE.md still hold for every slice:
   in the island's style and mocked in `art/` first for Michael to pick. Every emote has a
   reduced-motion path that still shows it (a still face or bubble), and none adds to the card's
   height. Nothing about an emote is needed to play: the card and buttons carry the meaning.
-- [ ] **B3 Plant spots stop swamping the island.**
+- [x] **B3 Plant spots stop swamping the island.**
   - By default one spot glows: the cheapest affordable one, restore spots first (a new band sort;
     today spots sort by price only, `planted.ts`, `app.ts:1213-1231`).
   - The others show when the player taps the Plant button by the coins (the sprout becomes that
@@ -272,6 +279,10 @@ rules from CLAUDE.md still hold for every slice:
   - e2e: with 215 coins, at most one spot glows by default. Update the planting steps that click
     spots directly (`smoke.spec.ts` 596-703: tree-1, bed-1, row-1, windmill) to open the Plant
     button first.
+  - **Landed (2026-12-13):** `suggestedSpot` (`planted.ts`) picks the one; the Plant button is
+    named "Places to plant" with `aria-expanded`, and turns gold while open. It shows whenever a
+    spot is open; hiding it until garden 1 is solved waits for D2, which moves the starting coins
+    there. A spot put away while focused hands focus to the Plant button. New screen `05a`.
 - [x] **B4 The rest state.** When every garden glows, Today's garden becomes the main button and
   the disabled Continue goes (`home.ts:59`, `island.ts:320`). Once today's garden is solved, the
   main button reads "A new garden tomorrow", disabled, and focus goes to Settings, as decision 7

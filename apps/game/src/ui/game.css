@@ -664,15 +664,7 @@
 }
 .ff-home-stage { position: absolute; inset: 0; touch-action: none; cursor: grab; }
 .ff-home[data-panning='true'] .ff-home-stage { cursor: grabbing; }
-/* The island nearest the middle, named once the player has looked away from the current one. */
-.ff-island-banner {
-  position: absolute; transform: translateX(-50%); margin: 0; padding: 5px 14px; border-radius: 16px; white-space: nowrap; pointer-events: none;
-  border: 2px solid var(--ff-sumi); background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper);
-  color: var(--ff-sumi); font: 400 15px / 1.2 var(--ff-font-display); text-align: center;
-}
-.ff-island-banner[hidden] { display: none; }
-.ff-island-banner-words { display: block; font: 600 12px / 1.3 var(--ff-font-body); color: var(--ff-sumi-quiet); }
-/* The "???" over the island not designed yet (the banner names it for screen readers). */
+/* The "???" over the island not designed yet (the card's pill names it for screen readers). */
 .ff-island-pill {
   position: absolute; left: 0; top: 0; padding: 2px 10px; border-radius: 12px; pointer-events: none;
   border: 2px solid var(--ff-isle-silhouette-line); background: var(--ff-isle-silhouette-lo); color: var(--ff-isle-light);
@@ -741,6 +733,15 @@
    so the island never moves. */
 .ff-home:has(+ .ff-chapter-layer:not([hidden])) :is(.ff-home-card, .ff-island-chapters),
 .ff-home[data-list='open'][data-inline='false'] .ff-home-card { visibility: hidden; }
+/* The card's states (B0, garden-worlds §9): collapsed once the player looks around (no news), a
+   pill naming the island in the middle while it isn't the current one (B1). */
+.ff-home[data-card='collapsed'] .ff-home-news { display: none; }
+.ff-home[data-card='pill'] .ff-home-card > :not(.ff-home-pill),
+.ff-home[data-card='pill'][data-inline='true'] .ff-island-chapters { display: none; }
+.ff-home[data-card='pill'] .ff-home-card { width: auto; max-width: calc(100% - 32px); padding: 5px 16px; border-radius: 16px; }
+.ff-home-pill { margin: 0; white-space: nowrap; font: 400 15px / 1.2 var(--ff-font-display); }
+.ff-home-pill[hidden] { display: none; }
+.ff-home-pill-words { display: block; font: 600 12px / 1.3 var(--ff-font-body); color: var(--ff-sumi-quiet); }
 .ff-home-count {
   margin: 2px 0 0; font-weight: 700; font-size: 12px; color: var(--ff-sumi-quiet);
   /* A tapped stone's note borrows this line: one line always, so the card keeps its height. */
@@ -794,7 +795,7 @@
 .ff-home[data-motion='reduced'] .ff-island-stone-item[data-landed='true'] .ff-island-stone::after { animation: none; opacity: 0; }
 .ff-island-flier { position: absolute; }
 /* Planting (island home plan, slice 4; the Planting boards). Each spot a button over its tile: an open
-   spot shows a sprout in a dashed ring, gold and pulsing when the coins cover it; a planted spot with
+   spot shows a sprout in a dashed ring, gold and pulsing when the coins cover it (one at a time, B3); a planted spot with
    other looks is an invisible button over its piece. */
 .ff-island-spots { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; pointer-events: none; }
 .ff-island-spot-item { position: absolute; left: 0; top: 0; }
@@ -817,7 +818,11 @@
 .ff-island-spot:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
 .ff-i-leaf { fill: var(--ff-leaf); stroke: var(--ff-sumi); }
 .ff-i-leaf-hi { fill: var(--ff-moss-hi); stroke: var(--ff-sumi); }
-/* The coin chip's sprout: a small round badge on its corner when the coins cover a spot; it opens the cheapest. */
+/* One spot glows by default, the suggested one; the Plant button shows them all, the affordable ones
+   glowing and the rest quiet (B3). None while the camera flies to another island. */
+.ff-home:not([data-spots='all']) .ff-island-spot-item[data-state='open']:not([data-suggested='true']) { display: none; }
+.ff-home[data-world-flight='flying'] .ff-island-spots { visibility: hidden; }
+/* The Plant button: a small round sprout on the coin chip's corner while any spot is open; it shows the spots. */
 .ff-home-sprout {
   position: absolute; right: -10px; top: -12px; width: 26px; height: 26px; box-sizing: border-box; padding: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--ff-sumi);
@@ -826,6 +831,7 @@
 .ff-home-sprout[hidden] { display: none; }
 .ff-home-sprout .ff-icon { width: 20px; height: 20px; }
 .ff-home-sprout:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
+.ff-home-sprout[aria-expanded='true'] { background: var(--ff-gold); }
 /* A planted piece dropping in (only made with motion on), and the pollen bursting round it. */
 .ff-island-piece { position: absolute; pointer-events: none; }
 .ff-island-pollen {

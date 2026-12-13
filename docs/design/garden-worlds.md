@@ -338,11 +338,13 @@ The card over the island (place, news, glow count, Chapters) is in one of these 
 | --- | --- | --- |
 | Full | The home opens | Place, the news line (only when there is news), glow count, main button, Chapters |
 | Collapsed | After the first pan or opened sheet, this visit | Place, glow count, main button, Chapters |
-| Pill | The island nearest the centre isn't the current one | That island's name and glow count; replaces the banner |
+| Pill | The island nearest the centre isn't the current one | That island's name and where it stands ("Finish the Rose Bed to cross", "Every garden glows", "More to come"); replaces the banner |
 | Map | Map view | Collapsed; the glow count and Chapters stay reachable |
 | Hidden | The chapter list, or the chapter, island or ending card is up | Nothing |
 
-- Returning home from Pill goes to Collapsed.
+- Returning home from Pill goes to Collapsed. A drag, a pinch, the wheel, the arrow keys, the island
+  buttons, the map, Chapters, the journal, Settings and a plant spot all collapse the card; it is
+  Full again the next time the home opens (`IslandHome.collapse`, `data-card` on the home).
 - A change of state never moves the camera or pushes stones under the card. The island is fitted
   once, around the card as it opens, and the card hides with `visibility`, keeping its size.
 - Collapse is instant under reduced motion, and each state keeps the card's spoken name.

@@ -104,6 +104,9 @@ test('01 welcome: first launch, settings, planting, the chain and the map', asyn
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('.ff-sheet').filter({ hasText: 'Settings' })).toBeHidden();
 
+  await page.locator('.ff-home-sprout').click();
+  await page.waitForTimeout(300);
+  await shot(page, '05a-plant-spots', 'Welcome & home', 'The Plant button: every spot', 'One spot glows by default; the sprout by the coins shows the rest, the affordable ones glowing (B3).');
   const path = page.locator('.ff-island-spot-item[data-spot="path"] button');
   await path.click();
   await expect(page.locator('.ff-plant')).toBeVisible();
@@ -116,11 +119,11 @@ test('01 welcome: first launch, settings, planting, the chain and the map', asyn
   await shot(page, '06-home-planted', 'Welcome & home', 'A piece planted', 'The home after planting the path: coins spent, the piece drawn on the island.');
 
   await page.getByRole('button', { name: 'On up the chain' }).click();
-  await expect(page.locator('.ff-island-banner')).toHaveText(/Orchard/);
+  await expect(page.locator('.ff-home-pill')).toHaveText(/Orchard/);
   await page.waitForTimeout(900);
-  await shot(page, '07-chain-orchard', 'Islands & travel', 'Up the chain: the Orchard (planned)', 'Arrows and dots fly between islands; a planned island is blurred with a banner.');
+  await shot(page, '07-chain-orchard', 'Islands & travel', 'Up the chain: the Orchard (planned)', 'Arrows and dots fly between islands; a planned island is blurred, and the card becomes a pill naming it.');
   await page.locator('.ff-island-nav-dot').nth(2).click();
-  await expect(page.locator('.ff-island-banner')).toHaveText(/\?\?\?/);
+  await expect(page.locator('.ff-home-pill')).toHaveText(/\?\?\?/);
   await page.waitForTimeout(900);
   await shot(page, '08-chain-unknown', 'Islands & travel', 'An island not yet designed', 'The end of the chain: a dark silhouette labelled ???.');
   await page.getByRole('button', { name: 'The whole chain' }).click();
