@@ -115,6 +115,8 @@ export interface E2EHooks {
   isSolved(id: string): boolean;
   /** Frames the home screen's garden has drawn (it draws none while still). */
   homeFrames(): number;
+  /** The emote Pip shows on the home screen now (a face and a symbol, never words; null for none), and where Pip is. */
+  homePip(): { emote: string | null; x: number; y: number } | null;
   /**
    * The home camera: its zoom (1 = fitted), the island nearest the middle, whether a zoom is
    * mid-gesture, and how many blurred (planned) islands the scene has baked.
@@ -1196,8 +1198,8 @@ export class GameApp {
     const views = chapters.map((ch) => {
       const done = ch.levels.filter(solved).length;
       const state = done === ch.levels.length ? 'lit' as const : nextPlace?.chapter.id === ch.id ? 'current' as const : 'dark' as const;
-      const title = `Chapter ${this.catalog.chapters.indexOf(ch) + 1}`;
-      return { title, solved: done, total: ch.levels.length, state, waiting: this.parked.some((p) => ch.levels.includes(p.levelId)) };
+      const number = this.catalog.chapters.indexOf(ch) + 1;
+      return { number, title: `Chapter ${number}`, solved: done, total: ch.levels.length, state, waiting: this.parked.some((p) => ch.levels.includes(p.levelId)) };
     });
     const levels = chapters.flatMap((c) => c.levels);
     return {
@@ -1993,6 +1995,7 @@ export class GameApp {
       },
       isSolved: (id) => this.session.isSolved(id),
       homeFrames: () => this.homeScreen.frames,
+      homePip: () => this.homeScreen.pip,
       homeCamera: () => this.homeScreen.camera,
       homeIslandPoint: (n) => this.homeScreen.islandPoint(n),
       worldFlight: (from) => this.homeScreen.playWorldFlight(from),

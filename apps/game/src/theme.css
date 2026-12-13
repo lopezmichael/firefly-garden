@@ -144,7 +144,40 @@
   --ff-isle-pot: #d98a5f;  /* the cottage pots' terracotta, lit */
   --ff-isle-pot-lo: #a8604a;  /* the cottage pots, shaded */
   --ff-isle-sunflower: #ffcf4d;  /* a sunflower's petals */
-  --ff-isle-plum: #9a5c9a;  /* the Orchard's plums and grapes */
+  --ff-isle-plum: #9a5c9a;  /* the Orchard's plums and grapes; a chapter lantern's dark window */
+  --ff-isle-stone: #e6dccb;  /* a chapter stone's lantern, lit (B7) */
+  --ff-isle-stone-lo: #c2b4a2;  /* the lantern, shaded */
+  --ff-isle-roof: #5e4b68;  /* the lantern's roof, lit */
+  --ff-isle-roof-lo: #493a55;  /* its roof, shaded */
+  /* Pip, the island's firefly (B11): the painted Pip of 28 Nov drawn flat (art/ui-critique/pip-flat.ts). */
+  --ff-pip-head: #2c2a48;  /* the ink head and the arms */
+  --ff-pip-head-hi: #5a5a86;  /* the head's highlight */
+  --ff-pip-head-line: #14111f;  /* the head's outline and antennae */
+  --ff-pip-eye: #fff6dc;  /* the eyes' whites, a closed eye, the smile */
+  --ff-pip-pupil: #17121c;
+  --ff-pip-cheek: #f28ca5;
+  --ff-pip-mouth: #f2788f;  /* an open mouth */
+  --ff-pip-tip: #fff1bf;  /* the antennae's lights */
+  --ff-pip-wing: #f6c3d3;  /* the petal wings */
+  --ff-pip-wing-deep: #e48aa8;  /* their throats */
+  --ff-pip-wing-vein: #c48aa0;
+  --ff-pip-wing-line: #4a3a52;
+  --ff-pip-belly: #ffc35e;  /* the paper-lantern belly */
+  --ff-pip-belly-core: #ffe7a0;  /* lit from inside */
+  --ff-pip-belly-hot: #fff8dc;
+  --ff-pip-rib: #c27a2c;  /* the lantern's ribs */
+  --ff-pip-wood: #4a2f1e;  /* the lantern's cap ring and the tassel's knot */
+  --ff-pip-tassel: #c8402e;
+  --ff-pip-cord: #8a2a1e;
+  --ff-pip-blossom: #fbe3ec;  /* the garland: blossoms, forget-me-nots, roses, leaves */
+  --ff-pip-blossom-heart: #f2a7bd;
+  --ff-pip-forget: #9fc2ea;
+  --ff-pip-forget-heart: #f6e08a;
+  --ff-pip-rose: #ec8fab;
+  --ff-pip-rose-line: #5e1a2c;
+  --ff-pip-leaf: #4f8a52;
+  --ff-pip-leaf-lo: #3d6b45;
+  --ff-pip-bubble-line: #3b2745;  /* an emote bubble's outline (the Rose Bed's line, on every island) */
   /* The Rose Bed's palette (spec section 6): read by name as --ff-world-<world>-<key>. */
   --ff-world-rose-sky-top: #17163a;
   --ff-world-rose-sky-mid: #2a2552;

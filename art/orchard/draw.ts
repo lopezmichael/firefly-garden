@@ -63,8 +63,8 @@ function prop(kit: Kit, ground: Ground, p: Prop, t: Tile): Shape[] {
     case 'sunflower-pots': return kit.sunflowerPots(x, y, s);
     case 'landing-planks': return kit.landing(x, y, s, 'planks');
     case 'landing-stone': return kit.landing(x, y, s, 'stone');
-    // A chapter stone: small, a marker along the path rather than a monument.
-    case 'stone': return kit.stone(x, y, s, 15);
+    // A chapter stone: the game's lantern (B7), dark.
+    case 'stone': return kit.lantern(x, y, 'dark');
   }
 }
 

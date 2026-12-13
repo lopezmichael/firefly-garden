@@ -354,6 +354,14 @@ The card over the island (place, news, glow count, Chapters) is in one of these 
   greeting; Pip speaks no words (Q11).
 - Full and Hidden are built. Collapsed, Pill and Map come with B1.
 
+**Chapter lanterns and Pip** (B7, B11). Each chapter stone is a pale stone lantern under a plum
+roof (`kit.lantern`, `--ff-isle-stone`/`-roof` tokens), about 51 px to its peak, placed and hidden
+like any standing piece. Its window is gold once the chapter glows, warm for the chapter in play
+and plum ahead, and carries the chapter's number across the game. Pip hovers by the cottage door,
+drawn flat from the painted Pip (`view/island/pip.ts`, `--ff-pip-*` tokens) about 25 px tall, and
+answers in emotes, never words: a face, sometimes a raised arm, sometimes a symbol in a one-outline
+paper bubble (heart, "!", moon, firefly). Emotes are decorative; the card carries every meaning.
+
 The round 5 boards were drawn by a Python prototype renderer in the design session. It has the
 geometry, the palettes, the kit and the placement checks. It can be added to the repo under `art/`
 as a reference if wanted. The game's renderer will be a TypeScript port.

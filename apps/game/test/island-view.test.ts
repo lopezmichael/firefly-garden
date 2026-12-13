@@ -10,7 +10,14 @@ import { CONTENT, fireflyAnchors, MAX_FIREFLIES, MIN_ZOOM, placeIsland } from '.
 import { drawIsland, drawPieces, ISLAND_FRAME } from '../src/view/island/island.ts';
 import { pieceBox, pieceIsland } from '../src/view/island/thumb.ts';
 import { GLOW_STOPS, isGlow, toSvg } from '../src/view/island/paint.ts';
+import { EMOTES, emoteBubble, PIP_BOX, pipArm, pipBody } from '../src/view/island/pip.ts';
+import { LANTERN } from '../src/view/island/props.ts';
+import { STONE_TALL } from '../src/state/island/rules.ts';
+import type { Emote } from '../src/view/island/pip.ts';
 import type { Shape } from '../src/view/island/paint.ts';
+
+/** Every chapter lantern dark. */
+const DARK = Array<'dark'>(5).fill('dark');
 
 /** Chapters 1 to k finished. */
 const upTo = (k: number): Set<number> => new Set(Array.from({ length: k }, (_, i) => i + 1));
@@ -32,7 +39,7 @@ const tokensOf = (shapes: readonly Shape[]) => new Set(shapes.flatMap((s) => (is
 describe('the island renderer (view/island)', () => {
   it('paints only with colours that are tokens in theme.css', () => {
     const used = new Set<string>();
-    for (const [, planted] of states()) for (const t of tokensOf(drawIsland(resolveIsland(ROSE_BED_ISLAND, planted), { stones: true }))) used.add(t);
+    for (const [, planted] of states()) for (const t of tokensOf(drawIsland(resolveIsland(ROSE_BED_ISLAND, planted), { stones: DARK }))) used.add(t);
     // The scene paints its sky, stones' lights, fireflies and Pip with literal token names too.
     for (const f of readdirSync(join(SRC, 'view/island'))) {
       for (const m of readFileSync(join(SRC, 'view/island', f), 'utf8').matchAll(/\b(?:fill|stroke): '([a-z0-9-]+)'/g)) used.add(m[1]!);
@@ -43,7 +50,7 @@ describe('the island renderer (view/island)', () => {
 
   it('draws the same shapes every time, and never a broken number', () => {
     const r = resolveIsland(ROSE_BED_ISLAND, fullyPlanted(ROSE_BED_ISLAND));
-    const a = drawIsland(r, { stones: true }), b = drawIsland(r, { stones: true });
+    const a = drawIsland(r, { stones: DARK }), b = drawIsland(r, { stones: DARK });
     expect(a).toEqual(b);
     const svg = toSvg(a, () => '#000000', ISLAND_FRAME.w, ISLAND_FRAME.h);
     expect(svg).not.toMatch(/NaN|undefined|Infinity/);
@@ -71,6 +78,65 @@ describe('the island renderer (view/island)', () => {
   it('marks what moves, so the bake leaves it out and the scene moves it', () => {
     const kinds = new Set(drawIsland(resolveIsland(ROSE_BED_ISLAND, fullyPlanted(ROSE_BED_ISLAND))).flatMap((s) => (s.motion ? [s.motion.kind] : [])));
     expect([...kinds].sort()).toEqual(['fall', 'hop', 'smoke', 'sway']);
+  });
+});
+
+describe('the chapter lanterns and Pip (B7, B11)', () => {
+  const r = resolveIsland(ROSE_BED_ISLAND, new Map());
+  const windows = (shapes: readonly Shape[]) => shapes.filter((s) => !isGlow(s) && (s.fill === 'gold' || s.fill === 'isle-plum')).map((s) => (isGlow(s) ? '' : s.fill));
+
+  it('lights a lantern\'s window gold once its chapter is done, and leaves the rest plum', () => {
+    const dark = drawIsland(r, { stones: DARK });
+    const lit = drawIsland(r, { stones: ['lit', 'lit', 'current', 'dark', 'dark'] });
+    expect(windows(dark).filter((f) => f === 'gold')).toEqual([]);
+    // Two lanterns lit, gold; the next one's window warm; the two ahead plum, as many panes each.
+    const gold = windows(lit).filter((f) => f === 'gold').length, plum = windows(lit).filter((f) => f === 'isle-plum').length;
+    expect(gold).toBeGreaterThan(0);
+    expect(gold).toBe(plum);
+    expect(windows(lit).length).toBe((windows(dark).length * 4) / 5);
+  });
+
+  it('checks what hides a lantern with the height it is drawn at', () => {
+    // state/ can't import the drawing: the rules keep their own copy, which must match.
+    expect(STONE_TALL).toBe(LANTERN.top);
+  });
+
+  const emotes = Object.keys(EMOTES) as Emote[];
+  const pipShapes = emotes.flatMap((e) => {
+    const { face, arm, symbol } = EMOTES[e];
+    return [...pipBody(40, face), ...pipArm(40, arm), ...(symbol ? emoteBubble(symbol, 16, -30, 10, 6, -17) : [])];
+  });
+
+  it('draws Pip and every emote in theme colours, with no broken numbers', () => {
+    expect([...tokensOf(pipShapes)].filter((t) => !declared.has(t))).toEqual([]);
+    expect(toSvg(pipShapes, () => '#000000', 200, 200)).not.toMatch(/NaN|undefined|Infinity/);
+  });
+
+  it('keeps Pip inside the box its sprite is baked in', () => {
+    const inBox = (x: number, y: number) => x >= PIP_BOX.x && x <= PIP_BOX.x + PIP_BOX.w && y >= PIP_BOX.y && y <= PIP_BOX.y + PIP_BOX.h;
+    for (const face of new Set(emotes.map((e) => EMOTES[e].face))) {
+      for (const s of [...pipBody(40, face), ...pipArm(40, true), ...pipArm(40, false)]) {
+        if (isGlow(s)) expect(inBox(s.cx - s.rx, s.cy - s.ry) && inBox(s.cx + s.rx, s.cy + s.ry)).toBe(true);
+        // Every point a path moves or draws a line to (arcs here are small circles round such points).
+        else for (const m of s.d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)) expect(inBox(Number(m[1]), Number(m[2]))).toBe(true);
+      }
+    }
+  });
+
+  it('gives each emote its own face, and a symbol but for the wave (Q11: never words)', () => {
+    const faces = new Set(emotes.map((e) => JSON.stringify(pipBody(40, EMOTES[e].face))));
+    expect(faces.size).toBe(new Set(emotes.map((e) => EMOTES[e].face)).size);
+    expect(emotes.filter((e) => EMOTES[e].symbol === null)).toEqual(['wave']);
+    expect(EMOTES.wave.arm).toBe(true);
+    expect(pipArm(40, true)).not.toEqual(pipArm(40, false));
+  });
+
+  it('draws the bubble as one outline, its tail reaching the tip', () => {
+    const [bubble, ...symbol] = emoteBubble('heart', 16, -30, 10, 6, -17);
+    expect(bubble && !isGlow(bubble) && bubble.fill === 'paper' && bubble.stroke !== undefined).toBe(true);
+    expect(bubble && !isGlow(bubble) ? bubble.d.match(/M/g)?.length : 0).toBe(1);
+    expect(bubble && !isGlow(bubble) ? bubble.d : '').toContain('6.0 -17.0');
+    expect(symbol.length).toBeGreaterThan(0);
   });
 });
 

@@ -42,6 +42,8 @@ async function open(page: Page): Promise<void> {
 }
 
 const level = (page: Page) => page.evaluate(() => window.__ff.level()!);
+/** The emote Pip shows on the home screen now, or null. */
+const pipEmote = async (page: Page) => (await page.evaluate(() => window.__ff.homePip()))?.emote ?? null;
 
 /** From the next load on, keeps every number the home's coin chip shows, in order (`coinCounts`). */
 const recordCoinCounts = (page: Page) => page.addInitScript(() => {
@@ -408,10 +410,18 @@ test('under reduced motion the welcome gift shows the new balance at once and go
   await expect(page.locator('.ff-home-coins-n')).toHaveText(String(startingCoins + economy.welcome!));
   const counts = await coinCounts(page);
   expect(counts.filter((n) => n > startingCoins && n < startingCoins + economy.welcome!)).toEqual([]);
-  await page.waitForTimeout(9000);
+  // Pip dozed while you were away (B11), and stays asleep as long as the gift stays, drawing no frames.
+  expect(await pipEmote(page)).toBe('doze');
+  await page.waitForTimeout(500);
+  const asleep = await page.evaluate(() => window.__ff.homeFrames());
+  await page.waitForTimeout(8500);
   await expect(gift).toBeVisible();
+  expect(await pipEmote(page)).toBe('doze');
+  expect(await page.evaluate(() => window.__ff.homeFrames())).toBe(asleep);
   await page.keyboard.press('Shift');
   await expect(gift).toBeHidden();
+  // Putting the gift away wakes Pip with a wave.
+  expect(await pipEmote(page)).toBe('wave');
   await ctx.close();
 });
 
@@ -1688,6 +1698,8 @@ test('the island shows its chapters on a small phone: a stone each, lit up to th
   const states = await page.locator('.ff-island-stone-item').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.state));
   expect(states).toEqual([...Array<string>(4).fill('lit'), 'current']);
   await expect(page.locator('.ff-island-stone').nth(4)).toHaveAccessibleName(`Chapter ${last + 1}: 3 of ${chapters[last]!.length} · you are here`);
+  // Each lantern's window shows its chapter's number across the game, as its label does.
+  await expect(page.locator('.ff-island-stone-n')).toHaveText(Array.from({ length: 5 }, (_, k) => String(last - 3 + k)));
   // The list sheet holds every chapter on screen, above the buttons.
   await page.locator('.ff-island-list-btn').click();
   await expect(page.locator('.ff-island-chapter')).toHaveCount(5);
@@ -1858,10 +1870,18 @@ test('the home garden holds still under reduced motion', async ({ browser }) => 
   await page.goto('/');
   await expect(page.locator('.ff-home')).toHaveAttribute('data-scene', 'ready');
   await page.waitForTimeout(300);
-  const still = await page.evaluate(() => window.__ff.homeFrames());
+  const frames = () => page.evaluate(() => window.__ff.homeFrames());
+  const still = await frames();
   expect(still).toBeGreaterThan(0);
+  // Pip waves (B11), whole and still: the arm up, no frames.
+  expect(await pipEmote(page)).toBe('wave');
   await page.waitForTimeout(1000);
-  expect(await page.evaluate(() => window.__ff.homeFrames())).toBe(still);
+  expect(await frames()).toBe(still);
+  // The wave ends on its own: one frame puts the arm down, then the garden holds still again.
+  await expect.poll(() => pipEmote(page), { timeout: 5000 }).toBeNull();
+  await expect.poll(frames).toBe(still + 1);
+  await page.waitForTimeout(1000);
+  expect(await frames()).toBe(still + 1);
   await ctx.close();
 });
 
@@ -2079,6 +2099,8 @@ test('ctrl-scroll zooms out about the cursor and settles; a pinch zooms too; the
   await page.keyboard.up('Control');
   await expect.poll(async () => (await camera()).live).toBe(false);
   expect((await camera()).z).toBe(1);
+  // Pip's first emote has ended (its end draws a frame of its own).
+  await expect.poll(() => pipEmote(page), { timeout: 8000 }).toBeNull();
   await page.waitForTimeout(200);
   const still = await frames();
   await page.waitForTimeout(600);

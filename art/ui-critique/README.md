@@ -19,3 +19,7 @@ node art/ui-critique/shoot.mjs --no-live   # the sheets only, reusing out/'s liv
 
 Q6 reuses the round-2 garden from `art/board-look/garden.ts`; its "today" panel is
 `npm run screens`' shot 13, so run that first.
+
+Since B7 landed (2026-12-13) the game's kit draws the lanterns itself and has no `stone` prop, so
+`islands.ts`'s B7 takes (which patch `Kit.prototype.stone`) are a record of the picking rounds: re-run,
+every take shows the landed lantern. The sheets in `out/` are what Michael chose from.

@@ -10,6 +10,9 @@ export type Piece = 'bush' | 'mushroom';
 /** How many rose drawings there are (three shades and turns, and a small rose with leaves). */
 export const ROSE_VARIANTS = 4;
 
+/** Eases 0 to 1 past the end and back: a stamp's boop, a bubble's pop. */
+export const easeOutBack = (t: number): number => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
+
 /** Design units per cell. */
 export const UNIT = 84;
 /** Centre of a tile's face (where fireflies sit), in units: the face is 76 tall. */

@@ -260,7 +260,7 @@ rules from CLAUDE.md still hold for every slice:
     waiting and an ordinary next garden. The line is set before the island is fitted, so it never
     changes the card's height while it shows. A tapped stone shows its chapter in the card's name
     and count for a moment, since there is no longer a second line to borrow.
-- [ ] **B11 Pip's emotes** (Q11). Pip on the island reacts in place of words: waves on arrival, grins
+- [x] **B11 Pip's emotes** (Q11). Pip on the island reacts in place of words: waves on arrival, grins
   when a chapter glows, looks in wonder on a new island, dozes after a long time away. A small
   bubble over Pip holds a symbol, never text (heart, "!", a firefly for today's garden), drawn flat
   in the island's style and mocked in `art/` first for Michael to pick. Every emote has a
@@ -277,6 +277,17 @@ rules from CLAUDE.md still hold for every slice:
     one outline whose tail curves down to Pip. **Picked (2026-12-13):** that bubble, with the
     painted Pip drawn flat (`pip-flat.ts`) and its faces: wave (smile, arm up, no symbol), heart
     (happy), "!" (wonder), moon (sleepy), firefly (today's garden).
+  - **Landed (2026-12-13):** `view/island/pip.ts` draws Pip from `pip-flat.ts` with `--ff-pip-*`
+    tokens; the scene bakes the body once per face and size (one blit a frame) and paints the arm
+    and bubble live. `IslandScene.emote(kind, stay)` shows one emote for 3.2 s from its first drawn
+    frame: heart when a chapter just finished (the home's flight or the chapter card's), wonder the
+    first time the home opens on another island, the firefly while today's garden is new, else a
+    wave; the doze stays while the welcome gift shows and the gift put away wakes Pip with a wave.
+    The wonder moved from the world flight's start to the new island's first opening: under reduced
+    motion the camera cuts away from Pip at once, so it was never seen. Close-ups: screens 40 to 44.
+  - **Follow-up (Michael, 2026-12-13):** Pip should lead the way to a newly unlocked island: fly
+    ahead of the world flight's fireflies and be waiting there when the home opens. Today Pip stays
+    by the cottage frame point on each island and only reacts.
 - [x] **B3 Plant spots stop swamping the island.**
   - By default one spot glows: the cheapest affordable one, restore spots first (a new band sort;
     today spots sort by price only, `planted.ts`, `app.ts:1213-1231`).
@@ -315,7 +326,7 @@ rules from CLAUDE.md still hold for every slice:
     dot, in paper colour on the sky; the island's space gives up 22 px for it. A press held 0.45 s
     names that dot in gold for 1.5 s after the lift, and the click it ends in flies nowhere. The
     dots' own labels still name them for screen readers.
-- [ ] **B7 Chapter stones you can see.**
+- [x] **B7 Chapter stones you can see.**
   - Mock first, on the island board in `art/island/`: stones bigger, numbered and lit as chapters
     finish.
   - During the stone-to-stone flight the camera eases toward the flier; under reduced motion it
@@ -331,6 +342,13 @@ rules from CLAUDE.md still hold for every slice:
     first size (`LANTERN_LOOKS['lantern-stone']` in `art/ui-critique/islands.ts`): the post and box
     `#e6dccb` lit / `#c2b4a2` shade, the cap `#5e4b68` / `#493a55`, which become theme tokens when
     B7 lands; the window gold when the chapter is done, plum ahead, the number in Young Serif on it.
+  - **Landed (2026-12-13):** `kit.lantern` (props.ts) replaces the stone prop; `drawIsland` sorts
+    the lanterns with the island's pieces (`stones` gives each window's state) and the rules check
+    what hides one at its drawn height (`STONE_TALL`, tested equal to `LANTERN.top`). Each stone's
+    button covers its lantern and carries the chapter's game-wide number on the window, placed from
+    `LANTERN` through CSS variables. The camera ease during the flight was not needed: both flights
+    start just after the home fits the island (and the home is inert under the chapter card), so
+    both lanterns are always in view; screen 24 reads at 360 px.
 - [x] **B9 The chapter list replaces the card** (the Hidden row). It doesn't stack under it
   (screen 12); Escape or Chapters again brings the card back.
   - **Landed (2026-12-13):** on a phone the sheet opens at the card's top edge over the hidden card,

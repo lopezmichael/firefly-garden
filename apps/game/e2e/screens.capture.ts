@@ -31,6 +31,14 @@ async function shot(page: Page, id: string, flow: string, title: string, note: s
   await shotLine(page, id, flow, title, note);
 }
 
+/** A close-up of Pip on the home screen, showing `emote` (waited for). */
+async function pipShot(page: Page, id: string, emote: string, title: string, note: string): Promise<void> {
+  await expect.poll(async () => (await page.evaluate(() => window.__ff.homePip()))?.emote).toBe(emote);
+  const p = (await page.evaluate(() => window.__ff.homePip()))!;
+  await page.screenshot({ path: join(OUT, `${id}.png`), clip: { x: p.x - 70, y: p.y - 80, width: 140, height: 130 } });
+  await shotLine(page, id, 'Pip', title, note);
+}
+
 async function shotLine(page: Page, id: string, flow: string, title: string, note: string): Promise<void> {
   appendFileSync(join(OUT, 'manifest.jsonl'), JSON.stringify({ id, flow, title, note, viewport: page.viewportSize() }) + '\n');
 }
@@ -306,6 +314,8 @@ test('08 world flight: build the bridge to the Orchard', async ({ page }) => {
   await page.waitForTimeout(1200);
   await shot(page, '32-world-flight', 'Islands & travel', 'World flight: the bridge builds', 'The fireflies build the rope bridge as they cross to the next island.');
   await expect(page.locator('.ff-home-title')).toHaveText('The Orchard', { timeout: 10_000 });
+  // Pip first: the wonder lasts a few seconds from the home's first frame.
+  await pipShot(page, '44-pip-wonder', 'wonder', 'Pip in wonder', 'The home opens on a new island for the first time: Pip in wonder.');
   await page.waitForTimeout(1200);
   await shot(page, '33-home-orchard', 'Islands & travel', 'Home on the Orchard', 'The home opens afresh on the new island, its first stone the chapter in play.');
   await pastHome(page);
@@ -350,4 +360,28 @@ test('10 wide screens: home and a garden on a laptop', async ({ page }) => {
   await pastHome(page);
   await page.waitForTimeout(800);
   await shot(page, '39-wide-garden', 'Wide screens', 'A garden on a laptop', 'The play screen at 1280 × 800: the side panel beside the board.');
+});
+
+test("11 Pip's emotes: a face and a symbol, never words", async ({ browser }) => {
+  // Reduced motion: each emote lands whole and still, so the close-ups are the same every run.
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  const close = (id: string, emote: string, title: string, note: string) => pipShot(page, id, emote, title, note);
+  await page.clock.setFixedTime(DAY(11));
+  await page.goto('/');
+  await homeReady(page);
+  await close('40-pip-wave', 'wave', 'Pip waves', 'Coming home: Pip waves from the cottage door (a close-up; on screen Pip is about 25 px tall).');
+  await page.clock.setFixedTime(DAY(12));
+  await page.reload();
+  await homeReady(page);
+  await close('41-pip-doze', 'doze', 'Pip dozes', 'The welcome-back gift: Pip dozed while you were away, and wakes with a wave when the gift is put away.');
+  const ch = await chapters(page);
+  await page.evaluate((ids) => window.__ff.markSolved(ids), ch[0]!);
+  await page.reload();
+  await homeReady(page);
+  await close('42-pip-heart', 'heart', 'Pip is glad', "A chapter just finished: a heart in Pip's bubble as the firefly flies on to the next lantern.");
+  await page.reload();
+  await homeReady(page);
+  await close('43-pip-today', 'today', "Pip points at today's garden", "While today's garden waits, Pip's bubble holds a firefly.");
+  await ctx.close();
 });

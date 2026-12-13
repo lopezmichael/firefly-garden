@@ -2,9 +2,9 @@
  * The island home's living picture (docs/design/garden-worlds.md section 7): a 2D canvas over the
  * whole screen with the night sky's stars and moon, the island baked once per size, and on top
  * the few things that move: chimney smoke, falling water, swaying lanterns, the frog, one firefly
- * per glowing garden, Pip waving at the cottage, and the chapter stones' lights. Frames are drawn
- * only while something moves and the page is visible; under reduced motion it draws one still
- * frame (`frames` lets tests check).
+ * per glowing garden, Pip by the cottage with an emote now and then, and the chapter lanterns'
+ * lights. Frames are drawn only while something moves and the page is visible; under reduced motion
+ * it draws one still frame, and another when Pip's emote changes (`frames` lets tests check).
  */
 
 import { bake, paint, readColors } from './bake.ts';
@@ -12,20 +12,24 @@ import type { Colors } from './bake.ts';
 import { along } from './chain.ts';
 import type { Body } from './chain.ts';
 import type { Frame } from './island.ts';
-import { circleD, crescentD, ellipseD, isGlow } from './paint.ts';
+import { circleD, crescentD, ellipseD } from './paint.ts';
 import type { Motive, Pt, Shape } from './paint.ts';
 import type { Placement, StoneState } from './fit.ts';
+import { LANTERN } from './props.ts';
+import { EMOTES, emoteBubble, PIP_BOX, pipArm, pipBody, shoulder } from './pip.ts';
+import type { Emote, EmoteSymbol, PipFace } from './pip.ts';
+import { easeOutBack } from '../art/geometry.ts';
 
-export type { Placement, StoneState };
+export type { Emote, Placement, StoneState };
 
 export interface SceneState {
   readonly frame: Frame;
   readonly shapes: readonly Shape[];
-  /** The chapter stones' tops, in frame pixels. */
+  /** The chapter stones' feet (where each lantern stands), in frame pixels. */
   readonly stones: readonly { readonly x: number; readonly y: number; readonly state: StoneState }[];
   /** Where each glowing garden's firefly drifts, in frame pixels. */
   readonly fireflies: readonly { readonly x: number; readonly y: number }[];
-  /** Where Pip hovers, in frame pixels. */
+  /** Where Pip hovers (the middle of the lantern belly), in frame pixels. */
   readonly pip: { readonly x: number; readonly y: number };
   /** The rest of the chain (other islands, bridges), baked once and drawn back to front: behind the island, or over it when `front`. */
   readonly bodies?: readonly Body[];
@@ -44,6 +48,24 @@ interface Flock {
 
 
 const TAU = Math.PI * 2;
+/** How long one of Pip's emotes shows, in ms (but the doze, which stays); its bubble pops in and fades at its ends. */
+const EMOTE_MS = 3200;
+const POP_MS = 260, FADE_MS = 400;
+/** Pip is drawn at this unit, then scaled to `PIP_U`, its size on the island in frame pixels. */
+const PIP_DRAW_U = 40, PIP_U = 7, PIP_K = PIP_U / PIP_DRAW_U;
+/** Pip's bubble, about the belly's middle in frame pixels: its centre, radius and tail's tip. */
+const BUBBLE = { x: 16, y: -30.5, r: 10, tx: 6, ty: -17.5 } as const;
+/** The arm up and down, and each bubble: a few shapes, painted as they are each frame. */
+/** Pip at rest, between emotes. */
+const REST = { face: 'smile', arm: false, symbol: null } as const;
+const ARMS = { up: pipArm(PIP_DRAW_U, true), down: pipArm(PIP_DRAW_U, false) } as const;
+const BUBBLES = new Map<EmoteSymbol, readonly Shape[]>();
+const bubbleOf = (sym: EmoteSymbol): readonly Shape[] => {
+  let b = BUBBLES.get(sym);
+  if (!b) BUBBLES.set(sym, (b = emoteBubble(sym, BUBBLE.x, BUBBLE.y, BUBBLE.r, BUBBLE.tx, BUBBLE.ty)));
+  return b;
+};
+
 /** A small seeded random, so the stars and the fireflies' paths are the same on every launch. */
 function rand(seed: number): () => number {
   let s = seed >>> 0;
@@ -80,6 +102,15 @@ export class IslandScene {
   private readonly t0 = performance.now();
   private drawn = 0;
   private blurred = 0;
+  /**
+   * Pip's emote: its clock starts once it is on screen (`startMood`: a slow first bake or a hidden
+   * page doesn't use it up unseen); with `stay` it stays until the next (Pip dozing until woken).
+   */
+  private feeling: { readonly kind: Emote; start: number | null; armed: boolean; readonly stay: boolean } | null = null;
+  private moodTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Pip's body, baked per face at `pipScale` (device pixels per drawing unit): one blit a frame. */
+  private readonly pipSprites = new Map<PipFace, HTMLCanvasElement>();
+  private pipScale = 0;
 
   constructor(host: HTMLElement, colors: Colors = readColors()) {
     this.colors = colors;
@@ -136,6 +167,52 @@ export class IslandScene {
     this.kick();
   }
 
+  /**
+   * Pip's emote (Q11: a face and a symbol, never words), shown for `EMOTE_MS`, or until the next
+   * with `stay`; null clears it. Under reduced motion it lands whole and still, and a timer draws
+   * the one frame that ends it.
+   */
+  emote(kind: Emote | null, stay = false): void {
+    if (this.moodTimer !== null) clearTimeout(this.moodTimer);
+    this.moodTimer = null;
+    this.feeling = kind ? { kind, start: null, armed: false, stay } : null;
+    this.kick();
+  }
+
+  /** The emote showing now (for tests), or null. */
+  get mood(): Emote | null {
+    return this.moodAt(performance.now())?.kind ?? null;
+  }
+
+  /** The emote at `now`, how far into it (ms), and whether it stays (no fade). */
+  private moodAt(now: number): { readonly kind: Emote; readonly ms: number; readonly stays: boolean } | null {
+    const m = this.feeling;
+    if (!m) return null;
+    const ms = Math.max(0, now - (m.start ?? now));
+    return ms < EMOTE_MS || m.stay ? { kind: m.kind, ms, stays: m.stay } : null;
+  }
+
+  /**
+   * Starts the emote's clock on the frame after the first that draws it: canvas drawing is lazy,
+   * and a first bake's real cost (a second or more on a slow phone) lands as that frame is shown.
+   * Then asks for the frame that ends it (a still scene draws none of its own).
+   */
+  private startMood(): void {
+    const m = this.feeling;
+    if (!m || m.start !== null || m.armed) return;
+    m.armed = true;
+    requestAnimationFrame(() => {
+      if (this.feeling !== m) return;
+      m.start = performance.now();
+      if (m.stay) return;
+      this.moodTimer = setTimeout(() => {
+        this.moodTimer = null;
+        this.feeling = null;
+        this.kick();
+      }, EMOTE_MS);
+    });
+  }
+
   /** Ends a flock in the air now (landing its state). */
   endFlock(): void {
     const f = this.flock;
@@ -151,6 +228,10 @@ export class IslandScene {
   destroy(): void {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    if (this.moodTimer !== null) clearTimeout(this.moodTimer);
+    this.moodTimer = null;
+    this.feeling = null;
+    this.dropPipSprites();
     this.endFlock();
     this.state = null;
     this.canvas.remove();
@@ -246,6 +327,7 @@ export class IslandScene {
     const st = this.state!, at = this.at!, g = this.g;
     if (!g) return;
     this.ensureBakes(st, at);
+    this.startMood();
     this.drawn++;
     const dpr = this.dpr;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -276,7 +358,7 @@ export class IslandScene {
     for (const s of st.shapes) if (s.motion) this.paintMoving(g, s, s.motion, time, moving);
     this.paintStones(g, st, time);
     this.paintFireflies(g, st, time, moving);
-    this.paintPip(g, st.pip.x, st.pip.y, time, moving);
+    this.paintPip(g, st.pip.x, st.pip.y, time, moving, now);
     if (this.flock) this.paintFlock(g, this.flock, now);
   }
 
@@ -330,14 +412,16 @@ export class IslandScene {
     const shapes: Shape[] = [];
     st.stones.forEach((s, k) => {
       if (s.state === 'lit') {
-        shapes.push({ glow: 'warm', cx: s.x, cy: s.y, rx: 14, ry: 14, opacity: 0.9 });
-        // A firefly circling the lit stone, as the map's orbits did.
+        // The lit window's warm pool, and a firefly circling it, as the map's orbits did.
+        const wy = s.y + LANTERN.window.y;
+        shapes.push({ glow: 'warm', cx: s.x, cy: wy, rx: 20, ry: 18, opacity: 0.95 });
         const a = t * 1.2 + k * 1.7;
-        shapes.push({ glow: 'mote', cx: s.x + Math.cos(a) * 11, cy: s.y - 6 + Math.sin(a) * 4, rx: 6, ry: 6 }, { d: circleD(s.x + Math.cos(a) * 11, s.y - 6 + Math.sin(a) * 4, 1.4), fill: 'isle-mote' });
+        shapes.push({ glow: 'mote', cx: s.x + Math.cos(a) * 14, cy: wy - 4 + Math.sin(a) * 5, rx: 6, ry: 6 }, { d: circleD(s.x + Math.cos(a) * 14, wy - 4 + Math.sin(a) * 5, 1.4), fill: 'isle-mote' });
       } else if (s.state === 'current') {
-        shapes.push({ d: ellipseD(s.x, s.y + 20, 15, 7.5), stroke: 'gold', width: 1.6, dash: [4, 3] });
-        const bob = Math.sin(t * 2.2) * 2.5;
-        shapes.push({ glow: 'mote', cx: s.x, cy: s.y - 12 + bob, rx: 10, ry: 10 }, { d: circleD(s.x, s.y - 12 + bob, 2.2), fill: 'isle-mote' });
+        // The next chapter: a gold ring round the lantern's foot, a mote bobbing over its roof.
+        shapes.push({ d: ellipseD(s.x, s.y + 1, 13, 6.5), stroke: 'gold', width: 1.6, dash: [4, 3] });
+        const bob = Math.sin(t * 2.2) * 2.5, my = s.y - LANTERN.top - 8 + bob;
+        shapes.push({ glow: 'mote', cx: s.x, cy: my, rx: 10, ry: 10 }, { d: circleD(s.x, my, 2.2), fill: 'isle-mote' });
       }
     });
     paint(g, shapes, this.colors, false);
@@ -356,30 +440,62 @@ export class IslandScene {
     paint(g, shapes, this.colors, false);
   }
 
-  /** Pip in flat colour: a lantern firefly hovering by the cottage door, waving a wing. */
-  private paintPip(g: CanvasRenderingContext2D, px: number, py: number, t: number, moving: boolean): void {
-    const bob = moving ? Math.sin(t * 2) * 1.6 : 0;
-    const x = px, y = py + bob;
-    const wave = moving ? Math.sin(t * 7) * 0.5 : 0.3;
-    const ink = { stroke: 'isle-ink', width: 0.8 } as const;
-    const wing = (side: -1 | 1, a: number): Shape[] => {
-      const m = new DOMMatrix().translateSelf(x + side * 1.5, y - 6).rotateSelf((a * 180) / Math.PI * side);
-      const pt = (u: number, v: number) => { const q = m.transformPoint({ x: u * side, y: v }); return `${q.x.toFixed(1)} ${q.y.toFixed(1)}`; };
-      return [{ d: `M${pt(0, 0)} C${pt(4, -6)} ${pt(10, -4)} ${pt(8, -0.5)} C${pt(6, 2)} ${pt(2, 1.5)} ${pt(0, 0.5)} Z`, fill: 'isle-light', opacity: 0.75, ...ink }];
-    };
-    const shapes: Shape[] = [
-      { glow: 'mote', cx: x, cy: y + 2, rx: 16, ry: 16, opacity: 0.9 },
-      ...wing(-1, -0.2),
-      ...wing(1, -0.2 - wave),
-      { d: ellipseD(x, y + 2, 4.6, 5.2), fill: 'isle-lantern-2', ...ink },
-      { d: circleD(x, y - 6, 3.4), fill: 'world-rose-line', ...ink },
-      { d: circleD(x - 1.2, y - 6.4, 0.7), fill: 'isle-light' },
-      { d: circleD(x + 1.2, y - 6.4, 0.7), fill: 'isle-light' },
-      { d: `M${(x - 1.5).toFixed(1)} ${(y - 9).toFixed(1)} q-1.5 -3 -3 -3.5 M${(x + 1.5).toFixed(1)} ${(y - 9).toFixed(1)} q1.5 -3 3 -3.5`, stroke: 'isle-ink', width: 0.7, round: true },
-      { d: circleD(x - 4.6, y - 12.6, 0.9), fill: 'isle-lantern-1' },
-      { d: circleD(x + 4.6, y - 12.6, 0.9), fill: 'isle-lantern-1' },
-    ];
-    paint(g, shapes.filter((s) => !isGlow(s) || s.rx > 0), this.colors, false);
+  private dropPipSprites(): void {
+    for (const c of this.pipSprites.values()) c.width = c.height = 0;
+    this.pipSprites.clear();
+  }
+
+  /** Pip's body with `face`, baked at the island's bake zoom (scaled from it mid-zoom, as the island is). */
+  private pipSprite(face: PipFace): HTMLCanvasElement {
+    const scale = PIP_K * this.bakedK * this.dpr;
+    if (scale !== this.pipScale) {
+      this.dropPipSprites();
+      this.pipScale = scale;
+    }
+    let c = this.pipSprites.get(face);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = Math.ceil(PIP_BOX.w * scale);
+      c.height = Math.ceil(PIP_BOX.h * scale);
+      const g = c.getContext('2d');
+      if (g) {
+        g.setTransform(scale, 0, 0, scale, -PIP_BOX.x * scale, -PIP_BOX.y * scale);
+        paint(g, pipBody(PIP_DRAW_U, face), this.colors, false);
+      }
+      this.pipSprites.set(face, c);
+    }
+    return c;
+  }
+
+  /**
+   * Pip as designed (pip.ts), bobbing by the cottage, with the emote of the moment: its face, its
+   * arm raised and waving for a wave, and its symbol in a bubble that pops in and fades with motion.
+   */
+  private paintPip(g: CanvasRenderingContext2D, px: number, py: number, t: number, moving: boolean, now: number): void {
+    const mood = this.moodAt(now);
+    const look = mood ? EMOTES[mood.kind] : REST;
+    g.save();
+    g.translate(px, py + (moving ? Math.sin(t * 2) * 1.2 : 0));
+    g.save();
+    g.scale(PIP_K, PIP_K);
+    g.drawImage(this.pipSprite(look.face), PIP_BOX.x, PIP_BOX.y, PIP_BOX.w, PIP_BOX.h);
+    const [sx, sy] = shoulder(PIP_DRAW_U);
+    g.translate(sx, sy);
+    if (look.arm && moving) g.rotate(Math.sin(t * 9) * 0.35);
+    g.translate(-sx, -sy);
+    paint(g, look.arm ? ARMS.up : ARMS.down, this.colors);
+    g.restore();
+    if (mood && look.symbol) {
+      // Pops from its tail with a little overshoot, then fades at the end; whole and still without motion.
+      const grow = moving ? easeOutBack(Math.min(1, mood.ms / POP_MS)) : 1;
+      const fade = moving && !mood.stays ? Math.max(0, Math.min(1, (EMOTE_MS - mood.ms) / FADE_MS)) : 1;
+      g.globalAlpha *= fade;
+      g.translate(BUBBLE.tx, BUBBLE.ty);
+      g.scale(grow, grow);
+      g.translate(-BUBBLE.tx, -BUBBLE.ty);
+      paint(g, bubbleOf(look.symbol), this.colors);
+    }
+    g.restore();
   }
 }
 

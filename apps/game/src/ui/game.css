@@ -787,15 +787,23 @@
 .ff-island-stones { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; pointer-events: none; }
 .ff-island-stone-item { position: absolute; left: 0; top: 0; }
 .ff-island-stone {
-  position: absolute; width: calc(30px * var(--ff-stone-k, 1)); height: calc(40px * var(--ff-stone-k, 1));
+  position: absolute; width: calc(30px * var(--ff-stone-k, 1)); height: calc(var(--ff-lantern-h) * var(--ff-stone-k, 1));
   transform: translate(-50%, -50%); border: 0; padding: 0; border-radius: 10px; background: transparent; cursor: pointer; pointer-events: auto;
   /* A drag may start on a stone: the browser must not take the gesture for its own pan. */
   touch-action: none;
 }
 .ff-island-stone:focus-visible { outline: 3px solid var(--ff-gold); outline-offset: 2px; }
-/* A stone the flight just landed on rings gold once (the flight only plays with motion on). */
+/* The chapter's number on the lantern's window (B7), offset from the button's middle by the pane's
+   (island.ts sets the --ff-lantern-* sizes from LANTERN), and leaning with it (the tiles' 1:2 slope). */
+.ff-island-stone-n {
+  position: absolute; left: 50%; top: 50%; pointer-events: none;
+  transform: translate(calc(-50% + var(--ff-lantern-wx) * var(--ff-stone-k, 1)), calc(-50% + var(--ff-lantern-wy) * var(--ff-stone-k, 1))) skewY(26.6deg);
+  font-family: var(--ff-font-display); font-size: calc(10.5px * var(--ff-stone-k, 1)); line-height: 1; color: var(--ff-sumi);
+}
+.ff-island-stone[data-state='dark'] .ff-island-stone-n { color: var(--ff-paper); opacity: 0.75; }
+/* A stone the flight just landed on rings gold once round its foot (the flight only plays with motion on). */
 .ff-island-stone-item[data-landed='true'] .ff-island-stone::after {
-  content: ''; position: absolute; left: 50%; top: 70%; width: 46px; height: 23px; margin: -11.5px 0 0 -23px;
+  content: ''; position: absolute; left: 50%; top: calc(50% + var(--ff-lantern-foot) * var(--ff-stone-k, 1)); width: 46px; height: 23px; margin: -11.5px 0 0 -23px;
   border: 2.4px solid var(--ff-gold); border-radius: 50%; animation: ff-stone-land 0.9s ease-out forwards;
 }
 @keyframes ff-stone-land { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }

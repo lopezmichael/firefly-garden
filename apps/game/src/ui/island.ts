@@ -12,8 +12,9 @@ import { project } from '../view/island/geo.ts';
 import { drawIsland, drawPieces, ISLAND_FRAME } from '../view/island/island.ts';
 import type { Frame } from '../view/island/island.ts';
 import { bridgeShapes, chainBodies, chainCentre, chainFrame, flightPath } from '../view/island/chain.ts';
+import { LANTERN } from '../view/island/props.ts';
 import { IslandScene } from '../view/island/scene.ts';
-import type { Placement, SceneState, StoneState } from '../view/island/scene.ts';
+import type { Emote, Placement, SceneState, StoneState } from '../view/island/scene.ts';
 import { FIREFLY_SVG } from './flight.ts';
 import { coin, icon } from './icons.ts';
 
@@ -27,6 +28,8 @@ import { coin, icon } from './icons.ts';
  */
 
 export interface ChapterView {
+  /** The chapter's number across the whole game (the Orchard's first is 6), shown on its lantern. */
+  readonly number: number;
   readonly title: string;
   readonly solved: number;
   readonly total: number;
@@ -139,10 +142,8 @@ const PEEK_MS = 450;
 const PEEK_HOLD_MS = 1500;
 /** The island's name under its dot: the height reserved for it under the nav row. */
 const NAV_NAME_H = 22;
-/** Where Pip hovers: by the cottage door, in frame pixels. */
-const PIP = { x: 186, y: 102 } as const;
-/** A stone's height above its tile (the kit's standing stone). */
-const STONE_TOP = 15;
+/** Where Pip hovers (the middle of the lantern belly): by the cottage door, in frame pixels. */
+const PIP = { x: 184, y: 96 } as const;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -173,6 +174,8 @@ export class IslandHome {
   /** The gift goes on its own after `GIFT_MS` (motion only), or on the first tap or key. */
   private giftTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly dismissGift = () => this.endGift(true);
+  /** The island the home last opened on (Pip's wonder at a new one), or null before the first. */
+  private shownIsland: number | null = null;
   /** The coin count counting up through the gift, and the balance it lands on. */
   private countFrame = 0;
   private countTo = 0;
@@ -322,6 +325,10 @@ export class IslandHome {
     dailyRow.append(this.daily);
     this.actions.append(dailyRow, row);
     this.stones.setAttribute('aria-label', 'Chapter stones');
+    // The lantern's size and window, from its drawing (props.ts), for the buttons and numbers over it:
+    // each button is centred half the lantern's height above its foot (`stonePoint`).
+    const lamp = { h: LANTERN.top + 5, foot: LANTERN.top / 2, wx: LANTERN.window.x, wy: LANTERN.window.y + LANTERN.top / 2 };
+    for (const [k, v] of Object.entries(lamp)) this.stones.style.setProperty(`--ff-lantern-${k}`, `${v}px`);
     this.mystery.setAttribute('aria-hidden', 'true');
     this.buildNav();
     this.root.append(this.stage, this.mystery, this.spots, this.stones, this.nav, this.settings, this.coinPill, this.card, this.list, this.actions);
@@ -358,6 +365,12 @@ export class IslandHome {
   /** Frames the scene has drawn (for tests: a still scene draws no more). */
   get frames(): number {
     return this.scene?.frames ?? 0;
+  }
+
+  /** The emote Pip shows now (or null), and where Pip is on screen (for tests). */
+  get pip(): { emote: Emote | null; x: number; y: number } | null {
+    if (!this.scene || !this.at) return null;
+    return { emote: this.scene.mood, ...toScreen(this.at, PIP.x, PIP.y) };
   }
 
   show(view: IslandView): void {
@@ -407,23 +420,33 @@ export class IslandHome {
     this.resolved = r;
     this.sceneState = {
       frame: ISLAND_FRAME,
-      shapes: drawIsland(r, { stones: true }),
+      shapes: drawIsland(r, { stones: this.stoneStates }),
       stones: island.stones.map((s, i) => {
         const e = r.tiles.get(`${s.i},${s.j}`)?.e ?? 0;
-        const [x, y] = project(ISLAND_FRAME, s.i + 0.5, s.j + 0.5, e + STONE_TOP);
-        return { x, y, state: view.chapters[i]?.state ?? 'dark' };
+        const [x, y] = project(ISLAND_FRAME, s.i + 0.5, s.j + 0.5, e);
+        return { x, y, state: this.stoneStates[i] ?? 'dark' };
       }),
       fireflies: fireflyAnchors(island, ISLAND_FRAME, view.glowing),
       pip: PIP,
       bodies: chainBodies(this.chainStates(), this.current, this.builtInto, view.otherPlanting, undefined, view.friends),
     };
     this.scene.set(this.sceneState);
+    // Pip greets you (B11): glad for a chapter just finished, in wonder on a new island, pointing
+    // at today's garden while it waits, else a wave. Decorative: the card says all of it in words.
+    const newIsland = this.shownIsland !== null && this.shownIsland !== view.island;
+    this.shownIsland = view.island;
+    this.scene.emote(view.flyFrom !== null ? 'heart' : newIsland ? 'wonder' : view.daily === 'new' ? 'today' : 'wave');
     this.root.dataset.scene = 'ready';
     delete this.root.dataset.worldFlight;
     this.layout();
     this.focusContinue();
     // A chapter finished since the island last showed it: its firefly flies on to the next stone.
     if (view.flyFrom !== null && view.motion) this.fly(view.flyFrom, FLIGHT);
+  }
+
+  /** Each chapter stone's state, as the lanterns' windows show it. */
+  private get stoneStates(): StoneState[] {
+    return this.view?.chapters.map((c) => c.state) ?? [];
   }
 
   /** The island the home centres on. */
@@ -509,7 +532,7 @@ export class IslandHome {
     this.keepFocus(spotId);
     const r = resolveIsland(this.island, view.planted, view.friends.has(this.island.id));
     this.resolved = r;
-    const full = drawIsland(r, { stones: true });
+    const full = drawIsland(r, { stones: this.stoneStates });
     const spot = this.island.spots.find((s) => s.id === spotId);
     const look = spot?.looks.find((l) => l.id === view.planted.get(spotId));
     const at = this.at, pieces = look?.props ?? [];
@@ -519,7 +542,7 @@ export class IslandHome {
     if (pieces.length === 0) return settle();
     // The island without the new pieces (its ground and tiles changed already), the pieces dropping in above.
     const dropping = new Set(pieces);
-    this.setShapes(drawIsland({ ...r, props: r.props.filter((p) => !dropping.has(p)) }, { stones: true }));
+    this.setShapes(drawIsland({ ...r, props: r.props.filter((p) => !dropping.has(p)) }, { stones: this.stoneStates }));
     const dpr = Math.min(2, devicePixelRatio || 1);
     const canvas = el('canvas', 'ff-island-piece');
     canvas.setAttribute('aria-hidden', 'true');
@@ -656,6 +679,8 @@ export class IslandHome {
     }
     window.addEventListener('pointerdown', this.dismissGift, true);
     window.addEventListener('keydown', this.dismissGift, true);
+    // Pip dozed while you were away, until the gift is put away.
+    this.scene?.emote('doze', true);
   }
 
   /** The gift goes: fading with motion, at once without (or when the island closes). */
@@ -665,6 +690,8 @@ export class IslandHome {
     window.removeEventListener('pointerdown', this.dismissGift, true);
     window.removeEventListener('keydown', this.dismissGift, true);
     if (this.gift.hidden) return;
+    // Put away (not closed with the island): Pip wakes with a wave.
+    if (fade) this.scene?.emote('wave');
     // Motion turned off since it showed: no fade, whose end would never come.
     if (!fade || this.root.dataset.motion !== 'full') {
       this.gift.hidden = true;
@@ -678,9 +705,13 @@ export class IslandHome {
   private countUp(from: number, to: number): void {
     this.stopCount();
     this.countTo = to;
-    const t0 = performance.now();
+    // Its clock counts at most a frame's worth for each step: the island's first bake can hold the
+    // page for a second, which would otherwise use the count up unseen.
+    let last: number | null = null, run = 0;
     const step = (now: number) => {
-      const t = Math.min(1, (now - t0) / COUNT_MS);
+      run += Math.min(50, now - (last ?? now));
+      last = now;
+      const t = Math.min(1, run / COUNT_MS);
       this.coins.textContent = String(Math.round(from + (to - from) * (1 - (1 - t) ** 3)));
       this.countFrame = t < 1 ? requestAnimationFrame(step) : 0;
     };
@@ -709,6 +740,8 @@ export class IslandHome {
    * the next, which rings gold. Resolves as it lands; at once without motion or a next stone.
    */
   playFlight(from: number): Promise<void> {
+    // Pip is glad, with motion or without.
+    if (!this.root.hidden) this.scene?.emote('heart');
     if (this.root.dataset.motion !== 'full' || this.root.hidden || !this.stonePoint(from) || !this.stonePoint(from + 1)) return Promise.resolve();
     // One flight at a time: a pending one lands at once, so its promise never hangs.
     this.stopFlight();
@@ -739,7 +772,7 @@ export class IslandHome {
     const s = this.island.stones[index];
     if (!s || !this.at) return null;
     const e = this.resolved?.tiles.get(`${s.i},${s.j}`)?.e ?? 0;
-    const [fx, fy] = project(ISLAND_FRAME, s.i + 0.5, s.j + 0.5, e + STONE_TOP / 2);
+    const [fx, fy] = project(ISLAND_FRAME, s.i + 0.5, s.j + 0.5, e + LANTERN.top / 2);
     return toScreen(this.at, fx, fy);
   }
 
@@ -914,6 +947,10 @@ export class IslandHome {
       this.count.textContent = this.stoneWords(c);
       this.noteTimer = setTimeout(() => { this.noteTimer = null; this.showName(); }, STONE_NOTE_MS);
     });
+    // The chapter's number, set on the lantern's window and leaning with it (its label says it already).
+    const num = el('span', 'ff-island-stone-n', String(c.number));
+    num.setAttribute('aria-hidden', 'true');
+    b.append(num);
     li.dataset.index = String(i);
     li.append(b);
     return li;
