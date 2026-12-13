@@ -274,7 +274,9 @@ rules from CLAUDE.md still hold for every slice:
     petal wings, wildflower garland, paper-lantern belly with its red tassel. The in-game Pip
     would be redrawn the same way when B11 lands.
     Michael picked the bubble, asking for it to look less like separate shapes: round 3 draws it as
-    one outline whose tail curves down to Pip.
+    one outline whose tail curves down to Pip. **Picked (2026-12-13):** that bubble, with the
+    painted Pip drawn flat (`pip-flat.ts`) and its faces: wave (smile, arm up, no symbol), heart
+    (happy), "!" (wonder), moon (sleepy), firefly (today's garden).
 - [x] **B3 Plant spots stop swamping the island.**
   - By default one spot glows: the cheapest affordable one, restore spots first (a new band sort;
     today spots sort by price only, `planted.ts`, `app.ts:1213-1231`).
@@ -325,7 +327,10 @@ rules from CLAUDE.md still hold for every slice:
     Michael picked A, the lanterns, "maybe a bit big"; round 2 showed them at a fifth and a third
     smaller, and he kept the size first posted. Round 3 gives them their own colours, not the grass
     cap and the island's block sides: pale stone with a plum cap, timber with a plum cap, or pale
-    stone with the cottage's red cap (to pick).
+    stone with the cottage's red cap. **Picked (2026-12-13):** pale stone with the plum cap, at the
+    first size (`LANTERN_LOOKS['lantern-stone']` in `art/ui-critique/islands.ts`): the post and box
+    `#e6dccb` lit / `#c2b4a2` shade, the cap `#5e4b68` / `#493a55`, which become theme tokens when
+    B7 lands; the window gold when the chapter is done, plum ahead, the number in Young Serif on it.
 - [x] **B9 The chapter list replaces the card** (the Hidden row). It doesn't stack under it
   (screen 12); Escape or Chapters again brings the card back.
   - **Landed (2026-12-13):** on a phone the sheet opens at the card's top edge over the hidden card,
