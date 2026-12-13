@@ -41,14 +41,12 @@ export function panBy(base: Placement, pan: Pt, z: number, dx: number, dy: numbe
 }
 
 /**
- * The whole chain in view: the zoom (at most 1) that fits every island's content around its middle
- * (`centres`, frame pixels; `content` relative to a middle) inside `space` (screen pixels), and the
- * frame point to centre on.
+ * The whole chain in view: the zoom (at most 1) that fits every island's content (`boxes`, one per
+ * island, frame pixels) inside `space` (screen pixels), and the frame point to centre on.
  */
-export function chainFit(base: Placement, space: { readonly w: number; readonly h: number }, centres: readonly Pt[], content: Content): { z: number; centre: Pt } {
-  const xs = centres.map((c) => c.x), ys = centres.map((c) => c.y);
-  const left = Math.min(...xs) + content.left, right = Math.max(...xs) + content.right;
-  const top = Math.min(...ys) + content.top, bottom = Math.max(...ys) + content.bottom;
+export function chainFit(base: Placement, space: { readonly w: number; readonly h: number }, boxes: readonly Content[]): { z: number; centre: Pt } {
+  const left = Math.min(...boxes.map((b) => b.left)), right = Math.max(...boxes.map((b) => b.right));
+  const top = Math.min(...boxes.map((b) => b.top)), bottom = Math.max(...boxes.map((b) => b.bottom));
   // Floored, so a space with no room yet (laid out at 0 pixels) never zooms to nothing.
   const z = Math.max(MIN_CHAIN_ZOOM, Math.min(1, space.w / ((right - left) * base.k), space.h / ((bottom - top) * base.k)));
   return { z, centre: { x: (left + right) / 2, y: (top + bottom) / 2 } };

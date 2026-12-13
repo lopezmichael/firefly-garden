@@ -20,6 +20,11 @@ export interface Tile {
   readonly kind: TileKind;
   /** A pool whose rim opens on this side, for a waterfall. */
   readonly spill?: Side;
+  /**
+   * An overhang: the tile is a slab from `under` up to `e` with open air beneath it (a ledge, a
+   * shelf fungus, an arch's span). It stands on no plinth, and its neighbours' walls run down past it.
+   */
+  readonly under?: number;
 }
 
 export type FaceKind = 'door' | 'window' | 'arch';
@@ -119,7 +124,7 @@ export interface Island {
   readonly id: string;
   /** The levels' area this island belongs to (`manifest.json` chapters' `area`). */
   readonly area: string;
-  readonly world: 'rose' | 'orchard';
+  readonly world: 'rose' | 'orchard' | 'glade';
   readonly tiles: readonly Tile[];
   readonly faces: readonly Face[];
   readonly stairs: readonly Stair[];
@@ -129,6 +134,8 @@ export interface Island {
   readonly spots: readonly SpotDef[];
   /** Its friend, at a burrow door: moves in once every garden of the island's area glows. */
   readonly friend?: Prop;
+  /** Where Pip hovers while the island is shown, by its hero: a point in tile space (i, j) and height z. */
+  readonly pip: { readonly i: number; readonly j: number; readonly z: number };
 }
 
 /** Which look each planted spot has (spot id → look id). */

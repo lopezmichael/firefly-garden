@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { GLADE_ISLAND } from '../src/state/island/glade.ts';
 import { MYSTERY_ISLET, ORCHARD_ISLAND } from '../src/state/island/orchard.ts';
 import { ROSE_BED_ISLAND } from '../src/state/island/rose-bed.ts';
 import { checkIsland, checkLayout } from '../src/state/island/rules.ts';
 import { fullyPlanted, resolveIsland } from '../src/state/island/types.ts';
 import type { Island, Planted } from '../src/state/island/types.ts';
 
-const ISLANDS: readonly Island[] = [ROSE_BED_ISLAND, ORCHARD_ISLAND, MYSTERY_ISLET];
+const ISLANDS: readonly Island[] = [ROSE_BED_ISLAND, ORCHARD_ISLAND, GLADE_ISLAND, MYSTERY_ISLET];
 
 /** Every state worth checking: nothing planted, everything planted, and each look of each spot on the full island. */
 function states(island: Island): [string, Planted][] {
@@ -118,6 +119,39 @@ describe('the rules catch what they are for', () => {
 
   it('stairs planted with no path at all (rule 11)', () => {
     expect(checkIsland(resolveIsland(ROSE_BED_ISLAND, new Map([['stairs', 'stone']])))).toContain('stairs at (5, 4): no path at (6, 4)');
+  });
+
+  it('an overhang held by nothing, too thin, below the ground, or under stairs (rule 13)', () => {
+    const r = full();
+    const tiles = new Map(r.tiles);
+    // A shelf jutting from the top terrace's back wall at (0, 1) is held; one floating free is not.
+    tiles.set('0,9', { i: 0, j: 9, e: 14, kind: 'grass', under: 6 });
+    tiles.set('-1,1', { i: -1, j: 1, e: 20, kind: 'grass', under: 16 });
+    tiles.set('-1,2', { i: -1, j: 2, e: 4, kind: 'grass', under: -2 });
+    const problems = checkIsland({ ...r, tiles, stairs: [...r.stairs, { i: -1, j: 1, axis: 'i', z0: 16, z1: 20 }] });
+    expect(problems).toContain('overhang at (0, 9): nothing holds it up');
+    expect(problems).toContain('overhang at (-1, 1): the slab is 4 px, under 6');
+    expect(problems).toContain('overhang at (-1, 1): has stairs on it');
+    expect(problems).toContain('overhang at (-1, 2): hangs below the ground');
+    expect(problems).not.toContain('overhang at (-1, 1): nothing holds it up');
+  });
+
+  it('an overhang held only through another overhang, and a run of them held by nothing (rule 13)', () => {
+    const r = full();
+    const tiles = new Map(r.tiles);
+    // (-1, 1) is held by the top terrace at (0, 1); (-2, 1) only by (-1, 1); (-4, 1) and (-5, 1) by each other alone.
+    for (const [i, e] of [[-1, 28], [-2, 28], [-4, 28], [-5, 28]] as const) tiles.set(`${i},1`, { i, j: 1, e, kind: 'grass', under: 14 });
+    const problems = checkIsland({ ...r, tiles });
+    expect(problems).not.toContain('overhang at (-2, 1): nothing holds it up');
+    expect(problems).toContain('overhang at (-4, 1): nothing holds it up');
+    expect(problems).toContain('overhang at (-5, 1): nothing holds it up');
+  });
+
+  it('a door onto the air under an overhang (rule 1)', () => {
+    const r = full();
+    const tiles = new Map(r.tiles);
+    tiles.set('8,6', { ...tiles.get('8,6')!, under: 4 });
+    expect(checkIsland({ ...r, tiles, faces: [...r.faces, { i: 7, j: 6, side: 'R', kind: 'door' }] })).toContain('door at (7, 6) R: opens onto the void');
   });
 
   it('a spot whose button sits on a fixed piece, or on another spot', () => {

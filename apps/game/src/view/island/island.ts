@@ -5,7 +5,7 @@
  */
 
 import { tileKey } from '../../state/island/types.ts';
-import type { Prop, ResolvedIsland, Tile } from '../../state/island/types.ts';
+import type { Island, Prop, ResolvedIsland, Tile } from '../../state/island/types.ts';
 import type { StoneState } from './fit.ts';
 import { Ground } from './geo.ts';
 import type { Origin } from './geo.ts';
@@ -22,6 +22,35 @@ export interface Frame extends Origin {
 
 /** The boards' frame for a 9 x 9 island (`art/island/render.py`). */
 export const ISLAND_FRAME: Frame = { w: 420, h: 470, ox: 210, oy: 120 };
+
+/** How far an island's tiles reach from its origin (frame pixels): its half width, and its front corner's depth. */
+export function islandReach(island: Island): { readonly half: number; readonly depth: number } {
+  let half = 0, depth = 0;
+  for (const t of island.tiles) {
+    half = Math.max(half, Math.abs(t.i + 1 - t.j) * 20, Math.abs(t.i - t.j - 1) * 20);
+    depth = Math.max(depth, (t.i + t.j + 2) * 10);
+  }
+  return { half, depth };
+}
+
+/** Room in the frame beside an island's tiles and under its front corner: the Rose Bed's in `ISLAND_FRAME`. */
+const SIDE_ROOM = 50, FOOT_ROOM = 170;
+
+/**
+ * The frame an island is drawn in: `ISLAND_FRAME`, or for an island too big for it, one as much
+ * wider and deeper as it needs, with the same room round it and its origin as far from the top.
+ */
+export function islandFrame(island: Island): Frame {
+  // Islands are fixed data and the home asks per spot on every camera frame: worked out once each.
+  let f = frames.get(island);
+  if (f) return f;
+  const { half, depth } = islandReach(island);
+  const w2 = Math.max(ISLAND_FRAME.ox, half + SIDE_ROOM), down = Math.max(ISLAND_FRAME.h - ISLAND_FRAME.oy, depth + FOOT_ROOM);
+  f = w2 === ISLAND_FRAME.ox && down === ISLAND_FRAME.h - ISLAND_FRAME.oy ? ISLAND_FRAME : { w: 2 * w2, h: ISLAND_FRAME.oy + down, ox: w2, oy: ISLAND_FRAME.oy };
+  frames.set(island, f);
+  return f;
+}
+const frames = new WeakMap<Island, Frame>();
 
 export interface DrawOptions {
   readonly frame?: Frame;
@@ -133,7 +162,7 @@ export function drawIsland(r: ResolvedIsland, opt: DrawOptions = {}): Shape[] {
   items.sort((p, q) => p.key[0] - q.key[0] || p.key[1] - q.key[1] || p.key[2] - q.key[2]);
 
   return [
-    ...(opt.plinth === false ? [] : ground.plinth([...r.tiles.values()].map((t) => [t.i, t.j] as const))),
+    ...(opt.plinth === false ? [] : ground.plinth([...r.tiles.values()].filter((t) => t.under === undefined).map((t) => [t.i, t.j] as const))),
     ...items.flatMap((x) => x.shapes),
     ...r.waterfalls.flatMap((w) => ground.waterfall(w.i0, w.i1, w.j, w.e, w.drop)),
   ];

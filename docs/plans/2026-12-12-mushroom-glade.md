@@ -26,12 +26,17 @@ Recommendations first. Record each answer here before the slice that needs it.
    off the mushroom's own cap as a soft plume (a faint mist and loose specks, seeded, curling a
    little) that widens and fades across each side tile, drawn as an
    overlay above the tiles and below the clue's number and dots (round 4).
-2. **The Glade's hero (B1).** garden-worlds.md names a giant glowing mushroom. Recommended: three
+2. **The Glade's shape (new, before B1).** Michael saw every island tier up to a hero in the back
+   corner and asked for variety (2026-12-12). Four shapes were mocked (`art/worlds/`: a fairy ring,
+   a sunken glade, a forest floor, a long island).
+   **Michael's pick (2026-12-13): the fairy ring.** Flat and round, a ring of glowing water round
+   an islet in the middle where the hero stands, the path crossing on stepping stones.
+3. **The Glade's hero (B1).** garden-worlds.md names a giant glowing mushroom. Recommended: three
    or four takes on it on the Glade's terrace (a mushroom house, a ring of giants, one great cap
    over a hollow log), and Michael picks.
-3. **The Glade's friend.** garden-worlds.md section 10, question 4. Recommended: ask with the B2
+4. **The Glade's friend.** garden-worlds.md section 10, question 4. Recommended: ask with the B2
    mock (a snail is the Rose Bed's prop already; a toad, a dormouse or a moth are candidates).
-4. **Ship it playable first, as with the Orchard?** Recommended yes: slice A plays c11 to c15 with
+5. **Ship it playable first, as with the Orchard?** Recommended yes: slice A plays c11 to c15 with
    the island shown but not plantable, and slice C makes it plantable.
 
 ## What already exists
@@ -68,16 +73,29 @@ Recommendations first. Record each answer here before the slice that needs it.
    *Done 2026-12-12:* every gate held with no fix to the hint model. On the Glade alone, hint kind
    matches 98.6% of positions and exact tiles 53.6%. The journal presses a mushroom as a mushroom.
    Until A5 the home stays on the Orchard while c11 to c15 play.
-5. **The world flight Orchard → Glade.** The Glade takes the mystery islet's place in `CHAIN`
+5. [x] **The world flight Orchard → Glade.** The Glade takes the mystery islet's place in `CHAIN`
    (shown blurred and planned until reached), a new "???" islet moves on up, and the bridge's
    landing is the Orchard's far landing (`landing`, at (0, 2), turned). `worldsSeen` and the c10
    card's "Build the bridge" follow the Orchard's pattern.
-6. **Evidence:** e2e for a mushroom board (solve by taps, a hint naming a mushroom, the glow, the
+   *Done 2026-12-12:* the Glade's playable form is a stand-in (`state/island/glade.ts`), as the
+   Orchard's was before its design: a 7 x 7 grid with its front corner cut, a 3 x 3 terrace at the
+   back, the path and stairs up from the bridge's foot, five stones, lamps and cone trees, and a
+   round tree in the hero's place. No spots, no friend. It sits at (-8, -11, 120), so the bridge
+   runs four tiles along i like the Rose Bed's runs along j. The islet moved to (-8, -18, 180), its
+   ghost bridge leaving the Glade's terrace along j. Its palette is section 6's, as
+   `--ff-world-glade-*`. The placement rules moved one cone tree that hid a lamp.
+6. [x] **Evidence:** e2e for a mushroom board (solve by taps, a hint naming a mushroom, the glow, the
    card height with the intro line), screenshots at 320, 360 and desktop, reviews, docs.
+   *Done 2026-12-12:* one browser test covers all four at 320 px (the card-height test already shows
+   every mushroom line at 320 and 360). Turning the teaching glow off fails it. Screenshots at 320,
+   360 and 1280 showed no page errors; c11's third garden is the first whose opening hint names a
+   mushroom. Seen in passing: on desktop the moon sits over the chapter's progress dashes in every
+   chapter, not only the Glade's (not fixed here).
 
 ### B. Design (Michael approves)
 
-1. **Hero options** on the Glade's terrace, in its palette (teal, glowing caps).
+1. **Hero options** on the Glade's terrace, in its palette (teal, glowing caps). Four drawn on the
+   stand-in's terrace (`art/glade/hero/`); to redraw on the fairy ring's islet before Michael picks.
 2. **The whole island mock** (`art/glade/`, like `art/orchard/`): layout, hollow-log burrow
    doors, the friend, about 23 spots in three bands with their looks, and the chapters that open
    them. Run the full `checkIsland` on the mock, not only `checkLayout` (the Orchard's mock hid a
@@ -110,8 +128,8 @@ Recommendations first. Record each answer here before the slice that needs it.
 - [x] A2 The counting glow on c11 and in hint reasons
 - [x] A3 Hints, status and conflict words for mushrooms
 - [x] A4 c11 to c15 played; economy and hint-model gates hold
-- [ ] A5 The world flight Orchard → Glade; the chain moves on
-- [ ] A6 Evidence, reviews, docs
+- [x] A5 The world flight Orchard → Glade; the chain moves on
+- [x] A6 Evidence, reviews, docs
 - [ ] B1 Hero options; Michael picks
 - [ ] B2 The whole Glade mock (`art/glade/`)
 - [ ] B3 Michael's pick recorded

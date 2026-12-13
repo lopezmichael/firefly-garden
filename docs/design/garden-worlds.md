@@ -33,6 +33,8 @@ art must follow and the steps to add a world.
 | 2026-12-11 | **Dusk indigo and plum** is the Rose Bed's look. Whether every world shares it or each world gets its own palette is open (section 6) |
 | 2026-12-11 | **Planter beds sit just a little above the ground.** They are not boxes standing on a tile (round 5's first try) and not sunken soil (round 4) |
 | 2026-12-11 | **A big tile kit** with many options, for building many worlds |
+| 2026-12-13 | **Islands vary in shape.** The Rose Bed stays as built; the Orchard takes the walled-garden shape (flat, in a hedge wall, rows of trees, the swing tree on a corner terrace); the Glade is the fairy ring. Mocks: `art/worlds/` |
+| 2026-12-13 | **Future worlds** beyond the eight (all liked except the archipelago): Snail's Spiral, Hedge Maze, Honey Meadow, Tide Pool Cove, Cloud Terraces, Prism Falls, the Frost Garden (seasonal), and two built on overhangs, the Crystal Grotto and the Great Stump (`art/worlds/`) |
 | 2026-12-11 | **The quality bar:** no piece may overlap a neighbouring tile or hang off the island in a way that looks wrong. Every piece is checked in clusters, not only on its own |
 
 ## 2. The archipelago
@@ -102,6 +104,11 @@ A point is `P(i, j, z) = (ox + (i − j)·20, oy + (i + j)·10 − z)`.
   - Terrace walls can hold doors, windows and arches; outer cliffs only windows and arches.
     Section 5 has the rules.
 - **Water** may leave the island only over a pool's outer lip, as a waterfall (section 4).
+- **Overhangs.** A tile may be a slab with open air under it (`Tile.under`, its underside's
+  height): a ledge, a shelf fungus, an arch's span over a chasm.
+  - It stands on no plinth, and the walls of the tiles beside it run down past it to the slab's foot.
+  - It casts a shadow 10 px deep on the walls it juts from.
+  - Rule 13 says what holds it up.
 
 ## 4. Art style
 
@@ -259,8 +266,8 @@ from `scripts/launch-plan.ts`.
 | World | Twist it echoes | Palette in one line | Signature pieces | Hero piece (top terrace) |
 | --- | --- | --- | --- | --- |
 | Rose Bed | None: it teaches the basics | Dusk plum, pink roses | Raised rose beds, a rose gateway, lamps, the sleeping cat, a waterfall | The mushroom cottage, Pip's home |
-| Orchard | Shaped gardens (L-shapes) | Golden peach, coral fruit | Fruit trees in rows (apples, pears, plums), an L-shaped terrace, a windmill, a cider press, beehives, a well | A big old fruit tree with a swing (chosen by Michael 2026-12-11 over a windmill, a cider barn and a giant peach cottage). The whole island: `art/orchard/` (approved 2026-12-11), built and plantable in the game (Orchard plan, slice C) |
-| Mushroom Glade | Mushrooms | Teal, glowing caps | Glowing mushrooms of every size, hollow-log doors | A giant glowing mushroom |
+| Orchard | Shaped gardens (L-shapes) | Golden peach, coral fruit | Fruit trees in rows (apples, pears, plums) walling a flat 11 x 11 square, three windmills in the corners, the well at the crossroads, a cider press, beehives | A big old fruit tree with a swing (chosen by Michael 2026-12-11 over a windmill, a cider barn and a giant peach cottage), on a low corner terrace. The walled orchard (`art/worlds/picks.ts`, Michael 2026-12-13) is built and plantable in the game; it replaced the L-shaped island of `art/orchard/` |
+| Mushroom Glade | Mushrooms | Teal, glowing caps | Glowing mushrooms of every size, hollow-log doors. Its shape is a **fairy ring** (chosen by Michael 2026-12-13 from four in `art/worlds/`): flat and round, a ring of glowing water round the hero's islet | A giant glowing mushroom (options in `art/glade/hero/`) |
 | Moon Meadow | Moonlit tiles | Silver-blue, white blooms | Moonstones, pale flowers, a still pond that holds the moon | A tall moonstone that catches the light |
 | Lantern Walk | Lanterns | Warm amber | Lamp posts along winding paths, a lantern string | A lantern tower (to design) |
 | Koi Pond | Rings, with moonlit tiles and mushrooms | Aqua and coral | A big joined pool with koi, lily pads, a fountain | A ring-shaped pond (to design) |
@@ -303,6 +310,9 @@ Rules 1 to 6 are checked by code in the prototype renderer, and must become a un
     always leads somewhere.
 12. **Check in clusters.** Every new piece is shown on the clusters board: several in a row, round a
     corner, beside walls and other kinds. A piece is not done until it looks right there.
+13. **Overhangs are held.** An overhang's slab is at least 6 px thick and its underside is no
+    lower than ground level (0); the cell beneath it is open air, down through the plinth. It touches a tile at least as high as it is, standing on the ground or itself
+    held. No stairs stand on one, and no door opens into the air under one.
 
 ## 9. Building it in the game
 
@@ -322,7 +332,9 @@ and apply whatever the plan says:
   world adds its tokens in `theme.css` and in `view/tokens.ts`.
 - **Islands are data.**
   - Each island is a small layout file: grid size, the height and kind of each tile, wall
-    features, props and the spots the player can plant.
+    features, props, the spots the player can plant, and where Pip hovers (by the hero).
+  - An island may be bigger than the Rose Bed's 9 x 9: the home sizes its frame to it
+    (`islandFrame`), and the Rose Bed keeps the main frame.
   - A unit test runs the placement rules (section 8, rules 1 to 6, plus "props inside their tile"
     by footprint) over every island, as `tests/levels.test.ts` does for levels.
   - Planted pieces in a save are untrusted: they're validated against the island's known spots
@@ -381,6 +393,13 @@ as a reference if wanted. The game's renderer will be a TypeScript port.
    stones. The swing, well and windmill are drawn in the Orchard mock (`art/orchard/`), with a
    cider press, beehives, a scarecrow, an apple cart, a grape arbor, a picnic, a picket fence and
    bunting.
+7. **More life on each island** (Michael, 2026-12-13, for later). He wants each island to feel alive:
+   - **Pieces that move:** the windmills' sails turning, for example, and each island's own pieces
+     doing the same.
+   - **Animals:** small animals wandering the paths alongside the fireflies.
+   - **Constraints:** everything stays small and slow (the Motion list in section 4), with a
+     reduced-motion path. Moving pieces are drawn by the living scene rather than baked, as the
+     waterfall, smoke and frog are today, and the scene still draws only while the page is visible.
 
 ## Adding a new world: checklist
 
@@ -393,6 +412,7 @@ as a reference if wanted. The game's renderer will be a TypeScript port.
 - [ ] Put every new piece on the clusters board and check rules 1 to 12.
 - [ ] List its burrow doors, its friend, and its plantable spots, and price them by
       `docs/design/world-economy.md`.
-- [ ] Build: a layout file, tokens, sprites, and a test that runs the placement rules.
+- [ ] Build: a layout file (with where Pip hovers, by the hero), tokens, sprites, and a test that
+      runs the placement rules. An island bigger than 9 x 9 gets a wider frame by itself.
 - [ ] Add it to the chain: a bridge from the previous island, and the mystery islet moves one
       place on.

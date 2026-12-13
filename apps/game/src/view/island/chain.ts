@@ -9,9 +9,9 @@ import { BRIDGES, CHAIN } from '../../state/island/chain.ts';
 import type { ChainBridge, ChainState } from '../../state/island/chain.ts';
 import { fullyPlanted, resolveIsland } from '../../state/island/types.ts';
 import type { Planted } from '../../state/island/types.ts';
-import { project } from './geo.ts';
+import { project, SLAB, TILE_H, TILE_W } from './geo.ts';
 import type { Origin } from './geo.ts';
-import { drawIsland, ISLAND_FRAME } from './island.ts';
+import { drawIsland, ISLAND_FRAME, islandFrame } from './island.ts';
 import type { Frame } from './island.ts';
 import { lineD, polyD } from './paint.ts';
 import type { Pt, Shape } from './paint.ts';
@@ -53,12 +53,57 @@ export function chainOrigin(n: number, frame: Frame = ISLAND_FRAME): Pt {
 }
 
 /**
- * The main frame with chain island `n` at its origin: the frame the home draws in when `n` is the
- * island it centres on. Chain island 0 sits at the origin already, so its frame is `frame` itself.
+ * Island `n`'s own frame (`islandFrame`, sized to it), shifted so island `n` sits at that frame's
+ * origin: the frame the home draws in when `n` is the island it centres on. Chain island 0 sits at
+ * the origin already, so its frame is `frame` itself.
  */
-export function chainFrame(n: number, frame: Frame = ISLAND_FRAME): Frame {
+export function chainFrame(n: number, frame: Frame = islandFrame(CHAIN[n]!.island)): Frame {
   const [x, y] = chainOrigin(n, frame);
   return { ...frame, ox: 2 * frame.ox - x, oy: 2 * frame.oy - y };
+}
+
+/** How far above a tile's top a tap still lands on it: the tallest pieces' height (a tree's crown). */
+const TAP_LIFT = 60;
+/** How far from an island's middle (frame pixels) a tap off every island still means that island. */
+const TAP_REACH = 210;
+
+/** How deep under its top a tile's column counts as the island: its soil slab and the plinth's first, full layer. */
+const COLUMN = SLAB + 18;
+
+/**
+ * The chain island drawn under frame point (`x`, `y`). A tile's top and the column under it (its
+ * walls and the plinth's first layer) are solid: a point on one belongs to its island, the front
+ * island (the lower in the chain) winning where two meet. Failing that, a point up to `TAP_LIFT`
+ * above a tile's top (a piece standing there) belongs to the tile nearest under it. Null off every
+ * island. Islands are of every size, so this asks their footprints, not their middles.
+ */
+export function chainIslandAt(x: number, y: number, frame: Frame = ISLAND_FRAME): number | null {
+  let best: number | null = null, gap = Infinity;
+  CHAIN.forEach((c, n) => {
+    for (const t of c.island.tiles) {
+      // The tile top's middle; its diamond reaches TILE_W / 2 across and narrows to the sides.
+      const [px, py] = project(frame, c.at.i + t.i + 0.5, c.at.j + t.j + 0.5, c.at.z + t.e);
+      const u = Math.abs(x - px) / (TILE_W / 2), half = (TILE_H / 2) * (1 - u), dy = py - y;
+      if (u > 1 || dy < -half - t.e - COLUMN || dy > TAP_LIFT + half) continue;
+      // Zero on the top or its column; above it, how far.
+      const d = Math.max(0, dy - half);
+      // CHAIN runs front to back, so on a tie the island already found is the one in front.
+      if (d < gap) { gap = d; best = n; }
+    }
+  });
+  return best;
+}
+
+/** The chain island a tap at frame point (`x`, `y`) means: the one drawn there, else the nearest middle within reach. */
+export function chainTapTarget(x: number, y: number, frame: Frame = ISLAND_FRAME): number | null {
+  const at = chainIslandAt(x, y, frame);
+  if (at !== null) return at;
+  let best: number | null = null, dist = TAP_REACH;
+  CHAIN.forEach((_, n) => {
+    const [cx, cy] = chainCentre(n, frame), d = Math.hypot(x - cx, y - cy);
+    if (d <= dist) { dist = d; best = n; }
+  });
+  return best;
 }
 
 /** Chain island `n`'s middle, in the main frame (the camera centres islands on this). */
@@ -77,8 +122,8 @@ export function chainCentre(n: number, frame: Frame = ISLAND_FRAME): Pt {
 export function islandBody(n: number, state: ChainState, planted?: Planted, frame: Frame = ISLAND_FRAME, friendHome = false): Body {
   const c = CHAIN[n]!;
   const [x, y] = chainOrigin(n, frame);
-  // Drawn in a frame of its own (the main frame's size, its own origin), placed by `frame`.
-  const own = ISLAND_FRAME;
+  // Drawn in a frame of its own (sized for it, its own origin), placed by `frame`.
+  const own = islandFrame(c.island);
   const shapes = drawIsland(resolveIsland(c.island, planted ?? fullyPlanted(c.island), friendHome), {
     frame: own, ...(c.mystery ? { theme: silhouetteTheme() } : {}),
   }).filter((s) => !s.motion);

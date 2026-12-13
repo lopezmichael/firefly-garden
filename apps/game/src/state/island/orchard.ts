@@ -1,79 +1,119 @@
 import { bedSpot, ground, one, pathLook, prop, tileAt, wallLook } from './build.ts';
-import type { Island, SpotDef, Tile } from './types.ts';
+import type { Island, Look, Prop, SpotDef, Tile } from './types.ts';
 
 /**
- * The Orchard island (Orchard plan, slice C; the mock Michael approved, `art/orchard/`). An L-shaped
- * 8 x 8 grid with its front corner cut, at three heights: ground (0) on both arms of the L, an
- * L-shaped terrace (14) for i, j <= 4, and the top terrace (28), a 2 x 2 under the big old fruit
- * tree with its swing. Fruit trees stand in rows on the right arm; the path climbs the left one from
- * the Rose Bed's bridge. The spots are the catalog's (`catalog.ts`, `ORCHARD`).
+ * The Orchard island: the walled Orchard (`art/worlds/picks.ts`, approved by Michael 2026-12-13;
+ * plan `docs/plans/2026-12-13-walled-orchard.md`). A flat 11 x 11 square, walled by its own trees:
+ * rows of fruit trees down every even line of j, the odd lines left clear so no tree stands in front
+ * of another (rule 8). Two paths cross at the well in the middle: one along j = 5 from the far landing
+ * (the bridge on to the Glade, on the back-left face) to the right-hand cliff, one along i = 5 from
+ * the gate (where the Rose Bed's bridge lands, on the front-left face). The swing tree stands on a
+ * low terrace in the left corner, a windmill in each of the other three. The spots are the catalog's
+ * (`catalog.ts`, `ORCHARD`).
  */
 
-const CUT = (i: number, j: number): boolean => i >= 5 && j >= 5;
-const height = (i: number, j: number): number => (i <= 1 && j <= 1 ? 28 : i <= 4 && j <= 4 ? 14 : 0);
+const N = 11;
+const height = (i: number, j: number): number => (i <= 2 && j >= 9 ? 14 : 0);
 const tile = tileAt(height);
-const bed = (id: string, cells: readonly (readonly [number, number])[]): SpotDef => bedSpot(id, cells, tile, { id: 'berry', name: 'Strawberry bed' });
+type Cell = readonly [number, number];
+const bed = (id: string, cells: readonly Cell[]): SpotDef => bedSpot(id, cells, tile, { id: 'berry', name: 'Strawberry bed' });
 
-/** A row of fruit trees: apples, pears or plums, `first` offered first. */
-function row(id: string, at: readonly (readonly [number, number])[], first: 'apple' | 'pear' | 'plum'): SpotDef {
+// The paths: the cross path, the long path and the step up to the stairs.
+const PATH: readonly Cell[] = [
+  ...Array.from({ length: N }, (_, i): Cell => [i, 5]),
+  ...Array.from({ length: N - 1 }, (_, k): Cell => [5, k + 1]).filter(([, j]) => j !== 5),
+  [4, 9],
+];
+const GATE: Cell = [5, 10];
+// (1, 6) is a stone, not a tree, so nothing tall stands in front of the far landing at (0, 5) (rule 8).
+const STONES: readonly Cell[] = [[6, 8], [4, 6], [6, 4], [4, 2], [1, 6]];
+const LAMPS: readonly Cell[] = [[4, 8], [6, 6], [6, 2], [2, 4]];
+const WINDMILLS: readonly Cell[] = [[0, 0], [10, 0], [10, 10]];
+const FRIEND: Cell = [3, 10];
+/** The bunting hangs between two trees of the front row, its spot on the tile between them. */
+const BUNTING = { from: { i: 6, j: 10 }, to: { i: 8, j: 10 } };
+const BUNTING_AT: Cell = [(BUNTING.from.i + BUNTING.to.i) / 2, BUNTING.to.j];
+/** The single pieces, each on a tree line in place of a tree. */
+const PIECE = {
+  well: [5, 5], hives: [1, 8], cart: [3, 8], arbor: [8, 8], scarecrow: [3, 4], oldPear: [8, 4],
+  picnic: [9, 8], border: [10, 6], cider: [8, 2], landing: [0, 5],
+} as const satisfies Record<string, Cell>;
+const BEDS = { 'patch-1': [[1, 2], [2, 2]], 'patch-2': [[7, 6], [8, 6]], 'patch-3': [[7, 0], [8, 0]] } as const satisfies Record<string, readonly Cell[]>;
+
+const key = ([i, j]: Cell) => `${i},${j}`;
+/** Every tile a tree may not take: the terrace, the paths and whatever else stands on a tree line. */
+const TAKEN = new Set([
+  ...PATH, GATE, ...STONES, ...LAMPS, ...WINDMILLS, FRIEND, BUNTING_AT, ...Object.values(PIECE), ...Object.values(BEDS).flat(),
+].map(key));
+/** A row spot's trees: every free tile on its lines (even lines of j). */
+const lineTrees = (lines: readonly number[]): Cell[] =>
+  lines.flatMap((j) => Array.from({ length: N }, (_, i): Cell => [i, j])).filter(([i, j]) => height(i, j) === 0 && !TAKEN.has(key([i, j])));
+
+/** A row of fruit trees, two lines of them: apples, pears or plums, `first` offered first. */
+function row(id: string, lines: readonly number[], first: 'apple' | 'pear' | 'plum'): SpotDef {
   const kinds = { apple: ['Apples', 'fruit-tree'], pear: ['Pears', 'pear-tree'], plum: ['Plums', 'plum-tree'] } as const;
   const order = [first, ...(['apple', 'pear', 'plum'] as const).filter((k) => k !== first)];
+  const at = lineTrees(lines);
   const [i, j] = at[0]!;
   return { id, at: { i, j }, size: 1, looks: order.map((k) => one(k, kinds[k][0], at.map(([a, b]) => prop(kinds[k][1], a, b, 0.6, { scale: 0.9, variant: (a * 5 + b * 7) % 9 })))) };
 }
+const single = (id: string, at: Cell, looks: readonly Look[]): SpotDef => ({ id, at: { i: at[0], j: at[1] }, size: 1, looks });
+const piece = (kind: Prop['kind'], [i, j]: Cell, extra: Partial<Prop> = {}) => prop(kind, i, j, 0.6, extra);
+/** A path look: the path's tiles, and the gate the Rose Bed's bridge lands at. */
+const path = (id: string, name: string): Look => ({ ...pathLook(id, name, PATH, tile), props: [piece('gate', GATE, { u: 0.6, v: 0.6, scale: 0.8 })] });
 
-// The path on the ground; the stairs bring the path tiles between and above their flights with them.
-const PATH = [[1, 7], [1, 6], [1, 5]] as const;
 export const ORCHARD_ISLAND: Island = {
   id: 'orchard',
   area: 'Orchard',
   world: 'orchard',
-  tiles: ground(8, CUT, height),
-  // Burrow doors (one in the hero's terrace wall, two in the L terrace's) and the fixed windows and arches.
+  tiles: ground(N, () => false, height),
+  // The burrow door in the terrace's wall, and fixed windows and arches in the outer cliffs.
   faces: [
-    { i: 1, j: 0, side: 'R', kind: 'door' }, { i: 4, j: 1, side: 'R', kind: 'door' }, { i: 3, j: 4, side: 'L', kind: 'door' },
-    { i: 0, j: 1, side: 'L', kind: 'window' }, { i: 1, j: 1, side: 'R', kind: 'window' },
-    { i: 4, j: 0, side: 'R', kind: 'arch' }, { i: 4, j: 4, side: 'R', kind: 'window' }, { i: 0, j: 4, side: 'L', kind: 'window' }, { i: 2, j: 4, side: 'L', kind: 'arch' },
-    { i: 7, j: 3, side: 'R', kind: 'window' }, { i: 4, j: 6, side: 'R', kind: 'arch' }, { i: 0, j: 7, side: 'L', kind: 'window' },
+    { i: 2, j: 10, side: 'R', kind: 'door' },
+    { i: 0, j: 10, side: 'L', kind: 'window' }, { i: 8, j: 10, side: 'L', kind: 'arch' }, { i: 3, j: 10, side: 'L', kind: 'arch' },
+    { i: 10, j: 3, side: 'R', kind: 'arch' }, { i: 10, j: 7, side: 'R', kind: 'window' },
   ],
   stairs: [],
-  // Free and always there: the hero, spanning the top terrace.
-  props: [prop('swing-tree', 1, 1, 0.7, { u: 0.1, v: 0.1 })],
-  // One per chapter (6 to 10), climbing beside the path from its foot to the terrace.
-  stones: [{ i: 2, j: 7 }, { i: 0, j: 7 }, { i: 2, j: 5 }, { i: 2, j: 3 }, { i: 2, j: 1 }],
-  // The hedgehog, at the door by the hives, once the Orchard is finished (Michael, 2026-12-11).
-  friend: prop('hedgehog', 3, 5, 0.2, { u: 0.5, v: 0.25, scale: 0.9 }),
+  // Free and always there: the hero, spanning the terrace's back 2 x 2.
+  props: [prop('swing-tree', 1, 10, 0.7, { u: 0.1, v: 0.1 })],
+  // Beside the swing tree, a little above its terrace (where the Rose Bed has Pip by the cottage).
+  pip: { i: 0.5, j: 10.8, z: 33 },
+  // One per chapter (6 to 10), beside the paths from the gate, the last by the far landing.
+  stones: STONES.map(([i, j]) => ({ i, j })),
+  // The hedgehog, at the terrace's burrow door, once the Orchard is finished (Michael, 2026-12-11).
+  friend: piece('hedgehog', FRIEND, { sub: 0.2, u: 0.25, v: 0.5, scale: 0.9 }),
   spots: [
-    { id: 'path', at: { i: 1, j: 6 }, size: 1, looks: [pathLook('flagstones', 'Flagstones', PATH, tile), pathLook('bark', 'Bark chips', PATH, tile), pathLook('clover', 'Clover', PATH, tile)] },
-    { id: 'well', at: { i: 6, j: 2 }, size: 1, looks: [one('stone', 'Stone well', [prop('well', 6, 2)])] },
-    { id: 'lamps', at: { i: 0, j: 6 }, size: 1, looks: [one('round', 'Round lamps', ([[0, 6], [2, 6], [0, 4], [2, 4]] as const).map(([i, j]) => prop('lamp', i, j, 0.7, { scale: 0.95 })))] },
-    { id: 'stairs', at: { i: 1, j: 4 }, size: 1, looks: [{ id: 'stone', name: 'Stone', tiles: [tile(1, 3, 'path'), tile(1, 1, 'path')], stairs: [{ i: 1, j: 4, axis: 'j', z0: 0, z1: 14 }, { i: 1, j: 2, axis: 'j', z0: 14, z1: 28 }] }] },
-    // The far landing: where the bridge on to the next island leaves, along i.
-    {
-      id: 'landing', at: { i: 0, j: 2 }, size: 1,
-      looks: [
-        one('plank', 'Plank landing', [prop('landing-planks', 0, 2, 0.05, { u: 0.35, turn: true })]),
-        one('stone', 'Stone landing', [prop('landing-stone', 0, 2, 0.05, { u: 0.35, turn: true })]),
-      ],
-    },
-    row('row-1', [[5, 0], [5, 2]], 'apple'),
-    bed('patch-1', [[3, 2], [4, 2], [3, 3], [4, 3]]),
-    row('row-2', [[7, 0], [7, 2]], 'pear'),
-    bed('patch-2', [[3, 6], [4, 6], [3, 7], [4, 7]]),
-    { id: 'hives', at: { i: 4, j: 4 }, size: 1, looks: [one('skeps', 'Straw skeps', [prop('hives', 4, 4)])] },
-    { id: 'cart', at: { i: 2, j: 2 }, size: 1, looks: [one('cart', 'Apple cart', [prop('cart', 2, 2)])] },
-    { id: 'arbor', at: { i: 0, j: 3 }, size: 1, looks: [one('grape', 'Grape arbor', [prop('arbor', 0, 3)])] },
-    { id: 'wall-1', at: { i: 5, j: 3 }, size: 1, looks: [wallLook(4, 3, 'R')] },
-    { id: 'scarecrow', at: { i: 6, j: 1 }, size: 1, looks: [one('scarecrow', 'Scarecrow', [prop('scarecrow', 6, 1)])] },
-    { id: 'old-pear', at: { i: 4, j: 5 }, size: 1, looks: [one('pear', 'Old pear', [prop('pear-tree', 4, 5, 0.6, { scale: 1.2, variant: 4 })]), one('round', 'Round tree', [prop('round-tree', 4, 5, 0.6, { scale: 1.2 })])] },
-    bed('patch-3', [[4, 0], [4, 1]]),
-    { id: 'picnic', at: { i: 0, j: 5 }, size: 1, looks: [one('picnic', 'Picnic', [prop('picnic', 0, 5, 0.3)]), one('bench', 'Bench and cat', [prop('bench', 0, 5)])] },
-    row('row-3', [[5, 4], [7, 4]], 'plum'),
-    { id: 'wall-2', at: { i: 7, j: 1 }, size: 1, looks: [wallLook(7, 1, 'R')] },
-    { id: 'border', at: { i: 6, j: 4 }, size: 1, looks: [one('fence', 'Picket fence', [prop('fence', 6, 4, 0.8)]), one('hedge', 'Low hedge', [prop('hedge', 6, 4, 0.6)])] },
-    { id: 'windmill', at: { i: 3, j: 0 }, size: 1, looks: [one('mill', 'Windmill', [prop('windmill', 3, 0, 0.6, { scale: 0.85 })])] },
-    { id: 'cider', at: { i: 3, j: 1 }, size: 1, looks: [one('press', 'Cider press', [prop('cider-press', 3, 1, 0.6, { scale: 0.75 })])] },
-    { id: 'bunting', at: { i: 6, j: 0 }, size: 1, looks: [{ id: 'flags', name: 'Bunting', lanterns: { from: { i: 5, j: 0 }, to: { i: 7, j: 0 }, lift: 36, order: 8.5, kind: 'bunting' } }] },
+    single('path', [5, 7], [path('flagstones', 'Flagstones'), path('bark', 'Bark chips'), path('clover', 'Clover')]),
+    single('well', PIECE.well, [one('stone', 'Stone well', [piece('well', PIECE.well)])]),
+    single('lamps', LAMPS[0]!, [one('round', 'Round lamps', LAMPS.map((c) => piece('lamp', c, { sub: 0.7, scale: 0.95 })))]),
+    single('stairs', [3, 9], [{ id: 'stone', name: 'Stone', tiles: [tile(2, 9, 'path')], stairs: [{ i: 3, j: 9, axis: 'i', z0: 0, z1: 14 }] }]),
+    // The far landing: where the bridge on to the Glade leaves, along i.
+    single('landing', PIECE.landing, [
+      one('plank', 'Plank landing', [piece('landing-planks', PIECE.landing, { sub: 0.05, u: 0.35, turn: true })]),
+      one('stone', 'Stone landing', [piece('landing-stone', PIECE.landing, { sub: 0.05, u: 0.35, turn: true })]),
+    ]),
+    row('row-1', [10, 8], 'apple'),
+    bed('patch-1', BEDS['patch-1']),
+    row('row-2', [6, 4], 'pear'),
+    bed('patch-2', BEDS['patch-2']),
+    single('hives', PIECE.hives, [one('skeps', 'Straw skeps', [piece('hives', PIECE.hives)])]),
+    single('cart', PIECE.cart, [one('cart', 'Apple cart', [piece('cart', PIECE.cart)])]),
+    single('arbor', PIECE.arbor, [one('grape', 'Grape arbor', [piece('arbor', PIECE.arbor)])]),
+    single('wall-1', [2, 10], [wallLook(2, 10, 'L')]),
+    single('scarecrow', PIECE.scarecrow, [one('scarecrow', 'Scarecrow', [piece('scarecrow', PIECE.scarecrow)])]),
+    single('old-pear', PIECE.oldPear, [
+      one('pear', 'Old pear', [piece('pear-tree', PIECE.oldPear, { scale: 1.2, variant: 4 })]),
+      one('round', 'Round tree', [piece('round-tree', PIECE.oldPear, { scale: 1.2 })]),
+    ]),
+    bed('patch-3', BEDS['patch-3']),
+    single('picnic', PIECE.picnic, [one('picnic', 'Picnic', [piece('picnic', PIECE.picnic, { sub: 0.3 })]), one('bench', 'Bench and cat', [piece('bench', PIECE.picnic)])]),
+    row('row-3', [2, 0], 'plum'),
+    single('wall-2', [10, 9], [wallLook(10, 9, 'R')]),
+    single('border', PIECE.border, [one('fence', 'Picket fence', [piece('fence', PIECE.border, { sub: 0.8 })]), one('hedge', 'Low hedge', [piece('hedge', PIECE.border)])]),
+    single('windmill', WINDMILLS[2]!, [one('mill', 'Three windmills', WINDMILLS.map((c) => piece('windmill', c)))]),
+    single('cider', PIECE.cider, [one('press', 'Cider press', [piece('cider-press', PIECE.cider, { scale: 0.75 })])]),
+    // Drawn just after the nearer tree it hangs from.
+    single('bunting', BUNTING_AT, [{ id: 'flags', name: 'Bunting', lanterns: { ...BUNTING, lift: 36, order: BUNTING.to.i + BUNTING.to.j + 1.5, kind: 'bunting' } }]),
   ],
 };
 
@@ -88,4 +128,5 @@ export const MYSTERY_ISLET: Island = {
   props: [],
   stones: [],
   spots: [],
+  pip: { i: 1.5, j: 1.6, z: 27 },
 };

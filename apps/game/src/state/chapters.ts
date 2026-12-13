@@ -57,7 +57,7 @@ const LINES: Readonly<Record<string, string>> = {
   c7: 'Corners and moves ahead together: you followed the light around every bend.',
   c8: 'Two bushes at once, round a corner: nothing in the orchard hides from you now.',
   c9: 'Bigger orchard beds, every trick in play, and not one tile left dark.',
-  c10: 'The whole Orchard is glowing. Every trick you learned here, you used.',
+  c10: 'The whole Orchard is glowing, and the bridge to the Mushroom Glade is waiting.',
   c11: 'A mushroom counts only its four side tiles, and now you read them at a glance.',
   c12: 'Mushrooms and bushes side by side: you read each one by its own rule.',
   c13: 'Crescent glades and mushrooms together: the light found every curve.',

@@ -24,15 +24,30 @@ declare global {
 
 const { startingCoins, freeHints, hintsPerAd } = PLAYER_CONFIG.economy;
 const economy = PLAYER_CONFIG.economy;
-const tiers = new Map((JSON.parse(readFileSync(join(import.meta.dirname, '../../../levels/launch.json'), 'utf8')) as { levels: { id: string; tier: number }[] }).levels.map((l) => [l.id, l.tier]));
+/** Launch-pack levels by id: their tier, and their pieces (a mushroom is `[row, col, number]`). */
+const launchLevels = new Map((JSON.parse(readFileSync(join(import.meta.dirname, '../../../levels/launch.json'), 'utf8')) as {
+  levels: { id: string; w: number; tier: number; twists?: { mushrooms?: [number, number, number][] } }[];
+}).levels.map((l) => [l.id, l]));
+/** A launch level's mushroom cells. */
+const mushroomsOf = (id: string): number[] => {
+  const l = launchLevels.get(id)!;
+  return (l.twists?.mushrooms ?? []).map(([r, c]) => r * l.w + c);
+};
 /** What solving this garden pays by its difficulty (before any leaf). */
-const payOf = (id: string): number => solvePay(economy, tiers.get(id));
+const payOf = (id: string): number => solvePay(economy, launchLevels.get(id)?.tier);
 
 /** Every launch opens on the home screen: press its button to carry on into the garden. */
 async function pastHome(page: Page): Promise<void> {
   await page.locator('.ff-home:not([hidden]) .ff-home-go').click();
   await page.waitForFunction(() => window.__ff?.level() != null);
 }
+
+/**
+ * How long the home's first show may take: drawing the whole chain's baked islands runs 5 to 7 s at
+ * 1280 px in this headless Chromium's software rendering (as before the walled Orchard), past the
+ * default 5 s under parallel load. On a real device it is a performance question, not this test's.
+ */
+const HOME_SHOW = 15_000;
 
 async function open(page: Page): Promise<void> {
   await page.goto('/');
@@ -109,6 +124,23 @@ async function solveByTaps(page: Page): Promise<void> {
     await page.waitForTimeout(200);
   }
   await expect.poll(async () => (await level(page)).solved).toBe(true);
+}
+
+/**
+ * Place one firefly on the board by a real tap, as a player would, and wait until it is there. A
+ * tap that lands while the board is still moving (a late layout on a slow CI machine) misses its
+ * tile; it is aimed afresh and tried again, so a test that leaves a firefly behind really has one.
+ */
+async function placeByTap(page: Page, cell: number): Promise<void> {
+  for (let tries = 0; tries < 3; tries++) {
+    const now = await level(page);
+    if (now.placed.includes(cell)) return;
+    // A stray tap may have crossed the tile out instead: one more tap clears it.
+    if (now.marks.includes(cell)) await tapCell(page, cell);
+    await tapCell(page, cell);
+    await page.waitForTimeout(150);
+  }
+  await expect.poll(async () => (await level(page)).placed).toContain(cell);
 }
 
 /** Answer cells the player places (lanterns are already on the board and can't be tapped). */
@@ -437,8 +469,7 @@ test('a retry left waiting behind the island keeps its fireflies through today\'
   }, { ids: [...ch1!, ...ch2!.slice(0, 2)], id: ch2![2]! });
   await expect.poll(async () => (await level(page)).id).toBe(ch2![2]);
   await page.evaluate(() => document.fonts.ready);
-  await tapCell(page, (await level(page)).answer[0]!);
-  await expect.poll(async () => (await level(page)).placed.length).toBe(1);
+  await placeByTap(page, (await level(page)).answer[0]!);
   // Left with a firefly on it: parked. The path serves a breather, then the retry, fireflies and all.
   await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
   await expect(page.locator('.ff-island')).toBeVisible();
@@ -485,7 +516,7 @@ test('the daily garden: offered once chapter 1 glows, kept mid-play in its own s
   await page.evaluate((id) => window.__ff.openLevel(id), chapters[1]![0]!);
   await expect.poll(async () => (await level(page)).id).toBe(chapters[1]![0]);
   await page.evaluate(() => document.fonts.ready);
-  await tapCell(page, (await level(page)).answer[0]!);
+  await placeByTap(page, (await level(page)).answer[0]!);
   // Saved as the current board; the island opens over it after a reload.
   await page.waitForTimeout(400);
   await page.reload();
@@ -497,7 +528,7 @@ test('the daily garden: offered once chapter 1 glows, kept mid-play in its own s
   await expect.poll(async () => (await level(page)).id).toBe(dailyOn('2026-12-11'));
   await expect(page.locator('.ff-title')).toHaveText("Today's garden");
   await expect(page.locator('.ff-chapter-label')).toContainText('The Rose Bed');
-  await tapCell(page, (await level(page)).answer[0]!);
+  await placeByTap(page, (await level(page)).answer[0]!);
   await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
   await expect(daily).toHaveAccessibleName("Back to today's garden");
   await page.waitForTimeout(400);
@@ -561,7 +592,7 @@ test('a daily left from yesterday gives way to today\'s, and a clock moved back 
   await daily.click();
   await expect.poll(async () => (await level(page)).id).toBe(dailyOn('2026-12-11'));
   await page.evaluate(() => document.fonts.ready);
-  await tapCell(page, (await level(page)).answer[0]!);
+  await placeByTap(page, (await level(page)).answer[0]!);
   await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
   await page.waitForTimeout(400);
   // After midnight yesterday's board is gone: today's garden starts fresh.
@@ -673,7 +704,7 @@ test('planting on the Orchard: its own spots open by its own chapters, a piece i
   await page.locator('.ff-home-sprout').click();
   await mill.locator('button').click();
   const sheet = page.locator('.ff-plant');
-  await expect(sheet.locator('.ff-sheet-title')).toHaveText('The windmill');
+  await expect(sheet.locator('.ff-sheet-title')).toHaveText('The windmills');
   await sheet.locator('.ff-plant-go').click();
   await expect(sheet).toBeHidden();
   await expect(mill).toHaveCount(0);
@@ -1263,7 +1294,7 @@ test('opening lines: the first garden teaches the goal, a chapter\'s first garde
 
 test('a garden left unfinished is marked waiting in the chapter list, which takes the card\'s place, and is back on a reload', async ({ page }) => {
   await open(page);
-  await tapCell(page, (await level(page)).answer[0]!);
+  await placeByTap(page, (await level(page)).answer[0]!);
   await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
   await expect(page.locator('.ff-island')).toBeVisible();
   // The chapter list opens as a sheet in the card's place on a phone (B9), not stacked under it.
@@ -1328,8 +1359,8 @@ test('the build\'s last chapter ends on the ending card, then the finished islan
   await expect(go).toContainText("Today's garden");
   await expect(go).toBeFocused();
   await expect(page.locator('.ff-home-daily')).toBeHidden();
-  // The home is on the last island (the Orchard): its five stones, all lit.
-  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
+  // The home is on the last island (the Mushroom Glade): its five stones, all lit.
+  await expect(page.locator('.ff-home-title')).toHaveText('The Mushroom Glade');
   await expect(page.locator('.ff-island-stone-item[data-state="lit"]')).toHaveCount(5);
   // Today's garden from the main button; solved, the button waits for tomorrow and focus goes to Settings.
   await go.click();
@@ -1343,40 +1374,51 @@ test('the build\'s last chapter ends on the ending card, then the finished islan
   await expect(page.locator('.ff-island-gear')).toBeFocused();
 });
 
-test('finishing the Rose Bed: Build the bridge plays the world flight, the home opens on the Orchard, and Continue opens chapter 6', async ({ page }) => {
-  await open(page);
+/**
+ * Finish the last garden of chapter `index` (0-based; every earlier garden marked solved), then
+ * press the card's Build the bridge: the world flight plays and the home opens afresh on `island`,
+ * its first stone the next chapter, and a reload opens there again with nothing flying.
+ */
+async function buildTheBridge(page: Page, index: number, island: string, bridgeWords: string): Promise<string[][]> {
   const chapters = await page.evaluate(() => window.__ff.chapters());
-  const c5 = chapters[4]!, last = c5[c5.length - 1]!;
+  const done = chapters[index]!, last = done[done.length - 1]!;
   await page.evaluate(({ ids, id }) => {
     window.__ff.markSolved(ids);
     window.__ff.openLevel(id);
-  }, { ids: [...chapters.slice(0, 4).flat(), ...c5.slice(0, -1)], id: last });
+  }, { ids: [...chapters.slice(0, index).flat(), ...done.slice(0, -1)], id: last });
   await expect.poll(async () => (await level(page)).id).toBe(last);
   await solveByTaps(page);
   await page.locator('.ff-complete-next').click();
   const card = page.locator('.ff-chapter-card');
-  await expect(card).toContainText('Chapter 5 complete');
-  await expect(card).toContainText('bridge to the Orchard');
+  await expect(card).toContainText(`Chapter ${index + 1} complete`);
+  await expect(card).toContainText(bridgeWords);
   const go = page.locator('.ff-chapter-go');
   await expect(go).toHaveText(/Build the bridge/);
   const home = page.locator('.ff-home');
-  await expect(page.locator('.ff-home-title')).toHaveText('The Rose Bed');
   await go.click();
   await expect(home).toHaveAttribute('data-world-flight', 'flying');
-  // The fireflies land and the home opens afresh on the Orchard, its first stone the chapter in play.
-  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard', { timeout: 10_000 });
+  // The fireflies land and the home opens afresh on the next island, its first stone the chapter in play.
+  await expect(page.locator('.ff-home-title')).toHaveText(island, { timeout: 10_000 });
   await expect(page.locator('.ff-island-stone')).toHaveCount(5);
-  await expect(page.locator('.ff-island-stone').first()).toHaveAccessibleName('Chapter 6: 0 of 10 · you are here');
-  await expect(page.locator('.ff-home-go')).toContainText('Chapter 6');
+  const next = chapters[index + 1]!;
+  await expect(page.locator('.ff-island-stone').first()).toHaveAccessibleName(`Chapter ${index + 2}: 0 of ${next.length} · you are here`);
+  await expect(page.locator('.ff-home-go')).toContainText(`Chapter ${index + 2}`);
   await expect(page.locator('.ff-home-go')).toBeFocused();
   expect(await home.evaluate((el) => (el as HTMLElement).inert)).toBe(false);
-  // Seen once: a reload opens on the Orchard, and nothing flies.
+  // Seen once: a reload opens on the new island, and nothing flies.
   await page.reload();
-  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
+  await expect(page.locator('.ff-home-title')).toHaveText(island);
   await page.waitForTimeout(600);
   await expect(home).not.toHaveAttribute('data-world-flight', /.*/);
   // Until one of its gardens glows, the card's news is the new island.
   await expect(page.locator('.ff-home-news')).toHaveText('A new island!');
+  return chapters;
+}
+
+test('finishing the Rose Bed: Build the bridge plays the world flight, the home opens on the Orchard, and Continue opens chapter 6', async ({ page }) => {
+  await open(page);
+  // Before the flight, the home is on the Rose Bed.
+  const chapters = await buildTheBridge(page, 4, 'The Orchard', 'bridge to the Orchard');
   await pastHome(page);
   expect((await level(page)).id).toBe(chapters[5]![0]);
 });
@@ -1456,6 +1498,61 @@ test('a shaped garden plays like any other: solved by taps, a hint never crosses
   expect(after.crossed.some((c) => voids.includes(c))).toBe(false);
   await solveByTaps(page);
   await expect(page.locator('.ff-complete-next')).toBeVisible();
+});
+
+test('the mushroom: its first garden glows on the four side tiles only, keeps the card\'s height, and solves by taps; elsewhere a hint that names one lights its glow', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await open(page);
+  const height = () => page.locator('.ff-status').evaluate((el) => el.getBoundingClientRect().height);
+  const plain = await height();
+  const areas = await page.evaluate(() => window.__ff.areas());
+  const glade = (await page.evaluate(() => window.__ff.chapters()))[areas.indexOf('Mushroom Glade')]!;
+  const lesson = glade[0]!;
+  await page.evaluate((id) => window.__ff.openLevel(id), lesson);
+  await expect.poll(async () => (await level(page)).id).toBe(lesson);
+  await page.evaluate(() => document.fonts.ready);
+  // It opens on the mushroom's teaching line, in the same card.
+  await expect(page.locator('.ff-status-title')).toHaveText('New: mushrooms');
+  expect(await height()).toBe(plain);
+  // Every mushroom glows, on itself and its four side tiles (those that are garden), never a diagonal.
+  const l = await level(page);
+  const garden = new Set([...l.paths, ...l.locked]);
+  const mushrooms = mushroomsOf(lesson);
+  expect(mushrooms.length).toBeGreaterThan(0);
+  // Neighbours by (rows, columns) step that are garden, never wrapping round a row's end.
+  const across = (m: number, dc: number) => (m % l.w) + dc >= 0 && (m % l.w) + dc < l.w;
+  const near = (m: number, steps: [number, number][]) => steps.filter(([, dc]) => across(m, dc)).map(([dr, dc]) => m + dr * l.w + dc).filter((c) => garden.has(c));
+  const sides = (m: number) => near(m, [[-1, 0], [1, 0], [0, -1], [0, 1]]);
+  // As the board draws it: a mushroom glows with each garden side tile it has.
+  const expected = [...new Set(mushrooms.flatMap((m) => (sides(m).length ? [m, ...sides(m)] : [])))].sort((a, b) => a - b);
+  expect(l.glowing).toEqual(expected);
+  const diagonals = mushrooms.flatMap((m) => near(m, [[-1, -1], [-1, 1], [1, -1], [1, 1]])).filter((c) => !expected.includes(c));
+  expect(diagonals.length, 'the lesson garden has a diagonal tile that must stay dark').toBeGreaterThan(0);
+  // A tap on a mushroom is not a move.
+  await tapCell(page, mushrooms[0]!);
+  expect((await level(page)).canUndo).toBe(false);
+  await solveByTaps(page);
+  await expect(page.locator('.ff-complete-next')).toBeVisible();
+  // A solved garden has nothing left to teach: the glow goes.
+  await expect.poll(async () => (await level(page)).glowing).toEqual([]);
+
+  // On chapter 11's other gardens nothing glows until a hint's reason names a mushroom.
+  let named = false;
+  for (const id of glade.slice(1)) {
+    await page.evaluate((i) => window.__ff.openLevel(i), id);
+    await expect.poll(async () => (await level(page)).id).toBe(id);
+    expect((await level(page)).glowing).toEqual([]);
+    await page.getByRole('button', { name: /^Hint/ }).click();
+    await expect.poll(async () => (await level(page)).hints).toBe(1);
+    const words = `${await page.locator('.ff-status-title').textContent()} ${await page.locator('.ff-status-sub').textContent()}`;
+    if (!/mushroom/i.test(words)) continue;
+    expect(await height()).toBe(plain);
+    const glowing = (await level(page)).glowing;
+    expect(glowing.some((c) => mushroomsOf(id).includes(c)), `a hint saying "${words}" lights its mushroom`).toBe(true);
+    named = true;
+    break;
+  }
+  expect(named, 'some garden of chapter 11 opens on a hint that names a mushroom').toBe(true);
 });
 
 test('every voice makes a sound and none clips (rendered offline)', async ({ page }) => {
@@ -1657,29 +1754,18 @@ test('the garden journal: a page per chapter with its seal and pressed gardens, 
   await expect(journal).toBeHidden();
 });
 
-test('after the Orchard the Glade plays before its island is built: Continue opens chapter 11, which teaches the mushroom', async ({ page }) => {
+test('finishing the Orchard: Build the bridge flies on to the Mushroom Glade, and Continue opens chapter 11, which teaches the mushroom', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await open(page);
-  const chapters = await page.evaluate(() => window.__ff.chapters());
   const glade = (await page.evaluate(() => window.__ff.areas())).indexOf('Mushroom Glade');
-  await page.evaluate((ids) => window.__ff.markSolved(ids), chapters.slice(0, glade).flat());
-  await page.reload();
-  // No Glade island yet (slice A5): the home stays on the Orchard, every stone lit, and nothing flies.
-  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
-  await expect(page.locator('.ff-home')).not.toHaveAttribute('data-world-flight', /.*/);
-  await expect(page.locator('.ff-island-stone-item[data-state="lit"]')).toHaveCount(5);
-  // Once chapter 10's flight is seen, the home is still the Orchard: it never calls the Glade a new island.
-  await page.waitForTimeout(600);
-  await page.reload();
-  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
-  await expect(page.locator('.ff-home-news')).toBeHidden();
-  await page.locator('.ff-home:not([hidden]) .ff-home-go').click();
-  await expect.poll(async () => (await level(page)).id).toBe(chapters[glade]![0]);
+  const chapters = await buildTheBridge(page, glade - 1, 'The Mushroom Glade', 'bridge to the Mushroom Glade');
+  // Nothing to plant on the Glade yet (its slice C).
+  await expect(page.locator('.ff-island-spot-item')).toHaveCount(0);
+  await pastHome(page);
+  expect((await level(page)).id).toBe(chapters[glade]![0]);
   // Its first garden opens on the mushroom's teaching line, in the status card's own height.
   await expect(page.locator('.ff-status-title')).toHaveText('New: mushrooms');
   await expect(page.locator('.ff-status-sub')).toContainText('four side tiles');
-  await solveByTaps(page);
-  await expect(page.locator('.ff-complete')).toBeVisible();
 });
 
 test('the island shows its chapters on a small phone: a stone each, lit up to the chapter in play, the list whole', async ({ page }) => {
@@ -1963,7 +2049,7 @@ test('island to island: the arrows and dots fly between islands, the island in p
   await expect(home).toHaveAttribute('data-scene', 'ready');
   const camera = () => page.evaluate(() => window.__ff.homeCamera());
   const dots = page.locator('.ff-island-nav-dot');
-  await expect(dots).toHaveCount(3);
+  await expect(dots).toHaveCount(4);
   const stone = page.locator('.ff-island-stone').first(), at = (await stone.boundingBox())!.y;
   await expect(dots.nth(0)).toHaveAttribute('data-home', '');
   await expect(dots.nth(0)).toHaveAttribute('aria-current', 'true');
@@ -1981,12 +2067,12 @@ test('island to island: the arrows and dots fly between islands, the island in p
   const nb = (await name.boundingBox())!;
   expect(nb.y + nb.height).toBeLessThanOrEqual((await page.locator('.ff-home-actions').boundingBox())!.y);
   // A long press names any dot and flies nowhere; the name in view comes back after.
-  const far = (await dots.nth(2).boundingBox())!;
+  const far = (await dots.nth(3).boundingBox())!;
   await page.mouse.move(far.x + far.width / 2, far.y + far.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(700);
   await expect(name).toHaveText('???');
-  await under(2);
+  await under(3);
   await page.mouse.up();
   await page.waitForTimeout(700);
   expect((await camera()).near).toBe(0);
@@ -2001,9 +2087,9 @@ test('island to island: the arrows and dots fly between islands, the island in p
   await page.mouse.move(far.x + far.width / 2, far.y - 120, { steps: 4 });
   await page.mouse.up();
   await expect(name).toHaveText('The Rose Bed', { timeout: 3000 });
-  await dots.nth(2).focus();
+  await dots.nth(3).focus();
   await page.keyboard.press('Enter');
-  await expect.poll(async () => (await camera()).near).toBe(2);
+  await expect.poll(async () => (await camera()).near).toBe(3);
   await page.keyboard.press('Home');
   await expect.poll(async () => (await camera()).near).toBe(0);
   await page.getByRole('button', { name: 'On up the chain' }).click();
@@ -2014,6 +2100,9 @@ test('island to island: the arrows and dots fly between islands, the island in p
   await expect(dots.nth(1)).toHaveAttribute('aria-current', 'true');
   await dots.nth(2).click();
   await expect.poll(async () => (await camera()).near).toBe(2);
+  await expect(pill).toHaveText('The Mushroom Glade Finish the Orchard to cross');
+  await dots.nth(3).click();
+  await expect.poll(async () => (await camera()).near).toBe(3);
   await expect(page.getByRole('button', { name: 'On up the chain' })).toBeDisabled();
   await expect(pill).toHaveText('??? More to come');
   // A resize while the card is a pill (a phone's address bar) fits the island around the full card,
@@ -2121,6 +2210,39 @@ test('ctrl-scroll zooms out about the cursor and settles; a pinch zooms too; the
   await ctx.close();
 });
 
+test('from the Orchard, bigger than the Rose Bed, the map still frames the whole chain on screen', async ({ page }) => {
+  await open(page);
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  await page.evaluate((ids) => window.__ff.markSolved(ids), chapters.slice(0, 6).flat());
+  await page.waitForTimeout(400);
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seen')) return;
+    sessionStorage.setItem('seen', '1');
+    const key = 'firefly-garden:progress';
+    const o = JSON.parse(localStorage.getItem(key)!) as Record<string, unknown>;
+    o.worldsSeen = ['rose-bed', 'orchard'];
+    localStorage.setItem(key, JSON.stringify(o));
+  });
+  await page.reload();
+  const home = page.locator('.ff-home');
+  await expect(home).toHaveAttribute('data-scene', 'ready');
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
+  await page.getByRole('button', { name: 'The whole chain' }).click();
+  await expect(home).toHaveAttribute('data-zoomed', 'out');
+  await expect.poll(async () => (await page.evaluate(() => window.__ff.homeCamera())).live).toBe(false);
+  // Each island's own size counts: every middle is on screen, the chain's spread centred across it.
+  const w = page.viewportSize()!.width, nav = (await page.locator('.ff-island-nav').boundingBox())!;
+  const xs: number[] = [];
+  for (const n of [0, 1, 2]) {
+    const p = (await page.evaluate((i) => window.__ff.homeIslandPoint(i), n))!;
+    expect(p.x).toBeGreaterThan(0);
+    expect(p.x).toBeLessThan(w);
+    expect(p.y).toBeLessThan(nav.y);
+    xs.push(p.x);
+  }
+  expect(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - w / 2)).toBeLessThan(w * 0.1);
+});
+
 test('under reduced motion the map button and the dots cut straight to where they go', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
@@ -2129,13 +2251,15 @@ test('under reduced motion the map button and the dots cut straight to where the
   const camera = () => page.evaluate(() => window.__ff.homeCamera());
   await page.getByRole('button', { name: 'The whole chain' }).click();
   expect((await camera()).z).toBeLessThan(0.85);
-  await page.locator('.ff-island-nav-dot').nth(1).click();
-  expect(await camera()).toEqual(expect.objectContaining({ z: 1, near: 1, live: false }));
+  const dots = page.locator('.ff-island-nav-dot');
+  const end = (await dots.count()) - 1;
+  await dots.nth(end - 1).click();
+  expect(await camera()).toEqual(expect.objectContaining({ z: 1, near: end - 1, live: false }));
   // An arrow that reaches the end of the chain hands its focus to the dot it reached.
   await page.getByRole('button', { name: 'On up the chain' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'On up the chain' })).toBeDisabled();
-  expect(await page.evaluate(() => document.activeElement === document.querySelectorAll('.ff-island-nav-dot')[2])).toBe(true);
+  expect(await page.evaluate((n) => document.activeElement === document.querySelectorAll('.ff-island-nav-dot')[n], end)).toBe(true);
   await ctx.close();
 });
 
@@ -2223,12 +2347,12 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
   test(`the home screen fits at ${size.width} × ${size.height}: caption and buttons whole, on screen, apart`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto('/');
-    await expect(page.locator('.ff-home')).toBeVisible();
+    await expect(page.locator('.ff-home')).toBeVisible({ timeout: HOME_SHOW });
     // Chapter 1 finished, so today's garden takes its row above the big button too.
     await page.waitForFunction(() => window.__ff != null);
     await page.evaluate(() => window.__ff.markSolved(window.__ff.chapters()[0]!));
     await page.reload();
-    await expect(page.locator('.ff-home-daily')).toBeVisible();
+    await expect(page.locator('.ff-home-daily')).toBeVisible({ timeout: HOME_SHOW });
     // Its flight not seen yet, so the card carries news, laid out with it.
     await expect(page.locator('.ff-home-news')).toHaveText('Chapter 1 is glowing');
     await page.evaluate(() => document.fonts.ready);

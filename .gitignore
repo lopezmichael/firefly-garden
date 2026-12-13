@@ -21,6 +21,7 @@ art/island/out/
 # Renders of the Orchard mock (art/orchard/)
 art/orchard/out/
 art/glade/*/out/
+art/worlds/out/
 art/board-look/out/
 art/ui-critique/out/
 art/ui-critique/test-results/
