@@ -364,7 +364,7 @@ as a reference if wanted. The game's renderer will be a TypeScript port.
    - **Animals:** small animals wandering the paths alongside the fireflies.
    - **Constraints:** everything stays small and slow (the Motion list in section 4), with a
      reduced-motion path. Moving pieces are drawn by the living scene rather than baked, as the
-     waterfall, smoke and frog are today. A still island must still draw no frames.
+     waterfall, smoke and frog are today, and the scene still draws only while the page is visible.
 
 ## Adding a new world: checklist
 
