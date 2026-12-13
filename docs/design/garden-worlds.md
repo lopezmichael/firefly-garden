@@ -358,6 +358,13 @@ as a reference if wanted. The game's renderer will be a TypeScript port.
    stones. The swing, well and windmill are drawn in the Orchard mock (`art/orchard/`), with a
    cider press, beehives, a scarecrow, an apple cart, a grape arbor, a picnic, a picket fence and
    bunting.
+7. **More life on each island** (Michael, 2026-12-13, for later). He wants each island to feel alive:
+   - **Pieces that move:** the windmills' sails turning, for example, and each island's own pieces
+     doing the same.
+   - **Animals:** small animals wandering the paths alongside the fireflies.
+   - **Constraints:** everything stays small and slow (the Motion list in section 4), with a
+     reduced-motion path. Moving pieces are drawn by the living scene rather than baked, as the
+     waterfall, smoke and frog are today. A still island must still draw no frames.
 
 ## Adding a new world: checklist
 
