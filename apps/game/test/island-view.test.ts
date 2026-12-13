@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { grownSpots, ROSE_BED } from '../src/state/island/catalog.ts';
 import { ROSE_BED_ISLAND } from '../src/state/island/rose-bed.ts';
 import { fullyPlanted, resolveIsland } from '../src/state/island/types.ts';
-import type { Planted } from '../src/state/island/types.ts';
+import type { Island, Planted } from '../src/state/island/types.ts';
 import { CONTENT, fireflyAnchors, MAX_FIREFLIES, MIN_ZOOM, placeIsland } from '../src/view/island/fit.ts';
 import { drawIsland, drawPieces, ISLAND_FRAME } from '../src/view/island/island.ts';
 import { pieceBox, pieceIsland } from '../src/view/island/thumb.ts';
@@ -65,6 +65,34 @@ describe('the island renderer (view/island)', () => {
     expect(two.size).toBeGreaterThan(0);
     const empty = drawIsland(resolveIsland(ROSE_BED_ISLAND, new Map()));
     expect(empty.some((s) => !isGlow(s) && s.fill === 'isle-cap')).toBe(true);
+  });
+
+  it('draws an overhang over open air: no plinth under it, the wall behind it running down past it, its shadow on that wall', () => {
+    const island: Island = { ...ROSE_BED_ISLAND, tiles: [{ i: 0, j: 0, e: 42, kind: 'grass' }, { i: 0, j: 1, e: 28, kind: 'grass', under: 18 }], faces: [], stairs: [], props: [], stones: [], spots: [] };
+    const shapes = drawIsland(resolveIsland(island, new Map()));
+    const svg = toSvg(shapes, () => '#000000', ISLAND_FRAME.w, ISLAND_FRAME.h);
+    expect(svg).not.toMatch(/NaN|undefined|Infinity/);
+    // The column's left wall (at j = 1) reaches the slab's foot, -16, not the ledge's top, 28.
+    const { ox, oy } = ISLAND_FRAME;
+    const pt = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+    const foot = pt(ox - 20, oy + 10 + 16);
+    expect(shapes.some((x) => !isGlow(x) && x.fill === 'world-rose-side' && x.d.includes(foot))).toBe(true);
+    // One plinth under the column only: its left face spans j = 1, as if the ledge weren't there.
+    const plinth = shapes.filter((x) => !isGlow(x) && x.fill?.startsWith('world-rose-plinth'));
+    expect(plinth.some((x) => !isGlow(x) && x.d.includes(foot))).toBe(true);
+    expect(plinth.some((x) => !isGlow(x) && x.d.includes(pt(ox - 40, oy + 20 + 16)))).toBe(false);
+    // Its shadow, under the slab (18 down to 8) on the column's wall.
+    expect(shapes.some((x) => !isGlow(x) && x.fill === 'world-rose-line' && x.opacity === 0.22 && x.d.includes(pt(ox - 20, oy + 10 - 18)))).toBe(true);
+  });
+
+  it('draws a lower ledge\'s whole slab beside a higher ledge, its own wall stopping at its underside', () => {
+    const island: Island = { ...ROSE_BED_ISLAND, tiles: [{ i: 0, j: 0, e: 56, kind: 'grass' }, { i: 1, j: 0, e: 28, kind: 'grass', under: 21 }, { i: 1, j: 1, e: 42, kind: 'grass', under: 35 }], faces: [], stairs: [], props: [], stones: [], spots: [] };
+    const shapes = drawIsland(resolveIsland(island, new Map()));
+    const { ox, oy } = ISLAND_FRAME;
+    const pt = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+    // The low ledge (1, 0)'s left face at j = 1 runs from 28 down to 21, under the high ledge's underside.
+    const face = shapes.find((x) => !isGlow(x) && x.fill === 'world-rose-side' && x.d.startsWith(`M${pt(ox + 0, oy + 20 - 28)}`));
+    expect(face && !isGlow(face) ? face.d : '').toContain(pt(ox + 20, oy + 30 - 21));
   });
 
   it('marks what moves, so the bake leaves it out and the scene moves it', () => {

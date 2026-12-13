@@ -203,3 +203,40 @@ export const prism: Fn = (k, x, y, s) => {
 
 /** A beehive at a larger size (the kit's hives). */
 export const hives: Fn = (k, x, y, s) => k.hives(x, y, s);
+
+/** One crystal shard leaning `lean` px, `h` tall and `w` wide: a lit face, a shaded face, a bright edge. */
+function shard(k: Kit, x: number, y: number, w: number, h: number, lean: number): Shape[] {
+  const st = k.st(1);
+  const top: [number, number] = [x + lean, y - h];
+  return [
+    { d: polyD([[x - w, y], [x - w * 0.8 + lean * 0.7, y - h * 0.72], top, [x, y + w * 0.3]]), fill: 'mock-crystal', ...st },
+    { d: polyD([[x, y + w * 0.3], top, [x + w * 0.8 + lean * 0.7, y - h * 0.7], [x + w, y]]), fill: 'mock-crystal-lo', ...st },
+    { d: polyD([[x - w * 0.55, y - h * 0.2], [x - w * 0.5 + lean * 0.6, y - h * 0.62]]), stroke: 'mock-crystal-hi', width: 1.3, round: true },
+  ];
+}
+
+/** Crystal Grotto: a small cluster of crystals, glowing. */
+export const crystals: Fn = (k, x, y, s) => {
+  const S = (v: number) => v * s;
+  return [
+    glow('mote', x, y - S(14), S(24), S(20), 0.5), k.shadow(x, y, S(12), S(4.5)),
+    ...shard(k, x - S(7), y - S(1), S(4), S(15), S(-4)), ...shard(k, x + S(6), y, S(4), S(13), S(3)), ...shard(k, x, y + S(2), S(5.5), S(24), S(1)),
+  ];
+};
+
+/** Crystal Grotto's hero: a great geode cluster, one tall spire among many. */
+export const geode: Fn = (k, x, y, s) => {
+  const S = (v: number) => v * s;
+  const out: Shape[] = [glow('mote', x, y - S(40), S(52), S(50), 0.7), k.shadow(x, y, S(26), S(9))];
+  for (const [dx, dy, w, h, l] of [[-20, -4, 6, 26, -8], [18, -5, 6, 30, 7], [-11, 2, 7, 40, -4], [10, 3, 7, 44, 4], [-25, 6, 5, 18, -9], [25, 6, 5, 16, 8]] as const) {
+    out.push(...shard(k, x + S(dx), y + S(dy), S(w), S(h), S(l)));
+  }
+  out.push(...shard(k, x, y + S(6), S(10), S(70), S(1)));
+  return out;
+};
+
+/** The Great Stump's hero: a young tree growing from the old stump's heart, its lantern lit. */
+export const heartSapling: Fn = (k, x, y, s) => {
+  const S = (v: number) => v * s;
+  return [glow('warm', x, y - S(36), S(40), S(36), 0.7), ...k.sphereTree(x, y, 1.25 * s, k.T.bloom[0], 2), ...k.lamp(x + S(16), y + S(4), 0.8 * s)];
+};

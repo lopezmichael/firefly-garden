@@ -3,7 +3,7 @@ import type { Face, Island, Prop, PropKind, ResolvedIsland, Tile } from './types
 
 /**
  * The placement rules (docs/design/garden-worlds.md section 8) as checks over an island's data.
- * Rules 1 to 3, 5 and 7 to 11 are checked here; rules 4 and 6 (beds and pools join, walls drop to
+ * Rules 1 to 3, 5, 7 to 11 and 13 are checked here; rules 4 and 6 (beds and pools join, walls drop to
  * their full height) are how the renderer draws, and its own test checks them. Rule 12 (look at
  * new pieces in clusters) stays a job for people. Each problem is one readable line.
  */
@@ -12,6 +12,8 @@ import type { Face, Island, Prop, PropKind, ResolvedIsland, Tile } from './types
 const DOOR_WALL = 13;
 const FEATURE_WALL = 10;
 const SLAB = 16;
+/** The thinnest an overhang's slab may be. */
+const OVERHANG_SLAB = 6;
 /** How much lower on screen the tile directly in front stands, and how wide a piece must be to hide another. */
 const TILE_DROP = 20;
 const WIDE = 0.3;
@@ -78,7 +80,8 @@ export function checkIsland(r: ResolvedIsland): string[] {
   const out: string[] = [];
   const at = (i: number, j: number) => r.tiles.get(tileKey(i, j));
   const stairAt = new Set(r.stairs.map((s) => tileKey(s.i, s.j)));
-  const floor = (i: number, j: number) => at(i, j)?.e ?? -SLAB;
+  // The ground in front of a wall: a tile's top, or the void (also under an overhang).
+  const floor = (i: number, j: number) => { const t = at(i, j); return t && t.under === undefined ? t.e : -SLAB; };
 
   // Rules 1 to 3: wall features.
   const doors = new Set<string>();
@@ -88,13 +91,14 @@ export function checkIsland(r: ResolvedIsland): string[] {
     const t = at(f.i, f.j);
     const fr = front(f);
     const ft = at(fr.i, fr.j);
-    const wall = t ? t.e - floor(fr.i, fr.j) : 0;
     if (!t) { out.push(`${name}: no tile`); continue; }
+    // An overhang's own wall is only its slab: it stops at the underside, or at the top in front.
+    const wall = t.e - (t.under === undefined ? floor(fr.i, fr.j) : Math.max(t.under, floor(fr.i, fr.j)));
     if (f.kind !== 'door') {
       if (wall < FEATURE_WALL) out.push(`${name}: the wall is ${wall} px, under ${FEATURE_WALL}`);
       continue;
     }
-    if (!ft) out.push(`${name}: opens onto the void`);
+    if (!ft || ft.under !== undefined) out.push(`${name}: opens onto the void`);
     else if (stairAt.has(tileKey(fr.i, fr.j))) out.push(`${name}: opens onto stairs`);
     else if (ft.kind !== 'grass' && ft.kind !== 'path') out.push(`${name}: opens onto a ${ft.kind}`);
     if (wall < DOOR_WALL) out.push(`${name}: the wall is ${wall} px, under ${DOOR_WALL}`);
@@ -104,6 +108,31 @@ export function checkIsland(r: ResolvedIsland): string[] {
       : [`${f.i},${f.j + 1},R`, `${f.i},${f.j - 1},R`, `${f.i},${f.j},L`, `${f.i + 1},${f.j - 1},L`];
     if (beside.some((b) => doors.has(b))) out.push(`${name}: next to another door`);
     doors.add(`${f.i},${f.j},${f.side}`);
+  }
+
+  // Rule 13: an overhang is a real slab above the ground, held by a wall at least as high as it is,
+  // or by overhangs that are; stairs stand on the ground, never on one.
+  const overhangs = [...r.tiles.values()].filter((t) => t.under !== undefined);
+  const held = new Set<string>();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const t of overhangs) {
+      const k = tileKey(t.i, t.j);
+      if (held.has(k)) continue;
+      const holds = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).some(([di, dj]) => {
+        const n = at(t.i + di, t.j + dj);
+        return n !== undefined && n.e >= t.e && (n.under === undefined || held.has(tileKey(n.i, n.j)));
+      });
+      if (holds) { held.add(k); grew = true; }
+    }
+  }
+  for (const t of overhangs) {
+    const name = `overhang at (${t.i}, ${t.j})`;
+    const under = t.under!;
+    if (under < 0) out.push(`${name}: hangs below the ground`);
+    if (t.e - under < OVERHANG_SLAB) out.push(`${name}: the slab is ${t.e - under} px, under ${OVERHANG_SLAB}`);
+    if (!held.has(tileKey(t.i, t.j))) out.push(`${name}: nothing holds it up`);
+    if (stairAt.has(tileKey(t.i, t.j))) out.push(`${name}: has stairs on it`);
   }
 
   // Rule 5: water leaves only over a pool's open lip, down a real drop.

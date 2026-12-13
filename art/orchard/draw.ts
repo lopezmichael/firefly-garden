@@ -113,7 +113,7 @@ export function drawIsland(r: ResolvedIsland, opt: DrawOptions = {}): Shape[] {
   items.sort((p, q) => p.key[0] - q.key[0] || p.key[1] - q.key[1] || p.key[2] - q.key[2]);
 
   return [
-    ...(opt.plinth === false ? [] : ground.plinth([...r.tiles.values()].map((t) => [t.i, t.j] as const))),
+    ...(opt.plinth === false ? [] : ground.plinth([...r.tiles.values()].filter((t) => t.under === undefined).map((t) => [t.i, t.j] as const))),
     ...items.flatMap((x) => x.shapes),
     ...r.waterfalls.flatMap((w) => ground.waterfall(w.i0, w.i1, w.j, w.e, w.drop)),
   ];

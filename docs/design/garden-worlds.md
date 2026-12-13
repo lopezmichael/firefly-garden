@@ -33,6 +33,8 @@ art must follow and the steps to add a world.
 | 2026-12-11 | **Dusk indigo and plum** is the Rose Bed's look. Whether every world shares it or each world gets its own palette is open (section 6) |
 | 2026-12-11 | **Planter beds sit just a little above the ground.** They are not boxes standing on a tile (round 5's first try) and not sunken soil (round 4) |
 | 2026-12-11 | **A big tile kit** with many options, for building many worlds |
+| 2026-12-13 | **Islands vary in shape.** The Rose Bed stays as built; the Orchard takes the walled-garden shape (flat, in a hedge wall, rows of trees, the swing tree on a corner terrace); the Glade is the fairy ring. Mocks: `art/worlds/` |
+| 2026-12-13 | **Future worlds** beyond the eight (all liked except the archipelago): Snail's Spiral, Hedge Maze, Honey Meadow, Tide Pool Cove, Cloud Terraces, Prism Falls, the Frost Garden (seasonal), and two built on overhangs, the Crystal Grotto and the Great Stump (`art/worlds/`) |
 | 2026-12-11 | **The quality bar:** no piece may overlap a neighbouring tile or hang off the island in a way that looks wrong. Every piece is checked in clusters, not only on its own |
 
 ## 2. The archipelago
@@ -100,6 +102,11 @@ A point is `P(i, j, z) = (ox + (i − j)·20, oy + (i + j)·10 − z)`.
   - Terrace walls can hold doors, windows and arches; outer cliffs only windows and arches.
     Section 5 has the rules.
 - **Water** may leave the island only over a pool's outer lip, as a waterfall (section 4).
+- **Overhangs.** A tile may be a slab with open air under it (`Tile.under`, its underside's
+  height): a ledge, a shelf fungus, an arch's span over a chasm.
+  - It stands on no plinth, and the walls of the tiles beside it run down past it to the slab's foot.
+  - It casts a shadow 10 px deep on the walls it juts from.
+  - Rule 13 says what holds it up.
 
 ## 4. Art style
 
@@ -301,6 +308,9 @@ Rules 1 to 6 are checked by code in the prototype renderer, and must become a un
     always leads somewhere.
 12. **Check in clusters.** Every new piece is shown on the clusters board: several in a row, round a
     corner, beside walls and other kinds. A piece is not done until it looks right there.
+13. **Overhangs are held.** An overhang's slab is at least 6 px thick and its underside is no
+    lower than ground level (0); the cell beneath it is open air, down through the plinth. It touches a tile at least as high as it is, standing on the ground or itself
+    held. No stairs stand on one, and no door opens into the air under one.
 
 ## 9. Building it in the game
 

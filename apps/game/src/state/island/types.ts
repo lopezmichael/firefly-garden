@@ -20,6 +20,11 @@ export interface Tile {
   readonly kind: TileKind;
   /** A pool whose rim opens on this side, for a waterfall. */
   readonly spill?: Side;
+  /**
+   * An overhang: the tile is a slab from `under` up to `e` with open air beneath it (a ledge, a
+   * shelf fungus, an arch's span). It stands on no plinth, and its neighbours' walls run down past it.
+   */
+  readonly under?: number;
 }
 
 export type FaceKind = 'door' | 'window' | 'arch';

@@ -136,12 +136,20 @@ export class Ground {
     const T = this.T;
     const P = (a: number, b: number, z: number) => this.P(a, b, z);
     const nl = at(i, j + 1), nr = at(i + 1, j), nb = at(i, j - 1), nf = at(i - 1, j);
-    const ll = nl ? nl.e : -SLAB;
-    const lr = nr ? nr.e : -SLAB;
+    // Where this tile's wall stops on each open side: at the neighbour's top, or, beside an
+    // overhang (air under it), all the way down; an overhang's own wall stops at its underside.
+    // (An overhang beside it covers what it covers, being drawn after: it never shortens the wall.)
+    const low = (x: Tile | undefined) => {
+      const ground = x && x.under === undefined ? x.e : -SLAB;
+      return t.under !== undefined ? Math.max(t.under, ground) : ground;
+    };
+    const ll = low(nl);
+    const lr = low(nr);
     const edges = (ll < e ? 'L' : '') + (lr < e ? 'R' : '') + (!nb || nb.e < e ? 'B' : '') + (!nf || nf.e < e ? 'F' : '');
     const grass = T.grass[(i + j) % 2]!;
     const walls: readonly [number, number] = [Math.min(ll, e), Math.min(lr, e)];
     const s: Shape[] = [];
+    if (t.under !== undefined) s.push(...this.shade(i, j, t.under, nb, nf));
     if (kind === 'pool' || kind === 'planter') {
       // A basin or bed merges with same-kind neighbours: rims only on its outer sides.
       const same = (x: Tile | undefined) => x !== undefined && x.kind === kind && x.e === e;
@@ -188,6 +196,28 @@ export class Ground {
       if (f && low < e) s.push(...this.feature(i, j, side, low, e, f));
     }
     return s;
+  }
+
+  /**
+   * An overhang's shadow on the walls it juts from (behind it, at i or j − 1), just under its slab:
+   * drawn with the overhang, after those walls.
+   */
+  shade(i: number, j: number, under: number, nb: Tile | undefined, nf: Tile | undefined): Shape[] {
+    const out: Shape[] = [];
+    // The band stays on the wall: below the wall's top and above its foot.
+    const span = (n: Tile | undefined): [number, number] | null => {
+      if (!n) return null;
+      const top = Math.min(under, n.e), foot = Math.max(under - SHADE, n.under ?? -SLAB);
+      return top > foot ? [top, foot] : null;
+    };
+    const b = span(nb), f = span(nf);
+    if (b) out.push(this.band([this.P(i, j, b[0]), this.P(i + 1, j, b[0]), this.P(i + 1, j, b[1]), this.P(i, j, b[1])]));
+    if (f) out.push(this.band([this.P(i, j, f[0]), this.P(i, j + 1, f[0]), this.P(i, j + 1, f[1]), this.P(i, j, f[1])]));
+    return out;
+  }
+
+  private band(ps: readonly Pt[]): Shape {
+    return { d: polyD(ps), fill: this.T.line, opacity: 0.22 };
   }
 
   /** The stepped rock under the island: four layers, each one tile in from the last, darker as it goes down. */
@@ -240,3 +270,5 @@ export class Ground {
 
 /** A bed's kerb height above its tile. */
 export const BED_H = 4;
+/** How far an overhang's shadow reaches down the wall behind it. */
+const SHADE = 10;

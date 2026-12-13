@@ -11,7 +11,7 @@ import { toSvg } from '../../apps/game/src/view/island/paint.ts';
 import { worldTheme } from '../../apps/game/src/view/island/theme.ts';
 import { drawIsland, EXTRA } from '../orchard/draw.ts';
 import { greatCap, mushroom } from '../glade/hero/heroes.ts';
-import { column, fountain, giantHive, greenhouse, hives, lanternTower, lighthouse, lotus, moonstone, prism, rainbow, ruinArch, shellHouse, sundial } from './pieces.ts';
+import { column, crystals, fountain, geode, giantHive, greenhouse, heartSapling, hives, lanternTower, lighthouse, lotus, moonstone, prism, rainbow, ruinArch, shellHouse, sundial } from './pieces.ts';
 
 type A = any;
 // ---- Colours: theme.css, plus the five worlds without tokens yet, from garden-worlds.md section 6.
@@ -39,7 +39,7 @@ for (const line of doc.split('\n')) {
   }
 }
 for (const [k, v] of Object.entries({
-  'mock-cap': '#7fd9c9', 'mock-cap-lo': '#4fae9f', 'mock-gill': '#2f6f66', 'mock-lilac-lo': '#9a6fb8', 'mock-lilac-spot': '#efdcf7',
+  'mock-crystal': '#d4c6ff', 'mock-crystal-lo': '#8f7ad8', 'mock-crystal-hi': '#f6f3ff', 'mock-cap': '#7fd9c9', 'mock-cap-lo': '#4fae9f', 'mock-gill': '#2f6f66', 'mock-lilac-lo': '#9a6fb8', 'mock-lilac-spot': '#efdcf7',
   'mock-bark': '#8a7466', 'mock-bark-lo': '#5f4f4a',
 })) tokens.set(k, v);
 export const color = (t: string) => tokens.get(t) ?? '#f0f';
@@ -79,6 +79,7 @@ Object.assign(EXTRA, {
   'small-shroom': toad,
   moonstone, 'lantern-tower': lanternTower, fountain, 'ruin-arch': ruinArch, greenhouse, column,
   'shell-house': shellHouse, lotus, sundial, 'giant-hive': giantHive, hives, lighthouse, rainbow, prism,
+  crystals, geode, 'heart-sapling': heartSapling,
 });
 
 // ---- Layout helpers.
@@ -130,22 +131,24 @@ function frameFor(isl: Island) {
   const xs: number[] = [], ys: number[] = [];
   for (const t of isl.tiles) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { xs.push((t.i + a! - t.j - b!) * 20); ys.push((t.i + a! + t.j + b!) * 10 - t.e); }
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  // A wide island gets a wider frame (shown at the same size, so drawn smaller), with a margin.
+  const w = Math.max(FW, x1 - x0 + 40), h = (w / FW) * FH;
   // Leave room above for the tallest pieces and below for the plinth.
-  return { w: FW, h: FH, ox: FW / 2 - (x0 + x1) / 2, oy: FH / 2 - (y0 + y1) / 2 + 22 };
+  return { w, h, ox: w / 2 - (x0 + x1) / 2, oy: h / 2 - (y0 + y1) / 2 + 22 };
 }
 export function svg(l: Layout): string {
   const frame = frameFor(l.island);
   const T = worldTheme(l.world as A);
   const r = resolveIsland(l.island, fullyPlanted(l.island));
   const shapes: Shape[] = l.game ? drawBuilt(r, { frame, stones: true }) : drawIsland(r, { frame, stones: true });
-  return toSvg(shapes, color, FW, FH, T.sky).replace('<defs>', `<defs>${GLOWS}`);
+  return toSvg(shapes, color, frame.w, frame.h, T.sky).replace('<defs>', `<defs>${GLOWS}`);
 }
 // The placement rules, with the new pieces standing in as kit pieces (as the Orchard mock checked).
 /** Print the placement rules' findings for each mock island (not the built ones). */
 export function checkAll(list: readonly Layout[]): void {
   for (const l of list.filter((x) => !x.asBuilt)) {
   // A hero stands as the cottage (it may span a 2 x 2); the other new pieces as a round tree.
-  const HEROES = new Set(['great-cap', 'ruin-arch', 'greenhouse', 'lotus', 'giant-hive', 'rainbow']);
+  const HEROES = new Set(['great-cap', 'ruin-arch', 'greenhouse', 'lotus', 'giant-hive', 'rainbow', 'geode', 'heart-sapling']);
   const asKit = { ...l.island, props: l.island.props.map((p) => ({ ...p, kind: HEROES.has(p.kind) ? 'cottage' : (p.kind as string) === 'fountain' ? 'lily' : EXTRA[p.kind] ? 'round-tree' : p.kind })) } as Island;
   const problems = [...checkLayout(asKit), ...checkIsland(resolveIsland(asKit, fullyPlanted(asKit)))];
   console.log(`${l.title}: ${problems.length ? problems.join('; ') : 'rules pass'}`);

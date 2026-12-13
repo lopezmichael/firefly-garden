@@ -5,6 +5,11 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Islands can overhang.** A tile can now be a slab with open air under it (`Tile.under`): a ledge, a shelf fungus or an arch over a chasm.
+  - It stands on no plinth, the walls beside it run down past it, and it casts a shadow on the wall it juts from.
+  - Placement rule 13 (garden-worlds.md) checks that each overhang is held up, at least 6 px thick, above the ground, and has no stairs on it. A door can't open into the air under one.
+  - No built island uses it yet. The mocks in `art/worlds/picks.ts` do: the Crystal Grotto's arch and the Great Stump's shelf fungus ledges.
+  - Michael's picks from the island-shape mocks are recorded in garden-worlds.md: the Rose Bed stays as built, the Orchard takes the walled-garden shape with many more trees, and seven new world ideas are kept for later (the archipelago is dropped).
 - **A browser test plays the mushroom** ([plan](docs/plans/2026-12-12-mushroom-glade.md), slice A6): at 320 px, chapter 11's first garden opens on "New: mushrooms" in the card's usual height, glows on each mushroom and its four side tiles and on no diagonal, takes no move for a tap on a mushroom, solves by taps and drops its glow once it glows. On chapter 11's other gardens nothing glows until a hint names a mushroom, and then its glow comes on, the card still the same height. The test reads what the board draws (`level().glowing`), and fails if the teaching garden loses its glow.
 - **The bridge to the Mushroom Glade** ([plan](docs/plans/2026-12-12-mushroom-glade.md), slice A5): the Glade joins the chain of islands, up and to the left of the Orchard, and the "???" islet moves one place on.
   - Until it is reached it shows blurred, labelled "The Mushroom Glade · Planned", in its own palette (teal, from garden-worlds.md section 6).
