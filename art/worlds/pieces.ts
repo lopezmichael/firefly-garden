@@ -96,3 +96,110 @@ export const greenhouse: Fn = (k, x, y, s) => {
 
 /** A pair of tall columns (Stone Bridge's signature). */
 export const column: Fn = (k, x, y, s) => block(k, x, y, 9 * s, 34 * s, k.T.side[0], k.T.side[1], k.T.path);
+
+// ---- Stand-in heroes for the new worlds (exploration, 2026-12-13).
+
+/** Snail's Spiral: a giant spiral shell, a round door at its mouth. */
+export const shellHouse: Fn = (k, x, y, s) => {
+  const S = (v: number) => v * s;
+  const st = k.st(1.1);
+  const out: Shape[] = [glow('warm', x, y - S(16), S(44), S(26), 0.45), k.shadow(x, y, S(26), S(9))];
+  out.push({ d: ellipseD(x, y - S(24), S(26), S(24)), fill: k.T.bloom[1], ...st });
+  out.push({ d: `M${n(x - S(26))} ${n(y - S(24))} A${n(S(26))} ${n(S(24))} 0 0 1 ${n(x)} ${n(y - S(48))} Q${n(x - S(14))} ${n(y - S(30))} ${n(x - S(8))} ${n(y - S(4))} Q${n(x - S(20))} ${n(y - S(10))} ${n(x - S(26))} ${n(y - S(24))} Z`, fill: k.T.bloom[0] });
+  // The whorl: a spiral drawn as shrinking arcs.
+  let d = `M${n(x + S(20))} ${n(y - S(24))}`;
+  for (let r = 20, a = 0; r > 2; r *= 0.72, a++) {
+    const sgn = a % 2 ? 1 : -1;
+    d += ` A${n(S(r))} ${n(S(r * 0.92))} 0 0 0 ${n(x + sgn * S(r * 0.72))} ${n(y - S(24))}`;
+  }
+  out.push({ d, stroke: k.T.line, width: 1.2 * s, round: true });
+  out.push({ d: ellipseD(x, y - S(24), S(26), S(24)), ...st });
+  out.push({ d: `M${n(x - S(5))} ${n(y + S(1))} V${n(y - S(8))} A${n(S(5))} ${n(S(5))} 0 0 1 ${n(x + S(5))} ${n(y - S(8))} V${n(y + S(1))} Z`, fill: 'isle-glow-edge', ...k.st(0.9) });
+  return out;
+};
+
+/** Lily Isles: a great lotus open on the water, glowing at its heart. */
+export const lotus: Fn = (k, x, y, s) => {
+  const S = (v: number) => v * s;
+  const st = k.st(0.9);
+  const out: Shape[] = [glow('warm', x, y - S(8), S(40), S(20), 0.5), { d: ellipseD(x, y, S(26), S(11)), fill: 'isle-pad', ...st }];
+  const petal = (a: number, len: number, fill: string) => {
+    const dx = Math.cos(a), dy = Math.sin(a) * 0.5;
+    const tip: [number, number] = [x + dx * S(len), y - S(6) + dy * S(len) - S(len * 0.5)];
+    const w = S(len * 0.32);
+    out.push({ d: `M${n(x)} ${n(y - S(4))} Q${n(x + dx * S(len * 0.5) - dy * w * 2)} ${n(y - S(4) + dy * S(len * 0.5) - w)} ${n(tip[0])} ${n(tip[1])} Q${n(x + dx * S(len * 0.5) + dy * w * 2)} ${n(y - S(4) + dy * S(len * 0.5) + w)} ${n(x)} ${n(y - S(4))} Z`, fill, ...st });
+  };
+  for (const a of [Math.PI, 0, Math.PI * 0.8, Math.PI * 0.2]) petal(a, 22, k.T.bloom[1]);
+  for (const a of [Math.PI * 0.62, Math.PI * 0.38, Math.PI * 0.5]) petal(a + Math.PI, 18, k.T.bloom[0]);
+  out.push({ d: circleD(x, y - S(14), S(4)), fill: 'isle-glow', ...st });
+  return out;
+};
+
+/** Hedge Maze: a sundial on a round plinth. */
+export const sundial: Fn = (k, x, y, s) => {
+  const S = (v: number) => v * s;
+  const st = k.st(1);
+  return [
+    k.shadow(x, y, S(18), S(7)),
+    { d: `M${n(x - S(16))} ${n(y - S(6))} V${n(y)} A${n(S(16))} ${n(S(7))} 0 0 0 ${n(x + S(16))} ${n(y)} V${n(y - S(6))}`, fill: k.T.side[1], ...st },
+    { d: ellipseD(x, y - S(6), S(16), S(7)), fill: k.T.path, ...st },
+    { d: rectD(x - S(4), y - S(26), S(8), S(20)), fill: k.T.side[0], ...st },
+    { d: ellipseD(x, y - S(26), S(12), S(5)), fill: k.T.bloom[2], ...st },
+    { d: polyD([[x - S(1), y - S(26)], [x + S(8), y - S(27)], [x - S(1), y - S(38)]]), fill: k.T.line, opacity: 0.8 },
+  ];
+};
+
+/** Honey Meadow: a giant hive, banded, with its door glowing. */
+export const giantHive: Fn = (k, x, y, s) => {
+  const S = (v: number) => v * s;
+  const st = k.st(1.1);
+  const out: Shape[] = [glow('warm', x, y - S(18), S(44), S(28), 0.5), k.shadow(x, y, S(22), S(8))];
+  const bands = [[0, 20], [-11, 19], [-21, 16], [-30, 12], [-37, 7]] as const;
+  for (const [dy, r] of bands) {
+    out.push({ d: ellipseD(x, y + S(dy) - S(5), S(r), S(r * 0.45 + 3)), fill: dy % 2 ? k.T.bloom[1] : k.T.bloom[0], ...st });
+  }
+  out.push({ d: `M${n(x - S(5))} ${n(y + S(1))} V${n(y - S(6))} A${n(S(5))} ${n(S(5))} 0 0 1 ${n(x + S(5))} ${n(y - S(6))} V${n(y + S(1))} Z`, fill: 'isle-glow-edge', ...k.st(0.9) });
+  return out;
+};
+
+/** Tide Pool Cove: a little striped lighthouse, its lamp glowing. */
+export const lighthouse: Fn = (k, x, y, s) => {
+  const S = (v: number) => v * s;
+  const st = k.st(1.1);
+  const out: Shape[] = [glow('warm', x, y - S(62), S(46), S(26), 0.75), k.shadow(x, y, S(14), S(5))];
+  const body = `M${n(x - S(11))} ${n(y)} L${n(x - S(7))} ${n(y - S(50))} L${n(x + S(7))} ${n(y - S(50))} L${n(x + S(11))} ${n(y)} A${n(S(11))} ${n(S(4))} 0 0 1 ${n(x - S(11))} ${n(y)} Z`;
+  out.push({ d: body, fill: k.T.path });
+  for (const [a, b] of [[8, 18], [30, 40]] as const) out.push({ d: polyD([[x - S(11 - a * 0.08), y - S(a)], [x + S(11 - a * 0.08), y - S(a)], [x + S(11 - b * 0.08), y - S(b)], [x - S(11 - b * 0.08), y - S(b)]]), fill: k.T.bloom[0] });
+  out.push({ d: body, ...st });
+  out.push({ d: rectD(x - S(6), y - S(62), S(12), S(12)), fill: 'isle-glow', ...st });
+  out.push({ d: polyD([[x - S(9), y - S(62)], [x, y - S(72)], [x + S(9), y - S(62)]]), fill: k.T.bloom[0], ...st });
+  return out;
+};
+
+/** Cloud Terraces: a rainbow arch over a little cloud. */
+export const rainbow: Fn = (k, x, y, s) => {
+  const S = (v: number) => v * s;
+  const out: Shape[] = [k.shadow(x, y, S(26), S(8))];
+  const cols = ['isle-lantern-1', 'isle-lantern-4', 'isle-lantern-2', 'isle-lantern-3', 'isle-lantern-5'];
+  cols.forEach((c, k2) => {
+    const r = S(30 - k2 * 4);
+    out.push({ d: `M${n(x - r)} ${n(y - S(4))} A${n(r)} ${n(r * 1.05)} 0 0 1 ${n(x + r)} ${n(y - S(4))}`, stroke: c, width: 4.2 * s, round: true });
+  });
+  for (const [dx, r] of [[-27, 7], [-20, 6], [24, 7], [30, 5.5]] as const) out.push({ d: circleD(x + S(dx), y - S(4), S(r)), fill: 'isle-light', ...k.st(0.8) });
+  return out;
+};
+
+/** Prism Falls: a tall crystal prism on a basin, throwing a rainbow fan. */
+export const prism: Fn = (k, x, y, s) => {
+  const S = (v: number) => v * s;
+  const st = k.st(1.1);
+  const out: Shape[] = [glow('mote', x, y - S(30), S(36), S(34), 0.55), k.shadow(x, y, S(16), S(6))];
+  const cols = ['isle-lantern-1', 'isle-lantern-4', 'isle-lantern-2', 'isle-lantern-3', 'isle-lantern-5'];
+  cols.forEach((c, k2) => out.push({ d: polyD([[x + S(4), y - S(30)], [x + S(40), y - S(46) + S(k2 * 6)], [x + S(40), y - S(41) + S(k2 * 6)]]), fill: c, opacity: 0.55 }));
+  out.push({ d: polyD([[x - S(9), y - S(2)], [x - S(6), y - S(44)], [x, y - S(54)], [x, y + S(1)]]), fill: 'isle-light', opacity: 0.85, ...st });
+  out.push({ d: polyD([[x, y + S(1)], [x, y - S(54)], [x + S(7), y - S(44)], [x + S(9), y - S(3)]]), fill: k.T.water, opacity: 0.9, ...st });
+  return out;
+};
+
+/** A beehive at a larger size (the kit's hives). */
+export const hives: Fn = (k, x, y, s) => k.hives(x, y, s);
