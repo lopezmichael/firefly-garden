@@ -103,6 +103,23 @@ async function solveByTaps(page: Page): Promise<void> {
   await expect.poll(async () => (await level(page)).solved).toBe(true);
 }
 
+/**
+ * Place one firefly on the board by a real tap, as a player would, and wait until it is there. A
+ * tap that lands while the board is still moving (a late layout on a slow CI machine) misses its
+ * tile; it is aimed afresh and tried again, so a test that leaves a firefly behind really has one.
+ */
+async function placeByTap(page: Page, cell: number): Promise<void> {
+  for (let tries = 0; tries < 3; tries++) {
+    const now = await level(page);
+    if (now.placed.includes(cell)) return;
+    // A stray tap may have crossed the tile out instead: one more tap clears it.
+    if (now.marks.includes(cell)) await tapCell(page, cell);
+    await tapCell(page, cell);
+    await page.waitForTimeout(150);
+  }
+  await expect.poll(async () => (await level(page)).placed).toContain(cell);
+}
+
 /** Answer cells the player places (lanterns are already on the board and can't be tapped). */
 const answerCells = async (page: Page) => (await level(page)).answer;
 
@@ -432,7 +449,7 @@ test('the daily garden: offered once chapter 1 glows, kept mid-play in its own s
   await page.evaluate((id) => window.__ff.openLevel(id), chapters[1]![0]!);
   await expect.poll(async () => (await level(page)).id).toBe(chapters[1]![0]);
   await page.evaluate(() => document.fonts.ready);
-  await tapCell(page, (await level(page)).answer[0]!);
+  await placeByTap(page, (await level(page)).answer[0]!);
   // Saved as the current board; the island opens over it after a reload.
   await page.waitForTimeout(400);
   await page.reload();
@@ -443,7 +460,7 @@ test('the daily garden: offered once chapter 1 glows, kept mid-play in its own s
   await daily.click();
   await expect.poll(async () => (await level(page)).id).toBe(dailyOn('2026-12-11'));
   await expect(page.locator('.ff-chapter-label')).toContainText('Daily');
-  await tapCell(page, (await level(page)).answer[0]!);
+  await placeByTap(page, (await level(page)).answer[0]!);
   await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
   await expect(daily).toHaveAccessibleName("Back to today's garden");
   await page.waitForTimeout(400);
