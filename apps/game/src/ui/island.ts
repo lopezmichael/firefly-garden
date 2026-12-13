@@ -114,6 +114,20 @@ const WHEEL_SETTLE_MS = 180;
 const FLY_MS = 450;
 const MAP_MS = 520;
 
+/** What a chain island is to the player, beside its name: how to reach it, or that it is still to come. */
+/** An island's name in the chain: "The Orchard", or "???" for the islet not designed yet. */
+function chainName(n: number): string {
+  const c = CHAIN[n]!;
+  return c.mystery ? '???' : `The ${c.island.area}`;
+}
+
+function chainWords(n: number, st: ChainState | undefined): string {
+  if (st === 'mystery') return 'More to come';
+  if (st !== 'planned') return 'Reached';
+  const before = CHAIN[n - 1];
+  return before && !before.mystery ? `Finish the ${before.island.area} to cross` : 'Not reached yet';
+}
+
 /** How long a tapped stone's chapter shows in the title card before Pip's words come back. */
 const STONE_NOTE_MS = 3200;
 /** Where Pip hovers: by the cottage door, in frame pixels. */
@@ -158,6 +172,8 @@ export class IslandHome {
   private readonly goLabel = el('span', 'ff-home-go-label');
   private readonly goSub = el('span', 'ff-home-go-sub');
   private readonly banner = el('p', 'ff-island-banner');
+  /** What the banner shows (its name and words), so a pan only rewrites it when the island changes. */
+  private bannerKey = '';
   /** Island to island: back down the chain, a dot per island, up it, and the whole chain. */
   private readonly nav = el('nav', 'ff-island-nav');
   private readonly navPrev = el('button', 'ff-island-nav-arrow');
@@ -891,12 +907,12 @@ export class IslandHome {
     this.root.dataset.near = String(near);
     this.placeNav(near);
     if (show) {
-      const st = this.chainStates()[near];
-      const c = CHAIN[near]!;
-      const name = c.mystery ? '???' : `The ${c.island.area}`;
-      const words = st === 'planned' ? 'Planned' : st === 'mystery' ? 'Not yet designed' : 'Reached';
-      const text = `${name} · ${words}`;
-      if (this.banner.textContent !== text) this.banner.textContent = text;
+      const name = chainName(near), words = chainWords(near, this.chainStates()[near]);
+      if (this.bannerKey !== `${name} ${words}`) {
+        this.bannerKey = `${name} ${words}`;
+        // The space keeps the two apart for screen readers; the words sit on their own line.
+        this.banner.replaceChildren(`${name} `, el('span', 'ff-island-banner-words', words));
+      }
     }
     this.banner.hidden = !show;
     // Centred over the island's space (left of a side panel), just under its top.
@@ -1271,9 +1287,7 @@ export class IslandHome {
     const states = this.chainStates();
     [...this.navDots.children].forEach((b, n) => {
       if (!(b instanceof HTMLButtonElement)) return;
-      const c = CHAIN[n]!, st = states[n];
-      const words = n === this.current ? 'your island' : st === 'planned' ? 'Planned' : st === 'mystery' ? 'Not yet designed' : 'Reached';
-      const label = `${c.mystery ? '???' : `The ${c.island.area}`} · ${words}`;
+      const label = `${chainName(n)} · ${n === this.current ? 'your island' : chainWords(n, states[n])}`;
       if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
       b.toggleAttribute('data-home', n === this.current);
       if (n === near) b.setAttribute('aria-current', 'true');

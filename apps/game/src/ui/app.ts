@@ -184,7 +184,7 @@ export class GameApp {
   private solvedAt: number | null = null;
   private readonly journal = new Journal();
   private readonly chapterCard = new ChapterCard(() => void this.startNextChapter(), () => void this.doubleChapterBonus());
-  /** The solve just finished this chapter (index): Next becomes Finish the chapter. */
+  /** The solve just finished this chapter (index): Next becomes Finish chapter. */
   private chapterMoment: number | null = null;
   /** Bumped by anything that cuts the chapter sequence short (a new level, the island closing). */
   private chapterRun = 0;
@@ -912,7 +912,7 @@ export class GameApp {
   // ---------------------------------------------------------------- chapter finished
 
   /**
-   * Tap 1 (Finish the chapter): the solved board shrinks into its chapter's stone while the island
+   * Tap 1 (Finish chapter): the solved board shrinks into its chapter's stone while the island
    * opens around it, then the chapter card settles over the island. Reduced motion: a cut.
    */
   private async finishChapter(index: number): Promise<void> {
@@ -951,7 +951,7 @@ export class GameApp {
     const view = last
       ? {
         title: 'Every garden is glowing',
-        line: `You lit all ${this.catalog.mainPath.length} gardens in this build. Thank you for playing; more gardens are on the way.`,
+        line: `You lit all ${this.catalog.mainPath.length} gardens so far. Thank you for playing; more gardens are on the way.`,
         stats: [
           { value: String(this.catalog.mainPath.length), label: 'gardens grown' },
           { value: String(this.catalog.chapters.length), label: 'chapters' },
@@ -1118,7 +1118,15 @@ export class GameApp {
     if (unlock !== null) return { kind: 'unlock', chapter: unlock + 1 };
     const at = where(nextMain);
     if (!at) return { kind: 'finished' };
-    return { kind: 'next', ...at, word: word(nextMain), glowing: this.catalog.mainPath.filter(solved).length };
+    // A new island: the home shows the next garden's island (its world flight has landed: an area
+    // with no island yet keeps the home on the last one), it is past the first, and none of its
+    // gardens glows yet.
+    const area = this.catalog.place(nextMain)?.chapter.area;
+    const shown = CHAIN[this.islandInPlay()];
+    const fresh = area !== undefined && area !== this.catalog.chapters[0]?.area
+      && !!shown && !shown.mystery && shown.island.area === area
+      && !this.catalog.chapters.some((c) => c.area === area && c.levels.some(solved));
+    return { kind: 'next', ...at, word: word(nextMain), glowing: this.catalog.mainPath.filter(solved).length, ...(fresh ? { arrived: area } : {}) };
   }
 
   /** A chapter finished whose stone flight the island hasn't played yet (its index), or null. */
@@ -1442,9 +1450,10 @@ export class GameApp {
     const level = this.catalog.levels.get(next.id);
     const difficulty = level ? difficultyOf(level.tier) : undefined;
     if (next.reason === 'daily') {
-      // The day's garden belongs to no chapter: no progress track (the title keeps the area's name,
-      // which the moon is placed beside).
-      this.screen.setChapter('Daily', `The ${chapter.area}`, [], difficulty, "Today's garden");
+      // The day's garden belongs to no chapter: no progress track. Its title names it, and the row
+      // beside the difficulty names the area it is drawn in where the row has room (as the chapter
+      // number does): narrow phones show the difficulty alone.
+      this.screen.setChapter('', "Today's garden", [], difficulty, `In the ${chapter.area}`, `The ${chapter.area}`);
     } else {
       const dots = chapter.levels.map((id, i): 'done' | 'now' | 'todo' =>
         place && i === place.index ? 'now' : this.session.isSolved(id) ? 'done' : 'todo');
@@ -1712,9 +1721,9 @@ export class GameApp {
         this.screen.lightProgress(false);
       }, due);
     }
-    const title = cur.reason === 'daily' ? completeTitle(null) : completeTitle(this.gardenNumber(cur.id));
+    const title = completeTitle(daily ? 'daily' : this.gardenNumber(cur.id));
     this.screen.showComplete({
-      title, sub, coins, leaf: paid.leaf, more, doubler: this.gardenOffered, ...(chapter !== null ? { nextLabel: 'Finish the chapter' } : {}),
+      title, sub, coins, leaf: paid.leaf, more, doubler: this.gardenOffered, ...(chapter !== null ? { nextLabel: 'Finish chapter' } : {}),
     }, cardDelay, cardReady);
     this.screen.announce(`Solved! ${title} ${sub}${coins > 0 ? ` ${coins} coins earned.` : ''}`);
     this.screen.focusNext();

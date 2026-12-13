@@ -61,7 +61,6 @@
   .ff-app[data-band='wide'] nav.ff-controls button { flex: 1 1 0; flex-direction: row; height: 52px; font-size: 15px; }
   .ff-app[data-band='wide'] nav.ff-controls .ff-hint { flex: 1.5 1 0; white-space: nowrap; }
   .ff-app[data-band='wide'] nav.ff-controls .ff-hint * { white-space: nowrap; }
-  .ff-app[data-band='wide'] nav.ff-controls .ff-cost-sep { display: inline; }
 }
 
 .ff-sky { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -238,8 +237,16 @@
 .ff-controls button:disabled .ff-icon * { opacity: 0.45; }
 .ff-controls .ff-hint:disabled { color: var(--ff-on-seal); border-color: var(--ff-sumi); opacity: 0.5; }
 .ff-controls .ff-hint { background: var(--ff-seal); color: var(--ff-on-seal); }
-.ff-cost { display: inline-flex; align-items: center; gap: 4px; }
-.ff-app[data-band='wide'] .ff-cost-sep { display: none; }
+/* The hint count sits in a paper badge over the button's top edge, clear of the label and inside
+   the button's width (the label speaks it). */
+.ff-controls .ff-hint { position: relative; overflow: visible; }
+.ff-hint-badge {
+  position: absolute; top: -10px; right: 8px; min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 12px;
+  background: var(--ff-paper-warm); color: var(--ff-sumi); border: 1.5px solid var(--ff-sumi);
+  font: 700 13px / 1 var(--ff-font-body);
+}
+.ff-hint-badge .ff-icon { width: 14px; height: 14px; }
 .ff-icon {
   width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -280,7 +287,8 @@
 .ff-sheet {
   box-sizing: border-box; width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; color: var(--ff-sumi);
   border: 2px solid var(--ff-sumi); border-bottom: 0; border-radius: 20px 20px 0 0;
-  padding: 12px 20px max(26px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px;
+  --ff-sheet-pad: 20px;
+  padding: 12px var(--ff-sheet-pad) max(26px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px;
 }
 .ff-app[data-band='wide'] .ff-sheet { border-bottom: 2px solid var(--ff-sumi); border-radius: 20px; margin-bottom: 16px; }
 .ff-sheet-handle { align-self: center; width: 44px; height: 5px; border-radius: 3px; background: var(--ff-paper-handle); }
@@ -300,12 +308,19 @@
 }
 .ff-sheet-primary { border: 2px solid var(--ff-sumi); background: var(--ff-seal); color: var(--ff-on-seal); }
 .ff-sheet-primary:disabled { opacity: 0.45; cursor: default; }
-.ff-sheet-primary .ff-cost { gap: 4px; padding: 2px 8px; border-radius: 12px; background: var(--ff-paper); color: var(--ff-sumi); font-size: 14px; }
-.ff-sheet-primary .ff-cost .ff-coin { width: 14px; height: 14px; }
 .ff-sheet-ad, .ff-sheet-quiet { border: 2px solid var(--ff-sumi); color: var(--ff-sumi); }
 .ff-sheet-ad[hidden] { display: none; }
-/* Done stays on screen while a long sheet scrolls (a phone's settings run past the fold). */
-.ff-sheet .ff-sheet-done { position: sticky; bottom: 0; flex-shrink: 0; box-shadow: 0 -10px 12px -4px var(--ff-paper); }
+/* A long sheet (settings) scrolls its body alone; its footer (Done) stays put below it, on the sheet's paper. */
+.ff-sheet.ff-sheet-split { overflow: hidden; padding-bottom: 0; }
+.ff-sheet-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+  margin: 0 calc(-1 * var(--ff-sheet-pad)); padding: 0 var(--ff-sheet-pad) 12px;
+}
+.ff-sheet-foot { flex: none; display: flex; flex-direction: column; gap: 12px; padding: 12px 0 max(26px, env(safe-area-inset-bottom)); }
+.ff-sheet-foot-rule { border-top: 1.5px dashed var(--ff-paper-rule); }
+/* Without a rule, the body's own bottom padding is the gap above the buttons. */
+.ff-sheet-foot:not(.ff-sheet-foot-rule) { padding-top: 0; }
+.ff-plant .ff-sheet-body, .ff-plant .ff-sheet-foot { gap: 10px; }
 .ff-sheet-ad:disabled { opacity: 0.55; cursor: default; }
 .ff-sheet .ff-sheet-link {
   min-height: 46px; border: 0; background: transparent; color: var(--ff-sumi-soft);
@@ -332,8 +347,8 @@
 .ff-sheet .ff-segment[aria-checked='true'] { background: var(--ff-sumi); color: var(--ff-paper); }
 /* The plant sheet (the Planting 2 board): the spot's name and band, the looks as cards, the money line, "Plant for N". */
 .ff-plant { gap: 10px; }
-.ff-plant-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.ff-plant-band { margin: 0; font-size: 12px; font-weight: 700; color: var(--ff-sumi-quiet); white-space: nowrap; }
+.ff-plant-head { display: flex; flex-direction: column; gap: 2px; }
+.ff-plant-band { margin: 0; font-size: 13px; font-weight: 700; color: var(--ff-sumi-quiet); }
 .ff-plant-looks { display: flex; gap: 8px; }
 .ff-sheet .ff-plant-look {
   position: relative; flex: 1 1 0; min-width: 0; min-height: 0; padding: 10px 4px 8px; flex-direction: column; gap: 6px;
@@ -653,9 +668,10 @@
 .ff-island-banner {
   position: absolute; transform: translateX(-50%); margin: 0; padding: 5px 14px; border-radius: 16px; white-space: nowrap; pointer-events: none;
   border: 2px solid var(--ff-sumi); background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper);
-  color: var(--ff-sumi); font: 400 15px / 1.2 var(--ff-font-display);
+  color: var(--ff-sumi); font: 400 15px / 1.2 var(--ff-font-display); text-align: center;
 }
 .ff-island-banner[hidden] { display: none; }
+.ff-island-banner-words { display: block; font: 600 12px / 1.3 var(--ff-font-body); color: var(--ff-sumi-quiet); }
 /* The "???" over the island not designed yet (the banner names it for screen readers). */
 .ff-island-pill {
   position: absolute; left: 0; top: 0; padding: 2px 10px; border-radius: 12px; pointer-events: none;

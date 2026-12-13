@@ -427,7 +427,8 @@ test('the daily garden: offered once chapter 1 glows, kept mid-play in its own s
   // Today's garden: a firefly, then back to the island. It waits in its own slot, through a reload.
   await daily.click();
   await expect.poll(async () => (await level(page)).id).toBe(dailyOn('2026-12-11'));
-  await expect(page.locator('.ff-chapter-label')).toContainText('Daily');
+  await expect(page.locator('.ff-title')).toHaveText("Today's garden");
+  await expect(page.locator('.ff-chapter-label')).toContainText('The Rose Bed');
   await tapCell(page, (await level(page)).answer[0]!);
   await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
   await expect(daily).toHaveAccessibleName("Back to today's garden");
@@ -450,7 +451,8 @@ test('the daily garden: offered once chapter 1 glows, kept mid-play in its own s
   await solveByTaps(page);
   await expect(page.locator('.ff-complete')).toBeVisible();
   expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(before + economy.daily!);
-  await expect(page.locator('.ff-complete-sub')).toHaveText(/^Today's garden is glowing\. Solved in \d+:\d\d\.$/);
+  await expect(page.locator('.ff-complete-title')).toHaveText("Today's garden is glowing!");
+  await expect(page.locator('.ff-complete-sub')).toHaveText(/^Solved in \d+:\d\d\.$/);
   await expect(page.locator('.ff-complete-double')).toBeHidden();
   const events = await page.evaluate(() => window.__ff.events());
   expect(events.filter((e) => e.type === 'daily').map((e) => e.outcome)).toEqual(['quit', 'solved']);
@@ -1057,14 +1059,14 @@ async function toChapterEnd(page: Page): Promise<{ last: string; next: string }>
   return { last, next: chapters[1]![0]! };
 }
 
-test('finishing a chapter: Finish the chapter, the card over the island with its bonus, then Start chapter 2', async ({ page }) => {
+test('finishing a chapter: Finish chapter, the card over the island with its bonus, then Start chapter 2', async ({ page }) => {
   await open(page);
   const { last, next } = await toChapterEnd(page);
   await expect.poll(async () => (await level(page)).id).toBe(last);
   const coins = (await page.evaluate(() => window.__ff.wallet())).coins;
   await solveByTaps(page);
   const nextButton = page.locator('.ff-complete-next');
-  await expect(nextButton).toHaveText(/Finish the chapter/);
+  await expect(nextButton).toHaveText(/Finish chapter/);
   await expect(nextButton).toBeFocused();
   // Every garden of the chapter without a hint (the skipped ones were recorded so): the leaf and the clean-chapter bonus too.
   expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(coins + payOf(last) + economy.leaf! + economy.chapterBonus! + economy.cleanChapter!);
@@ -1102,7 +1104,7 @@ test('finishing a chapter: Finish the chapter, the card over the island with its
   await expect(go).toBeFocused();
   // Tap 2: one firefly flies stone to stone, then chapter 2's first garden opens.
   await go.click();
-  // The chapter's tenth garden offered its doubler too, passed by on Finish the chapter; the card's was taken (once, retry and all).
+  // The chapter's tenth garden offered its doubler too, passed by on Finish chapter; the card's was taken (once, retry and all).
   expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'offer').map((e) => `${e.kind}:${e.choice}`))
     .toEqual(['garden-doubler:decline', 'chapter-doubler:watch']);
   await expect(page.locator('.ff-island-flier')).toHaveCount(1);
@@ -1230,6 +1232,9 @@ test('finishing the Rose Bed: Build the bridge plays the world flight, the home 
   await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
   await page.waitForTimeout(600);
   await expect(home).not.toHaveAttribute('data-world-flight', /.*/);
+  // Until one of its gardens glows, the home greets the new island rather than welcoming back.
+  await expect(page.locator('.ff-home-say-title')).toHaveText('A new island!');
+  await expect(page.locator('.ff-home-say-line')).toHaveText("The Orchard's gardens are waiting.");
   await pastHome(page);
   expect((await level(page)).id).toBe(chapters[5]![0]);
 });
@@ -1521,6 +1526,12 @@ test('after the Orchard the Glade plays before its island is built: Continue ope
   await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
   await expect(page.locator('.ff-home')).not.toHaveAttribute('data-world-flight', /.*/);
   await expect(page.locator('.ff-island-stone-item[data-state="lit"]')).toHaveCount(5);
+  // Once chapter 10's flight is seen, the home is still the Orchard: it welcomes back, and never
+  // greets the Glade as a new island.
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
+  await expect(page.locator('.ff-home-say-title')).toHaveText('Welcome back!');
   await page.locator('.ff-home:not([hidden]) .ff-home-go').click();
   await expect.poll(async () => (await level(page)).id).toBe(chapters[glade]![0]);
   // Its first garden opens on the mushroom's teaching line, in the status card's own height.
@@ -1690,6 +1701,25 @@ test('the home screen opens every launch: Pip greets, the garden lives behind, j
   expect((await level(page)).id).toBe((await page.evaluate(() => window.__ff.chapters()))[0]![0]);
 });
 
+test('settings on a tall and a small phone: the body scrolls alone, Done sits below it in view, and no line shows under it', async ({ page }) => {
+  for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await page.locator('.ff-home').getByRole('button', { name: 'Settings' }).click();
+    const sheet = page.locator('.ff-sheet').filter({ hasText: 'Settings' });
+    const body = sheet.locator('.ff-sheet-body'), done = sheet.locator('.ff-sheet-done');
+    await expect(done).toBeInViewport({ ratio: 1 });
+    // Scrolled to its end, the body's last line is whole, and the body ends above the footer.
+    await body.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    const b = (await body.boundingBox())!, foot = (await sheet.locator('.ff-sheet-foot').boundingBox())!;
+    const last = (await body.locator(':scope > :last-child').boundingBox())!;
+    expect(b.y + b.height).toBeLessThanOrEqual(foot.y + 0.5);
+    expect(last.y + last.height).toBeLessThanOrEqual(b.y + b.height + 0.5);
+    await done.click();
+    await expect(sheet).toBeHidden();
+  }
+});
+
 test('the home garden holds still under reduced motion', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
@@ -1730,7 +1760,7 @@ test('the chain: a drag looks up it (from open sky or a stone) and the banner na
   expect(after.x).toBeLessThan(b.x - 100);
   expect(after.y).toBeGreaterThan(b.y + 100);
   await expect(banner).toBeVisible();
-  await expect(banner).toHaveText(/^(The Orchard · Planned|\?\?\? · Not yet designed)$/);
+  await expect(banner).toHaveText(/^(The Orchard Finish the Rose Bed to cross|\?\?\? More to come)$/);
   // Home looks back at the Rose Bed; the stones come back where they were.
   await page.locator('.ff-home-go').focus();
   await page.keyboard.press('Home');
@@ -1746,7 +1776,7 @@ test('the chain: a drag looks up it (from open sky or a stone) and the banner na
   // Looking up the chain by keys alone reaches the Orchard's name.
   await page.locator('.ff-home-go').focus();
   for (let i = 0; i < 6; i++) { await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowUp'); }
-  await expect(banner).toHaveText('The Orchard · Planned');
+  await expect(banner).toHaveText('The Orchard Finish the Rose Bed to cross');
 });
 
 test('on a touch screen a drag that starts on a stone pans the chain', async ({ browser }) => {
@@ -1780,12 +1810,12 @@ test('island to island: the arrows and dots fly between islands, the island in p
   await expect(page.getByRole('button', { name: 'Back down the chain' })).toBeDisabled();
   await page.getByRole('button', { name: 'On up the chain' }).click();
   await expect.poll(async () => (await camera()).near).toBe(1);
-  await expect(banner).toHaveText('The Orchard · Planned');
+  await expect(banner).toHaveText('The Orchard Finish the Rose Bed to cross');
   await expect(dots.nth(1)).toHaveAttribute('aria-current', 'true');
   await dots.nth(2).click();
   await expect.poll(async () => (await camera()).near).toBe(2);
   await expect(page.getByRole('button', { name: 'On up the chain' })).toBeDisabled();
-  await expect(banner).toHaveText('??? · Not yet designed');
+  await expect(banner).toHaveText('??? More to come');
   // Home, from a nav button that has focus, glides back to the island in play.
   await page.keyboard.press('Home');
   await expect.poll(async () => (await camera()).near).toBe(0);
@@ -1821,7 +1851,7 @@ test('the map button shows the whole chain (stones hide), a tap on an island fli
   await expect.poll(async () => (await camera()).z).toBe(1);
   expect((await camera()).near).toBe(1);
   await expect(home).toHaveAttribute('data-zoomed', 'in');
-  await expect(page.locator('.ff-island-banner')).toHaveText('The Orchard · Planned');
+  await expect(page.locator('.ff-island-banner')).toHaveText('The Orchard Finish the Rose Bed to cross');
   // Out and back in again with the button: it comes back to the island it left.
   await map.click();
   await expect.poll(async () => (await camera()).z).toBeLessThan(0.85);
@@ -1941,7 +1971,7 @@ test('the world flight: the fireflies build the bridge as they cross, it lights,
   await expect(home).toHaveAttribute('data-bridge', 'built');
   await expect(home).toHaveAttribute('data-world-flight', 'landed');
   await expect(home).toHaveAttribute('data-near', '1');
-  await expect(page.locator('.ff-island-banner')).toHaveText('The Orchard · Reached');
+  await expect(page.locator('.ff-island-banner')).toHaveText('The Orchard Reached');
   // The flight leaves one drawing loop behind it, as before (never a second).
   const rate = async () => { const f0 = await page.evaluate(() => window.__ff.homeFrames()); await page.waitForTimeout(1000); return (await page.evaluate(() => window.__ff.homeFrames())) - f0; };
   const after = await rate();

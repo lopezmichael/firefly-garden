@@ -165,13 +165,15 @@ rules from CLAUDE.md still hold for every slice:
 
 ### A. Bugs and words
 
-- [ ] **A1 Settings: Done gets a solid footer.** Done is already sticky, but the sheet's bottom
+- [x] **A1 Settings: Done gets a solid footer.** Done is already sticky, but the sheet's bottom
   padding (`max(26px, safe-area)`) lies under it, so text shows past it (screens 02, 03, 20). Put
   Done in a footer that doesn't scroll, on opaque paper, with the body scrolling above it; drop the
   old sticky rule and its shadow. Same for any sheet taller than the screen.
   - e2e: at 390 × 844 and 320 × 568, Done's box overlaps no text, and the last line of the play
     log scrolls fully into view above it.
-- [ ] **A2 Player-facing words.**
+  - **Landed (2026-12-13)** in the `Sheet` base (`compose(body, foot)`): Settings, the plant sheet and
+    the hint sheet all scroll their body above their buttons; only Settings draws the dashed rule.
+- [x] **A2 Player-facing words.**
   - Island banner and dot labels (`island.ts:897`, `:1275`): "Planned" becomes "Finish the Rose
     Bed to cross" (named from the island before it), and "Not yet designed" becomes "More to come".
     Tests: `smoke.spec.ts` 1733, 1749, 1783, 1788, 1824.
@@ -190,17 +192,17 @@ rules from CLAUDE.md still hold for every slice:
   - Today's garden is titled "Today's garden", not its area's name (`app.ts:1447`, screen 29).
   - Today's garden's complete card stops saying it twice. Title: "Today's garden is glowing!";
     sub: the time.
-- [ ] **A3 Play log behind a build flag** (Q7: on for friends, off for the portal release). There is one production build today;
+- [x] **A3 Play log behind a build flag** (Q7: on for friends, off for the portal release). There is one production build today;
   the only mode branch is `e2e`. Add a Vite define or mode for the friends build. The e2e build
   keeps the play log, which its tests use. The settings sheet loses a section in release.
-- [ ] **A4 Labels that wrap.**
+- [x] **A4 Labels that wrap.**
   - "Finish the chapter" wraps in the complete card's button (screen 22). Shorten it to "Finish
     chapter", or give the button the row's width when it is the only forward action. Tests:
     `smoke.spec.ts` 1060, 1067; `screens.capture.ts` 234, 236.
   - "Hint · 2 free" wraps on phones. Put the free count in a badge on the button's corner; the
     count stays in the button's spoken label.
   - Check both at 320 px.
-- [ ] **A5 Plant-sheet pictures fit their card** (Michael, Q8). Each look's picture is cut straight
+- [x] **A5 Plant-sheet pictures fit their card** (Michael, Q8). Each look's picture is cut straight
   across at the bottom: `pieceBox` (`view/island/thumb.ts`) measures the tiles' top corners, the
   props' headroom and a waterfall, but not the side faces that hang below each tile. Take the
   faces' bottoms into the box, so the card scales the piece to fit. At this size the three path
@@ -208,6 +210,13 @@ rules from CLAUDE.md still hold for every slice:
   surface shows, and if not, zoom the card on the look's own tiles.
   - Test: `pieceBox` contains every drawn shape's bounds for every look in the catalog
     (a unit test over `drawIsland`'s output), so no look can be cropped again.
+  - **Landed (2026-12-13).** The box takes in the walls down to the slab, stairs to their top step,
+    and headroom for sunflower pots and landings. The test walks every look on both islands; with
+    the walls left out, 87 looks fail it. **Finding:** the three path looks are one drawing.
+    `pathLook` (`state/island/build.ts`) gives Flagstones, Gravel and Moss steps (the Orchard's
+    Flagstones, Bark chips and Clover) the same `path` tiles, so no zoom tells them apart. Giving
+    each its own surface is art work under `board-pieces.md`/`garden-worlds.md` (mocked first):
+    see **E10** below.
 
 ### B. The home screen
 
@@ -428,6 +437,10 @@ Mock before code. Each mock goes in `art/` and Michael picks, as with the board 
 - [ ] **E8 One way to close.** Bottom sheets close with Not now or Done at the bottom; full pages
   (the journal) with ✕. Write it into `docs/design/assets.md` and make the sheets match.
 - [ ] **E9 The Glade's spore drifts.** Kept as picked (Q1); thin the specks only if a side-by-side with the island still jars.
+- [ ] **E10 Path looks you can tell apart** (found in A5). Each island's three path looks draw the
+  same `path` tiles. Give each its own surface (flagstone joints, gravel specks, moss or clover
+  tufts, bark chips) on the tile top, flat and baked like the rest of the island, mocked in
+  `art/island/` first for Michael to pick; then the plant sheet's cards differ by themselves.
 
 ### F. Evidence and the board
 

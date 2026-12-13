@@ -6,15 +6,18 @@
 
 import { tileKey } from '../../state/island/types.ts';
 import type { Island, Look, Prop, ResolvedIsland, SpotDef, Tile } from '../../state/island/types.ts';
-import { project } from './geo.ts';
+import { project, SLAB } from './geo.ts';
 import { ISLAND_FRAME } from './island.ts';
 
 /** Room above a tile for what stands on it, in frame pixels: trees and the gateway stand tall, beds low. */
 const HEADROOM: Partial<Record<Prop['kind'], number>> = {
   'round-tree': 62, 'fruit-tree': 62, 'pear-tree': 62, 'plum-tree': 62, topiary: 52, gate: 64, lamp: 40, bench: 26, hedge: 22,
   well: 42, windmill: 78, 'cider-press': 44, hives: 30, scarecrow: 50, cart: 24, arbor: 48, fence: 20,
+  'sunflower-pots': 30, 'landing-planks': 24, 'landing-stone': 24,
 };
 const LOW = 18;
+/** A tile's four corners, as offsets from its back corner. */
+const CORNERS = [[0, 0], [1, 0], [0, 1], [1, 1]] as const;
 /** Space kept around the piece inside its card, in frame pixels. */
 const MARGIN = 6;
 
@@ -53,15 +56,29 @@ export function pieceIsland(island: Island, spot: SpotDef, look: Look): Resolved
   };
 }
 
-/** The frame-pixel box a piece is drawn in: its tiles' corners, the headroom over them, a waterfall's drop. */
+/**
+ * The frame-pixel box a piece is drawn in: its tiles' corners, the walls hanging under them, the
+ * headroom over them and a waterfall's drop. `island-view.test.ts` checks it holds every shape
+ * `drawIsland` draws for every look.
+ */
 export function pieceBox(r: ResolvedIsland): { x: number; y: number; w: number; h: number } {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const take = ([x, y]: readonly [number, number]) => {
     x0 = Math.min(x0, x); x1 = Math.max(x1, x);
     y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   };
+  // A tile's wall runs down to its lower neighbour or, on the piece's edge, a slab under the ground
+  // (geo.ts `tile`): the lowest any wall reaches. Stairs stand a slab under their foot.
+  const foot = Math.min(-SLAB, ...[...r.tiles.values()].map((t) => t.e), ...r.stairs.map((s) => s.z0 - SLAB));
   for (const t of r.tiles.values()) {
-    for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) take(project(ISLAND_FRAME, t.i + a, t.j + b, t.e));
+    for (const [a, b] of CORNERS) {
+      take(project(ISLAND_FRAME, t.i + a, t.j + b, t.e));
+      take(project(ISLAND_FRAME, t.i + a, t.j + b, foot));
+    }
+  }
+  // A flight of stairs climbs to its top step, above its own tile.
+  for (const st of r.stairs) {
+    for (const [a, b] of CORNERS) take(project(ISLAND_FRAME, st.i + a, st.j + b, st.z1));
   }
   for (const p of r.props) {
     const t = r.tiles.get(tileKey(p.i, p.j));

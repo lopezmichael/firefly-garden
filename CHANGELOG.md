@@ -4,6 +4,16 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- **Bugs and words from the UI critique** ([plan](docs/plans/2026-12-12-ui-critique.md), slice A):
+  - **Settings:** the sheet's body scrolls on its own above a fixed footer that holds Done, so no line shows under or past the button (a browser test checks at 390 × 844 and 320 × 568). The plant and hint sheets use the same layout, from the shared sheet. Reduce motion's first choice reads "System", not "Device". Before a garden glows, the garden code shows "Your code appears once a garden glows." instead of a dead button.
+  - **The play log is tester tooling:** it shows in the new friends build (`npm run build:friends -w @firefly/game`, to `apps/game/dist-friends`), the dev server and the e2e build, and the release build leaves it out of Settings.
+  - **Players' words:** the island banner and dots say "Finish the Rose Bed to cross" for the next island and "More to come" for the ??? island (not "Planned" and "Not yet designed"). The ending says "so far" instead of "this build". The plant sheet explains its band under the spot's name ("Restore: mends the island", "Grow: makes it yours", "Wonder: something to save for").
+  - **A new island:** after the world flight, until one of its gardens glows, the home says "A new island!" and "The Orchard's gardens are waiting." instead of "Welcome back!".
+  - **Today's garden** is titled "Today's garden", its area beside the difficulty where the row has room, and its complete card says "Today's garden is glowing!" once, with the time under it.
+  - **Labels that wrapped:** the chapter's last garden offers "Finish chapter", and the Hint button's count moved into a paper badge on its top edge, so the label is one word on every phone. Screen readers still hear the count ("Hint, 2 free left").
+  - **Plant-sheet pictures fit their card:** the box a look is drawn in now takes in the walls under its tiles, stairs to their top step, and the true height of the sunflowers and landings. A new test measures every shape drawn for every look on both islands against the box. Before, 87 looks were cut off at the bottom. The three path looks on each island are still one drawing (`pathLook` gives them the same tiles), which the plan now lists as art to do.
+
 ### Added
 - **The Mushroom Glade plays: chapters 11 to 15** ([plan](docs/plans/2026-12-12-mushroom-glade.md), slice A4). The build plays 155 gardens instead of 100, and chapter 15 now ends it on the ending card. The Glade's gardens mix bushes and mushrooms, and its first garden teaches the mushroom ("A mushroom counts only its four side tiles, never the diagonals."). Each chapter has its own line on the card.
   - The Glade's island comes with the world flight (slice A5). Until then, finishing the Orchard keeps the home on the Orchard, every stone lit, and Continue goes on to chapter 11.

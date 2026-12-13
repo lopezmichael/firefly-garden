@@ -15,8 +15,11 @@ export type HomeStart =
   | { readonly kind: 'waiting'; readonly at: { readonly chapter: number; readonly garden: number } | null; readonly word: string }
   /** A chapter finished whose flight to the next stone hasn't been seen: it plays as the island opens. */
   | { readonly kind: 'unlock'; readonly chapter: number }
-  /** The next garden on the path. */
-  | { readonly kind: 'next'; readonly chapter: number; readonly garden: number; readonly word: string; readonly glowing: number }
+  /**
+   * The next garden on the path. `arrived` names a new island the player has just reached (after the
+   * first: its area, while none of its gardens glows yet).
+   */
+  | { readonly kind: 'next'; readonly chapter: number; readonly garden: number; readonly word: string; readonly glowing: number; readonly arrived?: string }
   /** Every garden in the build is glowing. */
   | { readonly kind: 'finished' };
 
@@ -48,8 +51,8 @@ export function homeWords(s: HomeStart): HomeWords {
       return { title: 'You did it!', line: `Chapter ${s.chapter} is glowing. Come and see!`, go: `Start chapter ${s.chapter + 1}`, sub: `Chapter ${s.chapter + 1} is opening` };
     case 'next':
       return {
-        title: 'Welcome back!',
-        line: s.glowing === 0 ? 'Your first garden is still waiting for you.'
+        title: s.arrived ? 'A new island!' : 'Welcome back!',
+        line: s.arrived ? `The ${s.arrived}'s gardens are waiting.` : s.glowing === 0 ? 'Your first garden is still waiting for you.'
           : s.glowing === 1 ? 'Your first garden glows! Ready for more?' : `${s.glowing} gardens are glowing. Ready for more?`,
         go: `Light garden ${s.garden}`,
         sub: `${s.word} · Chapter ${s.chapter}`,

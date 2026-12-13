@@ -94,7 +94,7 @@ test('01 welcome: first launch, settings, planting, the chain and the map', asyn
   await expect(page.locator('.ff-sheet').filter({ hasText: 'Settings' })).toBeVisible();
   await page.waitForTimeout(400);
   await shot(page, '02-settings', 'Welcome & home', 'Settings sheet', 'Sound, vibration, motion, play log, garden code. Opens from the gear on home or in a garden.');
-  const panel = page.locator('.ff-sheet').filter({ hasText: 'Settings' });
+  const panel = page.locator('.ff-sheet').filter({ hasText: 'Settings' }).locator('.ff-sheet-body');
   await panel.evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await page.waitForTimeout(300);
   await shot(page, '03-settings-bottom', 'Welcome & home', 'Settings, scrolled: garden code', 'The lower half of Settings: copy play log, copy or enter a garden code.');
@@ -231,9 +231,9 @@ test('06 chapter end: card, bonus, stone-to-stone flight, next chapter', async (
   const ch = await chapters(page);
   await jump(page, ch[0]!.slice(0, -1), ch[0]!.at(-1)!);
   await solveByTaps(page);
-  await expect(page.locator('.ff-complete-next')).toHaveText(/Finish the chapter/);
+  await expect(page.locator('.ff-complete-next')).toHaveText(/Finish chapter/);
   await page.waitForTimeout(1500);
-  await shot(page, '22-complete-chapter-last', 'Chapters', 'A chapter\'s last garden', 'The complete card\'s button becomes Finish the chapter.');
+  await shot(page, '22-complete-chapter-last', 'Chapters', 'A chapter\'s last garden', 'The complete card\'s button becomes Finish chapter.');
   await page.locator('.ff-complete-next').click();
   await expect(page.locator('.ff-chapter-card')).toBeVisible();
   await page.waitForTimeout(1500);
@@ -277,7 +277,7 @@ test('07 returning player: welcome back, waiting garden, welcome gift, daily', a
   await page.locator('.ff-home-daily').click();
   await page.waitForFunction(() => window.__ff?.level() != null);
   await page.waitForTimeout(800);
-  await shot(page, '29-daily-garden', 'Daily', 'Today\'s garden', 'The daily board: labelled Daily in the top bar, paid once a day.');
+  await shot(page, '29-daily-garden', 'Daily', 'Today\'s garden', 'The daily board: titled Today\'s garden, its area beside the difficulty where the row has room, paid once a day.');
   await solveByTaps(page);
   await expect(page.locator('.ff-complete')).toBeVisible();
   await page.waitForTimeout(1500);

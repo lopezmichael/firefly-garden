@@ -12,7 +12,8 @@ about the code today.
 | `npm install` | Install, and point git at `scripts/hooks` (pre-commit) |
 | `npm run typecheck` | `tsc` for core, game and tests/tools; must stay at zero errors |
 | `npm test` | Vitest: core unit tests plus architecture ratchets |
-| `npm run build` | Production build of `apps/game` to `apps/game/dist` |
+| `npm run build` | Production build of `apps/game` to `apps/game/dist` (release: no play log) |
+| `npm run build:friends -w @firefly/game` | The same build for friends testing, with the play log in Settings, to `apps/game/dist-friends` |
 | `npm run check:bundle` | Fails if the build is over the 8 MB Poki budget |
 | `npm run e2e` | Playwright smoke test against the e2e build (own CI job; locally uses the preinstalled Chromium) |
 | `npm run screens` | Screenshot every screen and path to `apps/game/e2e/screens-out/` for the UI review board (the screen-map whiteboard); add a `shot()` in `apps/game/e2e/screens.capture.ts` when a screen lands |

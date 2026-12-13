@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { grownSpots, ROSE_BED } from '../src/state/island/catalog.ts';
+import { HOMES } from '../src/state/island/homes.ts';
 import { ROSE_BED_ISLAND } from '../src/state/island/rose-bed.ts';
 import { fullyPlanted, resolveIsland } from '../src/state/island/types.ts';
 import type { Planted } from '../src/state/island/types.ts';
@@ -143,5 +144,98 @@ describe('a look on its own (the plant sheet cards) and the landing', () => {
   it('leaves out the plinth only when asked', () => {
     const r = resolveIsland(ROSE_BED_ISLAND, new Map());
     expect(drawIsland(r, { plinth: false }).length).toBeLessThan(drawIsland(r).length);
+  });
+});
+
+/**
+ * Points along a drawn shape, for its bounds: a path's vertices, its curves and arcs sampled (an
+ * arc from its centre, per the SVG spec's endpoint conversion), a glow's ellipse box. Each point
+ * carries half the stroke's width.
+ */
+function shapePoints(s: Shape): { x: number; y: number; pad: number }[] {
+  if (isGlow(s)) return [{ x: s.cx - s.rx, y: s.cy - s.ry, pad: 0 }, { x: s.cx + s.rx, y: s.cy + s.ry, pad: 0 }];
+  const pad = s.stroke ? (s.width ?? 1) / 2 : 0;
+  const out: { x: number; y: number; pad: number }[] = [];
+  const nums = (t: string) => (t.match(/-?\d*\.?\d+(?:e-?\d+)?/g) ?? []).map(Number);
+  let x = 0, y = 0, sx = 0, sy = 0;
+  const at = (px: number, py: number) => out.push({ x: px, y: py, pad });
+  for (const [, letter, args] of s.d.matchAll(/([MLQCAHVZmlqcahvz])([^MLQCAHVZmlqcahvz]*)/g)) {
+    const raw = nums(args!);
+    const cmd = letter!.toUpperCase();
+    // A lower-case command's points are relative to where the pen is (an arc's endpoint alone).
+    const rel = letter !== cmd;
+    const v = !rel ? raw
+      : cmd === 'A' ? raw.map((n, k) => (k === 5 ? n + x : k === 6 ? n + y : n))
+      : cmd === 'H' ? [raw[0]! + x] : cmd === 'V' ? [raw[0]! + y]
+      : raw.map((n, k) => n + (k % 2 === 0 ? x : y));
+    switch (cmd) {
+      case 'M': case 'L':
+        for (let k = 0; k + 1 < v.length; k += 2) { x = v[k]!; y = v[k + 1]!; at(x, y); }
+        if (cmd === 'M') { sx = v[0]!; sy = v[1]!; }
+        break;
+      case 'H': x = v[0]!; at(x, y); break;
+      case 'V': y = v[0]!; at(x, y); break;
+      case 'Z': x = sx; y = sy; break;
+      case 'Q': case 'C': {
+        const pts = [[x, y]];
+        for (let k = 0; k + 1 < v.length; k += 2) pts.push([v[k]!, v[k + 1]!]);
+        for (let t = 0; t <= 1; t += 1 / 32) {
+          let p = pts.map((q) => [...q]);
+          while (p.length > 1) p = p.slice(1).map((q, k) => [p[k]![0]! + (q[0]! - p[k]![0]!) * t, p[k]![1]! + (q[1]! - p[k]![1]!) * t]);
+          at(p[0]![0]!, p[0]![1]!);
+        }
+        [x, y] = [pts.at(-1)![0]!, pts.at(-1)![1]!];
+        break;
+      }
+      case 'A': {
+        let [rx, ry] = [Math.abs(v[0]!), Math.abs(v[1]!)];
+        const [rot, large, sweep, x2, y2] = [v[2]! * Math.PI / 180, v[3]!, v[4]!, v[5]!, v[6]!];
+        const c = Math.cos(rot), sn = Math.sin(rot);
+        const dx = (x - x2) / 2, dy = (y - y2) / 2;
+        const x1p = c * dx + sn * dy, y1p = -sn * dx + c * dy;
+        const lam = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+        if (lam > 1) { rx *= Math.sqrt(lam); ry *= Math.sqrt(lam); }
+        const num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
+        const f = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, num / (rx * rx * y1p * y1p + ry * ry * x1p * x1p)));
+        const cxp = f * rx * y1p / ry, cyp = -f * ry * x1p / rx;
+        const cx = c * cxp - sn * cyp + (x + x2) / 2, cy = sn * cxp + c * cyp + (y + y2) / 2;
+        const ang = (ux: number, uy: number) => Math.atan2(uy, ux);
+        const a0 = ang((x1p - cxp) / rx, (y1p - cyp) / ry);
+        let da = ang((-x1p - cxp) / rx, (-y1p - cyp) / ry) - a0;
+        if (sweep && da < 0) da += 2 * Math.PI;
+        if (!sweep && da > 0) da -= 2 * Math.PI;
+        for (let t = 0; t <= 1; t += 1 / 32) {
+          const a = a0 + da * t;
+          at(cx + rx * Math.cos(a) * c - ry * Math.sin(a) * sn, cy + rx * Math.cos(a) * sn + ry * Math.sin(a) * c);
+        }
+        [x, y] = [x2, y2];
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+describe('a look on its own fits its card', () => {
+  it('pieceBox holds every shape drawn for every look on every island', () => {
+    const misses: string[] = [];
+    for (const { island } of HOMES) {
+      for (const spot of island.spots) {
+        for (const look of spot.looks) {
+          const r = pieceIsland(island, spot, look);
+          const box = pieceBox(r);
+          const pts = drawIsland(r, { plinth: false }).flatMap((s) => shapePoints(s));
+          // How far the drawing runs past each side of the box (half a pixel of rounding allowed).
+          const past = {
+            left: box.x - Math.min(...pts.map((p) => p.x - p.pad)),
+            top: box.y - Math.min(...pts.map((p) => p.y - p.pad)),
+            right: Math.max(...pts.map((p) => p.x + p.pad)) - (box.x + box.w),
+            bottom: Math.max(...pts.map((p) => p.y + p.pad)) - (box.y + box.h),
+          };
+          for (const [side, d] of Object.entries(past)) if (d > 0.5) misses.push(`${island.id} ${spot.id}/${look.id}: ${d.toFixed(1)} px past the ${side}`);
+        }
+      }
+    }
+    expect(misses).toEqual([]);
   });
 });

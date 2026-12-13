@@ -196,7 +196,7 @@ export function introStatus(intro: { readonly title: string; readonly sub: strin
 
 /** The end of the build: every garden is lit. */
 export function finishedStatus(): StatusText {
-  return { title: 'Every garden is glowing!', sub: 'You lit every garden in this build. More gardens are on the way.', tone: 'solved' };
+  return { title: 'Every garden is glowing!', sub: 'You lit every garden so far. More gardens are on the way.', tone: 'solved' };
 }
 
 /** Share of path tiles that need light and have it, 0 to 100. */
@@ -211,8 +211,9 @@ export type GardenPlace =
   | { readonly kind: 'bonus'; readonly area: string }
   | { readonly kind: 'daily' };
 
-/** The complete card's title: the garden's running number on the main path, when it has one. */
-export function completeTitle(number: number | null): string {
+/** The complete card's title: the garden's running number on the main path, when it has one, or the day's garden. */
+export function completeTitle(number: number | 'daily' | null): string {
+  if (number === 'daily') return "Today's garden is glowing!";
   return number === null ? 'The garden is glowing!' : `Garden ${number} is glowing!`;
 }
 
@@ -244,10 +245,11 @@ export function clockText(seconds: number): string {
  * in the chapter.
  */
 export function completeLine(place: GardenPlace, seconds: number, hints: number): string {
+  // The day's garden is named by its title alone, so its line is just the time.
   const where = place.kind === 'main'
-    ? `Chapter ${place.chapter}, garden ${place.index + 1} of ${place.total}.`
-    : place.kind === 'daily' ? "Today's garden is glowing."
-    : `A bonus garden in the ${place.area}.`;
+    ? `Chapter ${place.chapter}, garden ${place.index + 1} of ${place.total}. `
+    : place.kind === 'daily' ? ''
+    : `A bonus garden in the ${place.area}. `;
   const help = hints === 0 ? '' : ` with ${hints} ${hints === 1 ? 'hint' : 'hints'}`;
-  return `${where} Solved in ${clockText(seconds)}${help}.`;
+  return `${where}Solved in ${clockText(seconds)}${help}.`;
 }

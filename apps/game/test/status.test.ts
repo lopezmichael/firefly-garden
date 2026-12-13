@@ -77,6 +77,7 @@ describe('garden numbers', () => {
   it('the complete card names the garden by its number; a bonus garden by none', () => {
     expect(completeTitle(23)).toBe('Garden 23 is glowing!');
     expect(completeTitle(null)).toBe('The garden is glowing!');
+    expect(completeTitle('daily')).toBe("Today's garden is glowing!");
   });
 
   it('a solve that earns nothing (a replay) says no "+0"', () => {
@@ -92,7 +93,7 @@ describe('level-complete line', () => {
     expect(completeLine(main, 48, 0)).toBe('Chapter 3, garden 6 of 10. Solved in 0:48.');
     expect(completeLine(main, 125, 1)).toBe('Chapter 3, garden 6 of 10. Solved in 2:05 with 1 hint.');
     expect(completeLine({ kind: 'bonus', area: 'Rose Bed' }, 61, 3)).toBe('A bonus garden in the Rose Bed. Solved in 1:01 with 3 hints.');
-    expect(completeLine({ kind: 'daily' }, 95, 2)).toBe("Today's garden is glowing. Solved in 1:35 with 2 hints.");
+    expect(completeLine({ kind: 'daily' }, 95, 2)).toBe('Solved in 1:35 with 2 hints.');
   });
 
   it('formats the clock as m:ss, whole seconds, never negative', () => {
