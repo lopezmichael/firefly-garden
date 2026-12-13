@@ -28,7 +28,7 @@ const wTiles = tiles(N, N, (i, j) => {
   return on(WALK, i, j) ? { kind: 'path' } : {};
 });
 const SPECIAL: Record<string, [string, object?]> = {
-  '1,2': ['windmill', { u: 0.5, v: 0.4 }], '8,2': ['well'], '3,8': ['hives'], '7,8': ['picnic'], '9,8': ['cart'], '3,4': ['scarecrow'],
+  '1,2': ['windmill', { u: 0.5, v: 0.4 }], '8,6': ['windmill', { scale: 0.85 }], '6,2': ['windmill', { scale: 0.9 }], '8,2': ['well'], '3,8': ['hives'], '7,8': ['picnic'], '9,8': ['cart'], '3,4': ['scarecrow'],
 };
 /** The chapter stones, each in a gap in a row, so no tree stands in front of one. */
 const W_STONES: Cell[] = [[8, 4], [6, 6], [3, 6], [7, 2], [4, 8]];
@@ -96,7 +96,7 @@ const stump = island('stump', 'stump', sTiles, [
 
 const PICKS: Layout[] = [
   { id: 'orchard', world: 'orchard', title: 'Orchard, as built', sub: 'For comparison: the L-shaped terrace climbing to the swing tree at the back', island: ORCHARD_ISLAND, asBuilt: true, game: true },
-  { id: 'walled-orchard', world: 'orchard', title: 'Orchard · the walled orchard', sub: 'The walled-garden shape, bigger (11 x 11) and flat, walled by its own trees: rows of apple, pear and plum trees down every other line, right to the edge, the swing tree on a corner terrace at the left, the gate at the front', island: walledOrchard, game: true },
+  { id: 'walled-orchard', world: 'orchard', title: 'Orchard · the walled orchard', sub: 'The walled-garden shape, bigger (11 x 11) and flat, walled by its own trees: rows of apple, pear and plum trees down every other line, right to the edge, three windmills among them, the swing tree on a corner terrace at the left, the gate at the front', island: walledOrchard, game: true },
   { id: 'grotto', world: 'grotto', title: 'Crystal Grotto · the pierced island', sub: 'A high rock and a low one, split by a chasm that runs right through the island, sky showing below; a natural arch at the front carries the path across. The arch is an overhang: open air under it. The geode stands on the low rock', island: grotto },
   { id: 'stump', world: 'stump', title: 'Great Stump · growth rings', sub: 'The island is an old stump, its top in growth rings, a sapling at its heart; shelf fungus ledges step down its bark (overhangs), roots at its foot', island: stump },
 ];
