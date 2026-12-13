@@ -42,6 +42,13 @@ async function pastHome(page: Page): Promise<void> {
   await page.waitForFunction(() => window.__ff?.level() != null);
 }
 
+/**
+ * How long the home's first show may take: drawing the whole chain's baked islands runs 5 to 7 s at
+ * 1280 px in this headless Chromium's software rendering (as before the walled Orchard), past the
+ * default 5 s under parallel load. On a real device it is a performance question, not this test's.
+ */
+const HOME_SHOW = 15_000;
+
 async function open(page: Page): Promise<void> {
   await page.goto('/');
   await pastHome(page);
@@ -2085,13 +2092,12 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
   test(`the home screen fits at ${size.width} × ${size.height}: caption and buttons whole, on screen, apart`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto('/');
-    await expect(page.locator('.ff-home')).toBeVisible();
+    await expect(page.locator('.ff-home')).toBeVisible({ timeout: HOME_SHOW });
     // Chapter 1 finished, so today's garden takes its row above the big button too.
     await page.waitForFunction(() => window.__ff != null);
     await page.evaluate(() => window.__ff.markSolved(window.__ff.chapters()[0]!));
     await page.reload();
-    // The home's first show bakes the whole chain (about 5 s at 1280 in CI's software rendering).
-    await expect(page.locator('.ff-home-daily')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.ff-home-daily')).toBeVisible({ timeout: HOME_SHOW });
     await page.evaluate(() => document.fonts.ready);
     // The longest words the home screen can say.
     await page.evaluate(() => {

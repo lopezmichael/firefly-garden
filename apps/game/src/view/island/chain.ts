@@ -5,11 +5,11 @@
  * a body's offset is where its frame sits relative to the Rose Bed's frame. Pure.
  */
 
-import { BRIDGES, CHAIN, tileUnder } from '../../state/island/chain.ts';
+import { BRIDGES, CHAIN } from '../../state/island/chain.ts';
 import type { ChainBridge, ChainState } from '../../state/island/chain.ts';
 import { fullyPlanted, resolveIsland } from '../../state/island/types.ts';
 import type { Planted } from '../../state/island/types.ts';
-import { project } from './geo.ts';
+import { project, SLAB, TILE_H, TILE_W } from './geo.ts';
 import type { Origin } from './geo.ts';
 import { drawIsland, ISLAND_FRAME, islandFrame } from './island.ts';
 import type { Frame } from './island.ts';
@@ -64,24 +64,44 @@ export function chainFrame(n: number, frame: Frame = islandFrame(CHAIN[n]!.islan
 
 /** How far above a tile's top a tap still lands on it: the tallest pieces' height (a tree's crown). */
 const TAP_LIFT = 60;
+/** How far from an island's middle (frame pixels) a tap off every island still means that island. */
+const TAP_REACH = 210;
+
+/** How deep under its top a tile's column counts as the island: its soil slab and the plinth's first, full layer. */
+const COLUMN = SLAB + 18;
 
 /**
- * The chain island drawn under frame point (`x`, `y`): the one whose tile top lies under it, or that
- * a piece on a tile reaching up to `TAP_LIFT` above it covers, the nearest such tile winning. Null
- * off every island. Islands are of every size, so this asks their footprints, not their middles.
+ * The chain island drawn under frame point (`x`, `y`). A tile's top and the column under it (its
+ * walls and the plinth's first layer) are solid: a point on one belongs to its island, the front
+ * island (the lower in the chain) winning where two meet. Failing that, a point up to `TAP_LIFT`
+ * above a tile's top (a piece standing there) belongs to the tile nearest under it. Null off every
+ * island. Islands are of every size, so this asks their footprints, not their middles.
  */
 export function chainIslandAt(x: number, y: number, frame: Frame = ISLAND_FRAME): number | null {
-  let best: number | null = null, lift = Infinity;
+  let best: number | null = null, gap = Infinity;
   CHAIN.forEach((c, n) => {
-    const [ox, oy] = chainOrigin(n, frame);
-    // Undo the projection at the island's base height: i - j across, i + j down (raised by `up`).
-    const a = (x - ox) / 20;
-    for (let up = 0; up <= TAP_LIFT + 30 && up < lift; up += 2) {
-      const b = (y - oy + up) / 10;
-      const t = tileUnder(n, { i: c.at.i + (a + b) / 2, j: c.at.j + (b - a) / 2 });
-      // A tile `up` pixels down the screen from the point, standing `e` high: the point is `up - e` above its top.
-      if (t && up - t.e >= 0 && up - t.e <= TAP_LIFT) { best = n; lift = up; break; }
+    for (const t of c.island.tiles) {
+      // The tile top's middle; its diamond reaches TILE_W / 2 across and narrows to the sides.
+      const [px, py] = project(frame, c.at.i + t.i + 0.5, c.at.j + t.j + 0.5, c.at.z + t.e);
+      const u = Math.abs(x - px) / (TILE_W / 2), half = (TILE_H / 2) * (1 - u), dy = py - y;
+      if (u > 1 || dy < -half - t.e - COLUMN || dy > TAP_LIFT + half) continue;
+      // Zero on the top or its column; above it, how far.
+      const d = Math.max(0, dy - half);
+      // CHAIN runs front to back, so on a tie the island already found is the one in front.
+      if (d < gap) { gap = d; best = n; }
     }
+  });
+  return best;
+}
+
+/** The chain island a tap at frame point (`x`, `y`) means: the one drawn there, else the nearest middle within reach. */
+export function chainTapTarget(x: number, y: number, frame: Frame = ISLAND_FRAME): number | null {
+  const at = chainIslandAt(x, y, frame);
+  if (at !== null) return at;
+  let best: number | null = null, dist = TAP_REACH;
+  CHAIN.forEach((_, n) => {
+    const [cx, cy] = chainCentre(n, frame), d = Math.hypot(x - cx, y - cy);
+    if (d <= dist) { dist = d; best = n; }
   });
   return best;
 }

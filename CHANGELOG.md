@@ -10,9 +10,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
   - Every spot, look, chapter and price is the same, so saves and the economy are untouched. The windmill spot now builds all three windmills ("The windmills"), and the first bed is the "Back patch".
   - The home sizes each island's frame to the island (`islandFrame`, `islandContent`), so an island bigger than the Rose Bed fits on screen whole. The Rose Bed keeps its frame exactly.
   - The map's whole-chain view now fits each island by its own size and place. Before, from any island but the Rose Bed, it measured from the Rose Bed's origin and could push the chain off one side; a browser test now opens the map from the Orchard.
-  - A tap on the home picks the island drawn under it, by its tiles and the pieces on them (`chainIslandAt`), not the nearest island's middle. Before, a tap on the Orchard's swing tree could fly the camera to the Glade.
+  - A tap on the home picks the island drawn under it, by its tiles and the pieces on them (`chainIslandAt`), not the nearest island's middle. Before, a tap on the Orchard's swing tree could fly the camera to the Glade. A tap on an island's walls or rock counts as that island too, the front island winning where two meet. A tap off every island (a bridge's middle) still goes to the nearest island within reach (`chainTapTarget`).
   - A plant-sheet card shows the pieces within three tiles of its spot. A look spread over the whole island (a row of trees, the three windmills) is shown by the pieces round its spot, big enough to see. Every Rose Bed card is unchanged.
-  - Pip hovers by the same point of each island, not a fixed point of the frame.
+  - Each island says where Pip hovers, by its hero (`Island.pip`): by the cottage door on the Rose Bed as before, and beside the swing tree on the Orchard. Before, Pip hung at a fixed frame point tuned for the Rose Bed.
 
 ### Added
 - **Islands can overhang.** A tile can now be a slab with open air under it (`Tile.under`): a ledge, a shelf fungus or an arch over a chasm.

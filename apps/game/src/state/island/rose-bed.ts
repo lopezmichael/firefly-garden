@@ -50,6 +50,8 @@ export const ROSE_BED_ISLAND: Island = {
     prop('cone-tree', 2, 0, 0.6), prop('cone-tree', 0, 2, 0.6),
     prop('snail', 3, 2, 0.7),
   ],
+  // By the cottage door, a little above the top terrace.
+  pip: { i: 0.5, j: 1.7, z: 40 },
   // One per chapter, climbing from the gate to the cottage.
   stones: [{ i: 8, j: 5 }, { i: 5, j: 3 }, { i: 3, j: 5 }, { i: 1, j: 3 }, { i: 2, j: 1 }],
   spots: [

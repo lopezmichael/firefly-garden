@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BRIDGES, CHAIN, chainStates, tileUnder } from '../src/state/island/chain.ts';
-import { along, bridgeShapes, chainBodies, chainCentre, chainFrame, chainIslandAt, chainOrigin, flightPath, plankCount, PLANNED_BLUR, silhouetteTheme } from '../src/view/island/chain.ts';
+import { along, bridgeShapes, chainBodies, chainCentre, chainFrame, chainIslandAt, chainOrigin, chainTapTarget, flightPath, plankCount, PLANNED_BLUR, silhouetteTheme } from '../src/view/island/chain.ts';
 import { chainContent, CONTENT, islandContent } from '../src/view/island/fit.ts';
 import { GLADE_ISLAND } from '../src/state/island/glade.ts';
 import { MYSTERY_ISLET, ORCHARD_ISLAND } from '../src/state/island/orchard.ts';
@@ -142,8 +142,24 @@ describe('drawing the chain (view/island/chain.ts)', () => {
         }
       }
     }
+    // The walls under an island's edge tiles are its own: the Orchard's left corner, half way down its slab.
+    const o = CHAIN[1]!, corner = o.island.tiles.find((t) => t.i === 0 && t.j === 10)!;
+    const [wx, wy] = project(ISLAND_FRAME, o.at.i + 0.1, o.at.j + 11, o.at.z + corner.e - 8);
+    expect(chainIslandAt(wx, wy)).toBe(1);
     // Open sky, far from any island.
     expect(chainIslandAt(-2000, -2000)).toBeNull();
+  });
+
+  it('takes a tap off every island to the nearest middle within reach, and one in open sky to none', () => {
+    // Along the bridge from the Rose Bed to the Orchard: off both islands, each end's half goes to its island.
+    const b = BRIDGES[0]!;
+    const on = (s: number) => project(ISLAND_FRAME, b.a.i + (b.b.i - b.a.i) * s, b.a.j + (b.b.j - b.a.j) * s, b.a.z + (b.b.z - b.a.z) * s);
+    for (const [s, n] of [[0.45, 0], [0.65, 1]] as const) {
+      const [x, y] = on(s);
+      expect(chainIslandAt(x, y)).toBeNull();
+      expect(chainTapTarget(x, y)).toBe(n);
+    }
+    expect(chainTapTarget(-2000, -2000)).toBeNull();
   });
 
   it('draws islands lower in the chain over the one shown, and higher ones behind it', () => {

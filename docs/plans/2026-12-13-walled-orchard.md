@@ -40,9 +40,16 @@ a terrace in the left corner. This plan builds it into the game in place of the 
   island's own box; a browser test opens the map from the Orchard and checks it.
 - The far landing sat behind a tree (rule 8), so a stepping stone takes that tile.
 - A tap picked the island with the nearest middle, so the Orchard's swing-tree corner flew to the
-  Glade. Taps now hit-test island footprints (`chainIslandAt`).
+  Glade. Taps now hit-test island footprints (`chainIslandAt`; `chainTapTarget` falls back to the
+  nearest middle for a tap on a bridge).
+- Pip hung at a frame point tuned for the Rose Bed, over a windmill corner on the Orchard. Each
+  island now says where Pip hovers (`Island.pip`).
 - Plant-sheet cards drew a look's every piece, so a row or the three windmills shrank to a speck.
   A card shows the pieces within three tiles of its spot (every Rose Bed look fits that).
-- The home's first show takes about 5 s in this container's headless Chromium (4.5 s before this
-  change, 5.3 s after: the bigger Orchard preview). The home-fits test waits 10 s, as other
-  home-opening tests do. Worth profiling on a real phone.
+- The home's first show takes 5 to 7 s at 1280 px in this container's headless Chromium. A profile
+  puts nearly all of it in the scene's `drawImage` of the baked islands, and the commit before the
+  walled Orchard is as slow, so it is the software renderer, not this change. The home-fits test
+  waits for it with a named timeout (`HOME_SHOW`). Worth timing on a real phone.
+- Taps on an island's walls and plinth now count as that island (the correctness review found the
+  Orchard's west corner flew to the Rose Bed), and where two islands' solid parts meet the front one
+  wins.

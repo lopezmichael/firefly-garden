@@ -134,6 +134,8 @@ export interface Island {
   readonly spots: readonly SpotDef[];
   /** Its friend, at a burrow door: moves in once every garden of the island's area glows. */
   readonly friend?: Prop;
+  /** Where Pip hovers while the island is shown, by its hero: a point in tile space (i, j) and height z. */
+  readonly pip: { readonly i: number; readonly j: number; readonly z: number };
 }
 
 /** Which look each planted spot has (spot id → look id). */

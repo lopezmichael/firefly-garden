@@ -11,7 +11,7 @@ import { chainContent, fireflyAnchors, islandContent, placeIsland, toScreen } fr
 import { project } from '../view/island/geo.ts';
 import { drawIsland, drawPieces, ISLAND_FRAME, islandFrame } from '../view/island/island.ts';
 import type { Frame } from '../view/island/island.ts';
-import { bridgeShapes, chainBodies, chainCentre, chainFrame, chainIslandAt, chainOrigin, flightPath } from '../view/island/chain.ts';
+import { bridgeShapes, chainBodies, chainCentre, chainFrame, chainOrigin, chainTapTarget, flightPath } from '../view/island/chain.ts';
 import { IslandScene } from '../view/island/scene.ts';
 import type { Placement, SceneState, StoneState } from '../view/island/scene.ts';
 import { FIREFLY_SVG } from './flight.ts';
@@ -106,8 +106,6 @@ const PAN_SLACK = 60;
 const PAN_STEP = 48;
 /** A press that moves less than this is a tap, not a drag. */
 const DRAG_START = 6;
-/** How far from an island's middle (frame pixels) a tap still means that island. */
-const TAP_REACH = 210;
 /** How long after the last ctrl-scroll tick the zoom settles (and the scene rebakes at its size). */
 const WHEEL_SETTLE_MS = 180;
 /** Glides between islands, and to and from the whole chain (ms). */
@@ -116,8 +114,6 @@ const MAP_MS = 520;
 
 /** How long a tapped stone's chapter shows in the title card before Pip's words come back. */
 const STONE_NOTE_MS = 3200;
-/** Where Pip hovers: by the cottage door, in frame pixels from the island's origin (tuned on the Rose Bed). */
-const PIP = { x: -24, y: -18 } as const;
 /** A stone's height above its tile (the kit's standing stone). */
 const STONE_TOP = 15;
 
@@ -355,7 +351,7 @@ export class IslandHome {
         return { x, y, state: view.chapters[i]?.state ?? 'dark' };
       }),
       fireflies: fireflyAnchors(island, this.home, view.glowing),
-      pip: { x: this.home.ox + PIP.x, y: this.home.oy + PIP.y },
+      pip: (([x, y]) => ({ x, y }))(project(this.home, island.pip.i, island.pip.j, island.pip.z)),
       bodies: chainBodies(this.chainStates(), this.current, this.builtInto, view.otherPlanting, undefined, view.friends),
     };
     this.scene.set(this.sceneState);
@@ -1329,16 +1325,8 @@ export class IslandHome {
       const at = this.at;
       if (!at || !(e.target instanceof Node) || !this.stage.contains(e.target)) return;
       const p = this.local(e), fx = (p.x - at.x) / at.k, fy = (p.y - at.y) / at.k;
-      // The island under the tap; off them all, the nearest middle within reach (a bridge, the sky).
-      let best = chainIslandAt(fx, fy, this.frame) ?? -1, dist = 0;
-      if (best < 0) {
-        dist = Infinity;
-        CHAIN.forEach((_, n) => {
-          const [x, y] = chainCentre(n, this.frame), d = Math.hypot(fx - x, fy - y);
-          if (d < dist) { dist = d; best = n; }
-        });
-      }
-      if (best < 0 || dist > TAP_REACH) return;
+      const best = chainTapTarget(fx, fy, this.frame);
+      if (best === null) return;
       if (best === Number(this.root.dataset.near) && !this.zoomedOut()) return;
       this.flyTo(best);
     });

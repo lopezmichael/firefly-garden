@@ -30,7 +30,9 @@ const MARGIN = 6;
  * terrace wall it stands on. Pure: the plant sheet paints it (`ui/plantSheet.ts`).
  */
 export function pieceIsland(island: Island, spot: SpotDef, look: Look): ResolvedIsland {
-  const near = (p: Prop) => Math.max(spot.at.i - p.i, p.i - (spot.at.i + spot.size - 1), spot.at.j - p.j, p.j - (spot.at.j + spot.size - 1)) <= CARD_REACH;
+  // Within CARD_REACH tiles of the spot's square, along both i and j.
+  const within = (v: number, from: number) => v >= from - CARD_REACH && v <= from + spot.size - 1 + CARD_REACH;
+  const near = (p: Prop) => within(p.i, spot.at.i) && within(p.j, spot.at.j);
   const props = (look.props ?? []).filter(near);
   const base = new Map(island.tiles.map((t) => [tileKey(t.i, t.j), t]));
   const tiles = new Map<string, Tile>();

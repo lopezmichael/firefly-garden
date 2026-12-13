@@ -130,7 +130,7 @@ guardrails check exactly the main path that ships.
   that has none). Any chain island can be
   the main bake: `chainFrame(n)` puts island n at the origin of its own frame (`islandFrame`, widened for an island
   bigger than the Rose Bed; `islandContent` places it on screen), and islands lower in the
-  chain are drawn over it (`front` bodies). The whole-chain view fits each island's own box (`chainFit`). Everything under it is inert while it is open, except the chapter card, the journal and the sheets.
+  chain are drawn over it (`front` bodies). The whole-chain view fits each island's own box (`chainFit`), and a tap picks the island drawn under it by its tiles (`chainTapTarget`). Everything under it is inert while it is open, except the chapter card, the journal and the sheets.
 - **Back steps back inside the game.** Once past the island home, `app.ts` holds one history
   entry; a popstate closes the open sheet, plant sheet or journal, or takes a garden to the island
   home, then re-arms the guard. The island home holds none (only a sheet, the journal or a chapter

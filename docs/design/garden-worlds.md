@@ -330,7 +330,7 @@ and apply whatever the plan says:
   world adds its tokens in `theme.css` and in `view/tokens.ts`.
 - **Islands are data.**
   - Each island is a small layout file: grid size, the height and kind of each tile, wall
-    features, props and the spots the player can plant.
+    features, props, the spots the player can plant, and where Pip hovers (by the hero).
   - An island may be bigger than the Rose Bed's 9 x 9: the home sizes its frame to it
     (`islandFrame`), and the Rose Bed keeps the main frame.
   - A unit test runs the placement rules (section 8, rules 1 to 6, plus "props inside their tile"
@@ -379,6 +379,7 @@ as a reference if wanted. The game's renderer will be a TypeScript port.
 - [ ] Put every new piece on the clusters board and check rules 1 to 12.
 - [ ] List its burrow doors, its friend, and its plantable spots, and price them by
       `docs/design/world-economy.md`.
-- [ ] Build: a layout file, tokens, sprites, and a test that runs the placement rules.
+- [ ] Build: a layout file (with where Pip hovers, by the hero), tokens, sprites, and a test that
+      runs the placement rules. An island bigger than 9 x 9 gets a wider frame by itself.
 - [ ] Add it to the chain: a bridge from the previous island, and the mystery islet moves one
       place on.
