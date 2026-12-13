@@ -23,12 +23,12 @@ const N = 11;
 const terrace = (i: number, j: number) => i <= 2 && j >= 9;
 const WALK: Cell[] = [[10, 5], [9, 5], [8, 5], [7, 5], [6, 5], [5, 5], [4, 5], [3, 5], [2, 5], [5, 6], [5, 7], [5, 8], [5, 9], [4, 9], [5, 4], [5, 3], [5, 2], [5, 1], [2, 9]];
 const wTiles = tiles(N, N, (i, j) => {
-  if (i === 10 && j === 0) return null;
   if (terrace(i, j)) return on(WALK, i, j) ? { e: 14, kind: 'path' } : { e: 14 };
   return on(WALK, i, j) ? { kind: 'path' } : {};
 });
 const SPECIAL: Record<string, [string, object?]> = {
-  '1,2': ['windmill', { u: 0.5, v: 0.4 }], '8,6': ['windmill', { scale: 0.85 }], '6,2': ['windmill', { scale: 0.9 }], '8,2': ['well'], '3,8': ['hives'], '7,8': ['picnic'], '9,8': ['cart'], '3,4': ['scarecrow'],
+  // A windmill in each of the three corners opposite the swing tree's.
+  '0,0': ['windmill'], '10,0': ['windmill'], '10,10': ['windmill'], '3,8': ['hives'], '7,8': ['picnic'], '9,8': ['cart'], '3,4': ['scarecrow'],
 };
 /** The chapter stones, each in a gap in a row, so no tree stands in front of one. */
 const W_STONES: Cell[] = [[8, 4], [6, 6], [3, 6], [7, 2], [4, 8]];
@@ -39,7 +39,7 @@ const inside = wTiles.filter((t) => t.kind === 'grass' && t.e === 0 && !on(W_STO
   return t.j % 2 === 0 ? [P(fruit[(t.i + t.j / 2) % 3]!, t.i, t.j, { variant: k % 4 })] : [];
 });
 const walledOrchard = { ...island('walled-orchard', 'orchard', wTiles, [
-  P('swing-tree', 1, 10, { u: 0.1, v: 0.1 }), ...inside,
+  P('swing-tree', 1, 10, { u: 0.1, v: 0.1 }), ...inside, P('well', 5, 5),
   P('gate', 10, 5, { u: 0.6, v: 0.6, scale: 0.8 }), P('lamp', 4, 5, { u: 0.2, v: 0.8, scale: 0.95 }),
 ], [], [], [
   { i: 3, j: 9, axis: 'i', z0: 0, z1: 14 } as Stair,
@@ -96,7 +96,7 @@ const stump = island('stump', 'stump', sTiles, [
 
 const PICKS: Layout[] = [
   { id: 'orchard', world: 'orchard', title: 'Orchard, as built', sub: 'For comparison: the L-shaped terrace climbing to the swing tree at the back', island: ORCHARD_ISLAND, asBuilt: true, game: true },
-  { id: 'walled-orchard', world: 'orchard', title: 'Orchard · the walled orchard', sub: 'The walled-garden shape, bigger (11 x 11) and flat, walled by its own trees: rows of apple, pear and plum trees down every other line, right to the edge, three windmills among them, the swing tree on a corner terrace at the left, the gate at the front', island: walledOrchard, game: true },
+  { id: 'walled-orchard', world: 'orchard', title: 'Orchard · the walled orchard', sub: 'The walled-garden shape, bigger (11 x 11) and flat, walled by its own trees: rows of apple, pear and plum trees down every other line, right to the edge, a windmill in each of the three far corners, the well at the crossroads in the middle, the swing tree on a corner terrace at the left, the gate at the front', island: walledOrchard, game: true },
   { id: 'grotto', world: 'grotto', title: 'Crystal Grotto · the pierced island', sub: 'A high rock and a low one, split by a chasm that runs right through the island, sky showing below; a natural arch at the front carries the path across. The arch is an overhang: open air under it. The geode stands on the low rock', island: grotto },
   { id: 'stump', world: 'stump', title: 'Great Stump · growth rings', sub: 'The island is an old stump, its top in growth rings, a sapling at its heart; shelf fungus ledges step down its bark (overhangs), roots at its foot', island: stump },
 ];
