@@ -102,7 +102,22 @@ waits only for its mock's pick where one is named.
     Recommended: B for every visit, with C's close-up as the intro's last beat. The painted Pip sits
     on paper cards (ink and wash, like the board); the Pip that flies on the island is redrawn after
     the original in the island's flat style. Like the old home, the painted Pip is baked offline
-    into sprites, never painted at launch. Waiting on Michael's pick.
+    into sprites, never painted at launch.
+
+    **Michael (2026-12-13):** C, Pip up close, as the intro's last beat. He asks whether Pip should
+    speak at all, or introduce themselves.
+11. **Does Pip speak? (B0, B2, A2, D1)** Recommended: no dialogue and no introduction. Pip shows,
+    not tells:
+    - **The intro** ends on C's close-up without a bubble: Pip looks back at the dark island, dims,
+      turns to the player, and "Light the first garden" glows. The button is the only words.
+    - **Later visits:** Pip on the island (the flat redraw) reacts instead of talking: waves on
+      arrival, grins when a chapter glows. The card keeps the place, the glow count and Chapters.
+    - **News** ("A new island!", "Every garden glows") is a short plain line on the card, not Pip.
+    - Pip's name needn't appear on the home; the journal can carry it.
+
+    If Michael agrees: `home.ts` loses its greeting titles (its lines become the card's news line or
+    go), B0's Full state is the place, news line, glow count and Chapters, B2 has no greeting to
+    collapse, and A2's arrival line is news. Waiting on Michael.
 
 1. **The Glade's spore drifts (E9).** Keep them as picked, or thin the loose specks so the plume
    reads flatter? Recommended: keep them, and thin the specks only if a side-by-side with the
