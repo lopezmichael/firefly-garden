@@ -89,7 +89,7 @@ test('01 welcome: first launch, settings, planting, the chain and the map', asyn
   await page.goto('/');
   await homeReady(page);
   await page.waitForTimeout(800);
-  await shot(page, '01-home-first', 'Welcome & home', 'First launch: Pip says hello', 'Every launch opens here. New player: "Hello, I\'m Pip!", Light the first garden.');
+  await shot(page, '01-home-first', 'Welcome & home', 'First launch', 'Every launch opens here. New player: the island\'s name, no greeting, Light the first garden.');
   await page.locator('.ff-home').getByRole('button', { name: 'Settings' }).click();
   await expect(page.locator('.ff-sheet').filter({ hasText: 'Settings' })).toBeVisible();
   await page.waitForTimeout(400);
@@ -151,7 +151,7 @@ test('02 home: journal and chapter list', async ({ page }) => {
   if (await list.isVisible()) {
     await list.click();
     await page.waitForTimeout(500);
-    await shot(page, '12-chapter-list', 'Islands & travel', 'Chapter list', 'The island\'s chapters as a sheet on a phone: done, in play, waiting.');
+    await shot(page, '12-chapter-list', 'Islands & travel', 'Chapter list', 'The island\'s chapters as a sheet in the card\'s place on a phone: done, in play, waiting. Close brings the card back.');
   }
 });
 
@@ -237,7 +237,7 @@ test('06 chapter end: card, bonus, stone-to-stone flight, next chapter', async (
   await page.locator('.ff-complete-next').click();
   await expect(page.locator('.ff-chapter-card')).toBeVisible();
   await page.waitForTimeout(1500);
-  await shot(page, '23-chapter-card', 'Chapters', 'Chapter complete card', 'Over the island: the chapter bonus, the clean-chapter bonus, a video to double it, Start chapter 2.');
+  await shot(page, '23-chapter-card', 'Chapters', 'Chapter complete card', 'Over the island, the home card hidden: the chapter bonus, the clean-chapter bonus, a video to double it, Start chapter 2.');
   await page.locator('.ff-chapter-go').click();
   await expect(page.locator('.ff-island-flier')).toHaveCount(1);
   await page.screenshot({ path: join(OUT, '24-stone-flight.png') }); // mid-flight: no settle wait
@@ -262,7 +262,7 @@ test('07 returning player: welcome back, waiting garden, welcome gift, daily', a
   await page.reload();
   await homeReady(page);
   await page.waitForTimeout(900);
-  await shot(page, '27-home-welcome-back', 'Welcome & home', 'Next day: welcome back and the gift', 'A returning player: Pip says welcome back, the garden is waiting, +coins from the fireflies.');
+  await shot(page, '27-home-welcome-back', 'Welcome & home', 'Next day: the gift', 'A returning player: no greeting, +coins from the fireflies by the coin chip.');
 
   const ch = await chapters(page);
   await pastHome(page);
@@ -333,7 +333,7 @@ test('09 Glade and the ending', async ({ page }) => {
   await page.locator('.ff-chapter-go').click();
   await expect(page.locator('.ff-chapter-card')).toBeHidden();
   await page.waitForTimeout(1500);
-  await shot(page, '37-home-finished', 'Islands & travel', 'The finished home', 'Every stone lit; the button reads Every garden glows, today\'s garden takes focus.');
+  await shot(page, '37-home-finished', 'Islands & travel', 'The finished home', 'Every stone lit, news: Every garden glows. Today\'s garden is the main button; once solved it reads A new garden tomorrow.');
 });
 
 test('10 wide screens: home and a garden on a laptop', async ({ page }) => {

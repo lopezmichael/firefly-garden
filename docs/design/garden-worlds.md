@@ -329,6 +329,27 @@ and apply whatever the plan says:
   files. Drawing them at load, as the board does, costs only code.
 - **Reduced motion.** Every animation has a still path that lands its final state.
 
+### The home card's states
+
+The card over the island (place, news, glow count, Chapters) is in one of these states
+(`docs/plans/2026-12-12-ui-critique.md` B0):
+
+| State | When | Shows |
+| --- | --- | --- |
+| Full | The home opens | Place, the news line (only when there is news), glow count, main button, Chapters |
+| Collapsed | After the first pan or opened sheet, this visit | Place, glow count, main button, Chapters |
+| Pill | The island nearest the centre isn't the current one | That island's name and glow count; replaces the banner |
+| Map | Map view | Collapsed; the glow count and Chapters stay reachable |
+| Hidden | The chapter list, or the chapter, island or ending card is up | Nothing |
+
+- Returning home from Pill goes to Collapsed.
+- A change of state never moves the camera or pushes stones under the card. The island is fitted
+  once, around the card as it opens, and the card hides with `visibility`, keeping its size.
+- Collapse is instant under reduced motion, and each state keeps the card's spoken name.
+- The news is one line: "A new island!", "Chapter 3 is glowing", "Every garden glows". There is no
+  greeting; Pip speaks no words (Q11).
+- Full and Hidden are built. Collapsed, Pill and Map come with B1.
+
 The round 5 boards were drawn by a Python prototype renderer in the design session. It has the
 geometry, the palettes, the kit and the placement checks. It can be added to the repo under `art/`
 as a reference if wanted. The game's renderer will be a TypeScript port.

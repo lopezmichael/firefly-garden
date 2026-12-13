@@ -732,13 +732,20 @@
   box-shadow: 0 6px 18px color-mix(in srgb, var(--ff-night-deep) 40%, transparent), 0 0 18px color-mix(in srgb, var(--ff-gold) 18%, transparent);
 }
 .ff-home-title { margin: 0; font: 400 20px / 1.2 var(--ff-font-display); }
-/* Pip's words: one line in the display face, then up to two lines (the space is kept, so the card
-   is one height for every message). */
-.ff-home-say { position: relative; height: 56px; margin-top: 3px; }
-.ff-home-say-words { position: absolute; inset: 0 0 auto; }
-.ff-home-say-title { margin: 0; font: 400 15px / 1.25 var(--ff-font-display); color: var(--ff-sumi); white-space: nowrap; }
-.ff-home-say-line { margin: 1px 0 0; font-weight: 600; font-size: 13px; line-height: 1.3; color: var(--ff-sumi-soft); }
-.ff-home-count { margin: 2px 0 0; font-weight: 700; font-size: 12px; color: var(--ff-sumi-quiet); }
+/* The news: one line in the display face, only when there is news (B2). It is set before the
+   island is fitted, so the card's height never changes while it shows. */
+.ff-home-news { margin: 2px 0 0; font: 400 15px / 1.25 var(--ff-font-display); color: var(--ff-sumi); white-space: nowrap; }
+.ff-home-news[hidden] { display: none; }
+/* Hidden while the chapter, island or ending card is up over the island (B10: its layer follows the
+   home, app.ts) and under the chapter sheet (B9). Visibility, not display: the card keeps its size,
+   so the island never moves. */
+.ff-home:has(+ .ff-chapter-layer:not([hidden])) :is(.ff-home-card, .ff-island-chapters),
+.ff-home[data-list='open'][data-inline='false'] .ff-home-card { visibility: hidden; }
+.ff-home-count {
+  margin: 2px 0 0; font-weight: 700; font-size: 12px; color: var(--ff-sumi-quiet);
+  /* A tapped stone's note borrows this line: one line always, so the card keeps its height. */
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .ff-home-actions {
   position: absolute; left: 22px; right: 22px; bottom: max(30px, calc(env(safe-area-inset-bottom) + 16px));
   display: flex; flex-direction: column; gap: 8px;
@@ -829,19 +836,25 @@
 .ff-home[data-motion='reduced'] .ff-island-pollen { animation: none; display: none; }
 /* "N of M glow" and the button that opens the chapter list. */
 .ff-home-count-row { display: flex; justify-content: center; align-items: baseline; gap: 10px; }
-.ff-island-list-btn {
+.ff-island-list-btn, .ff-island-chapters-close {
   border: 0; padding: 0 2px; background: none; color: var(--ff-sumi-soft); font: 700 12px var(--ff-font-body);
   text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
 }
 .ff-home[data-inline='true'] .ff-island-list-btn { display: none; }
-/* The chapter list: a sheet under the card on phones, a standing list in a tall side panel. */
+/* The chapter list: a sheet in the card's place on phones, a standing list in a tall side panel. */
 .ff-island-chapters {
-  position: absolute; box-sizing: border-box; margin: 0; padding: 6px; list-style: none; overflow-y: auto; z-index: 2;
+  position: absolute; box-sizing: border-box; margin: 0; padding: 6px; overflow-y: auto; z-index: 2;
   border: 2px solid var(--ff-sumi); border-radius: 14px; color: var(--ff-sumi);
   background: var(--ff-paper-texture, none) 0 0 / 128px 128px, var(--ff-paper);
   box-shadow: 0 6px 18px color-mix(in srgb, var(--ff-night-deep) 40%, transparent);
 }
 .ff-island-chapters[hidden] { display: none; }
+.ff-island-chapter-rows { margin: 0; padding: 0; list-style: none; }
+/* The sheet's head: the island's name and Close (the card it covers held both). Inline, no head. */
+.ff-island-chapters-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 2px 8px 6px; }
+.ff-island-chapters-name { font: 400 18px / 1.2 var(--ff-font-display); }
+.ff-island-chapters-close { min-height: 32px; padding: 0 4px; font-size: 13px; }
+.ff-home[data-inline='true'] .ff-island-chapters-head { display: none; }
 .ff-island-chapter { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 8px; border-radius: 8px; }
 .ff-island-chapter + .ff-island-chapter { border-top: 1px solid var(--ff-paper-track); }
 .ff-island-chapter strong { font-size: 13px; font-weight: 700; }

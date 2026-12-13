@@ -5,6 +5,11 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Changed
+- **The home card says only what is new** ([plan](docs/plans/2026-12-12-ui-critique.md), slice B, part 1):
+  - **No greetings** (B2): "Hello, I'm Pip!", "Welcome back!" and "You did it!" are gone, as Pip will speak no words. The card shows the island's name, its glow count and Chapters, plus one news line only when there is news: "A new island!", "Chapter 3 is glowing" or "Every garden glows". A tapped stone shows its chapter in the card's name and count for a moment.
+  - **At rest** (B4): once every garden glows, today's garden is the main button. Once it is solved, the button reads "A new garden tomorrow", disabled, and focus goes to Settings.
+  - **The chapter list takes the card's place** on phones (B9), with its own head (the island's name and Close), instead of stacking under it. Escape, Close or Chapters bring the card back.
+  - **Cards hide the home card** (B10): while the chapter, island or ending card is up, the home card behind it is hidden rather than greyed under it.
 - **Bugs and words from the UI critique** ([plan](docs/plans/2026-12-12-ui-critique.md), slice A):
   - **Settings:** the sheet's body scrolls on its own above a fixed footer that holds Done, so no line shows under or past the button (a browser test checks at 390 × 844 and 320 × 568). The plant and hint sheets use the same layout, from the shared sheet. Reduce motion's first choice reads "System", not "Device". Before a garden glows, the garden code shows "Your code appears once a garden glows." instead of a dead button.
   - **The play log is tester tooling:** it shows in the new friends build (`npm run build:friends -w @firefly/game`, to `apps/game/dist-friends`), the dev server and the e2e build, and the release build leaves it out of Settings.

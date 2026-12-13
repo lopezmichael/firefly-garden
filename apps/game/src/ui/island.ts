@@ -1,4 +1,4 @@
-import type { HomeWords } from '../state/home.ts';
+import type { DailyOffer, HomeWords } from '../state/home.ts';
 import { BRIDGES, CHAIN, chainStates } from '../state/island/chain.ts';
 import type { ChainState } from '../state/island/chain.ts';
 import { resolveIsland } from '../state/island/types.ts';
@@ -20,7 +20,7 @@ import { coin, icon } from './icons.ts';
 /**
  * The island home (docs/plans/2026-12-11-island-home.md): shown on every launch and whenever the
  * player leaves a board, over everything; it is the garden map too. The island in play lives
- * behind (`view/island/scene.ts`); over it the title card (the island's name, Pip's words, how many
+ * behind (`view/island/scene.ts`); over it the title card (the island's name, its news, how many
  * gardens glow), settings, the coins, the chapter stones as buttons, the chapter list, Continue and
  * the journal. A newly finished chapter's firefly flies from its stone to the next. Text is set
  * with textContent; the only markup is icons and the constant firefly.
@@ -54,8 +54,6 @@ export interface IslandView {
   readonly friends: ReadonlySet<string>;
   /** The island's spots a button sits on: open ones to plant, planted ones with looks to swap. */
   readonly spots: readonly SpotView[];
-  /** Every garden glows: Continue is disabled and focus goes to Settings. */
-  readonly finished: boolean;
   /** A newly finished chapter (its stone's index) whose firefly flies to the next stone now, or null. */
   readonly flyFrom: number | null;
   /** The day's garden: none (yet, or done for today), a new one, or one left mid-play. */
@@ -71,9 +69,6 @@ export interface SpotView {
   /** Open, and the coins cover it: the spot glows and the coin chip wears its sprout. */
   readonly afford: boolean;
 }
-
-/** What the island offers for the daily garden (return-coins plan, 3). */
-export type DailyOffer = 'new' | 'resume' | null;
 
 export interface IslandHandlers {
   go(): void;
@@ -128,7 +123,7 @@ function chainWords(n: number, st: ChainState | undefined): string {
   return before && !before.mystery ? `Finish the ${before.island.area} to cross` : 'Not reached yet';
 }
 
-/** How long a tapped stone's chapter shows in the title card before Pip's words come back. */
+/** How long a tapped stone's chapter shows in the title card before the island's name comes back. */
 const STONE_NOTE_MS = 3200;
 /** Where Pip hovers: by the cottage door, in frame pixels. */
 const PIP = { x: 186, y: 102 } as const;
@@ -147,12 +142,15 @@ export class IslandHome {
   private readonly stage = el('div', 'ff-home-stage');
   private readonly card = el('div', 'ff-home-card');
   private readonly title = el('h1', 'ff-home-title');
-  private readonly say = el('div', 'ff-home-say');
-  private readonly sayTitle = el('p', 'ff-home-say-title');
-  private readonly sayLine = el('p', 'ff-home-say-line');
+  /** The card's news line, shown only when there is news (B2). */
+  private readonly news = el('p', 'ff-home-news');
   private readonly count = el('p', 'ff-home-count');
   private readonly listButton = el('button', 'ff-island-list-btn', 'Chapters');
-  private readonly list = el('ol', 'ff-island-chapters');
+  /** The chapter list: a sheet in the card's place on phones (its head closes it), a standing list in a tall side panel. */
+  private readonly list = el('div', 'ff-island-chapters');
+  private readonly listName = el('strong', 'ff-island-chapters-name');
+  private readonly listClose = el('button', 'ff-island-chapters-close', 'Close');
+  private readonly rows = el('ol', 'ff-island-chapter-rows');
   private readonly settings: HTMLButtonElement;
   private readonly coins = el('span', 'ff-home-coins-n');
   private readonly coinPill = el('div', 'ff-home-coins');
@@ -230,24 +228,28 @@ export class IslandHome {
   constructor(handlers: IslandHandlers) {
     this.handlers = handlers;
     this.root.hidden = true;
-    this.root.setAttribute('aria-labelledby', 'ff-home-title');
     this.title.id = 'ff-home-title';
 
-    const words = el('div', 'ff-home-say-words');
-    words.append(this.sayTitle, this.sayLine);
-    this.say.append(words);
-    // Pip's line changes with each launch; it is read once, as the screen opens.
-    this.say.setAttribute('role', 'status');
+    // The news changes with each launch; it is read once, as the screen opens.
+    this.news.setAttribute('role', 'status');
+    this.news.hidden = true;
     const countRow = el('div', 'ff-home-count-row');
     this.listButton.type = 'button';
     this.listButton.id = 'ff-island-list-btn';
     this.list.id = 'ff-island-chapters';
-    this.list.setAttribute('aria-labelledby', 'ff-island-list-btn');
+    this.rows.setAttribute('aria-labelledby', 'ff-island-list-btn');
     this.listButton.setAttribute('aria-controls', this.list.id);
     this.listButton.setAttribute('aria-expanded', 'false');
     this.listButton.addEventListener('click', () => this.toggleList());
+    // The sheet covers the card, so it carries its own way back to it.
+    this.listClose.type = 'button';
+    this.listClose.setAttribute('aria-label', 'Close the chapter list');
+    this.listClose.addEventListener('click', () => this.closeList());
+    const head = el('div', 'ff-island-chapters-head');
+    head.append(this.listName, this.listClose);
+    this.list.append(head, this.rows);
     countRow.append(this.count, this.listButton);
-    this.card.append(this.title, this.say, countRow);
+    this.card.append(this.title, this.news, countRow);
     this.list.hidden = true;
 
     // The gift hangs off the pill's left edge, so it follows the pill whatever its width.
@@ -266,7 +268,8 @@ export class IslandHome {
     this.gift.addEventListener('animationend', () => { this.gift.hidden = true; });
     this.go.type = 'button';
     this.go.append(this.goLabel, this.goSub);
-    this.go.addEventListener('click', () => this.handlers.go());
+    // At rest the main button is today's garden (B4).
+    this.go.addEventListener('click', () => (this.view?.words.action === 'daily' ? this.handlers.daily() : this.handlers.go()));
     const journal = this.iconButton('ff-home-icon', 'book', 'Garden journal', () => this.handlers.journal());
     this.settings = this.iconButton('ff-home-icon ff-island-gear', 'settings', 'Settings', () => this.handlers.settings());
     this.daily.type = 'button';
@@ -291,8 +294,7 @@ export class IslandHome {
     this.root.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.root.dataset.list === 'open') {
         e.stopPropagation();
-        this.toggleList(false);
-        this.listButton.focus({ preventScroll: true });
+        this.closeList();
         return;
       }
       this.key(e);
@@ -324,17 +326,17 @@ export class IslandHome {
     this.view = view;
     this.clearNote();
     this.gift.hidden = true;
-    this.title.textContent = view.name;
-    this.showWords();
-    this.count.textContent = `${view.glowing} of ${view.total} glow`;
-    this.goLabel.textContent = view.words.go;
-    this.goSub.textContent = view.words.sub;
+    // Named for the island, not by the title, which a tapped stone borrows for a moment.
+    this.root.setAttribute('aria-label', view.name);
+    this.showName();
+    this.news.textContent = view.words.news ?? '';
+    this.news.hidden = view.words.news === null;
+    this.listName.textContent = view.name;
     this.setCoins(view.coins);
     this.stones.replaceChildren(...view.chapters.map((c, i) => this.stone(c, i)));
     this.setSpots(view.spots);
-    this.list.replaceChildren(...view.chapters.map((c) => this.chapterRow(c)));
-    this.go.disabled = view.finished;
-    this.setDaily(view.daily);
+    this.rows.replaceChildren(...view.chapters.map((c) => this.chapterRow(c)));
+    this.setDaily(view.daily, view.words);
     this.stopFlight();
     this.stopWorld();
     // Zoom first: a zoom glide stopped after it would settle (and rebake) at a zoom about to go.
@@ -388,15 +390,26 @@ export class IslandHome {
     return CHAIN[this.current]!.island;
   }
 
-  /** Continue; when every garden glows, today's garden if there is one, else Settings. */
+  /** The main button, which at rest is today's garden; when that is done too, Settings. */
   focusContinue(): void {
-    (!this.go.disabled ? this.go : !this.daily.hidden ? this.daily : this.settings).focus({ preventScroll: true });
+    (!this.go.disabled ? this.go : this.settings).focus({ preventScroll: true });
   }
 
-  /** The daily button: hidden when there is none to play, and named for a garden left mid-play. */
-  setDaily(offer: DailyOffer): void {
-    const changed = this.daily.hidden !== (offer === null);
-    this.daily.hidden = offer === null;
+  /**
+   * Today's garden, with the big button's words as the day leaves them: its own button over the big
+   * one while there is a path to follow (hidden when there is none to play, and named for a garden
+   * left mid-play); at rest, the big button itself, which waits for tomorrow once it is solved (B4).
+   */
+  setDaily(offer: DailyOffer, words: HomeWords): void {
+    if (this.view) this.view = { ...this.view, daily: offer, words };
+    this.goLabel.textContent = words.go;
+    this.goSub.textContent = words.sub;
+    const wasFocused = document.activeElement === this.go;
+    this.go.disabled = words.action === null;
+    if (wasFocused && this.go.disabled) this.focusContinue();
+    const hide = offer === null || words.action === 'daily';
+    const changed = this.daily.hidden !== hide;
+    this.daily.hidden = hide;
     this.daily.setAttribute('aria-label', offer === 'resume' ? "Back to today's garden" : "Today's garden");
     if (changed && this.isOpen && this.scene) this.layout();
   }
@@ -682,12 +695,24 @@ export class IslandHome {
     done?.();
   }
 
-  /** The chapter list: always shown in a tall side panel; elsewhere a sheet under the card. */
+  /**
+   * The chapter list: always shown in a tall side panel; elsewhere a sheet in the card's place
+   * (B9), whose Close (or Escape, or Chapters again) brings the card back. Opening it moves focus
+   * into the sheet, since the card's button is covered.
+   */
   private toggleList(open = this.root.dataset.list !== 'open'): void {
     this.root.dataset.list = open ? 'open' : 'closed';
     this.listButton.setAttribute('aria-expanded', String(open));
     this.list.hidden = !open && this.root.dataset.inline !== 'true';
+    if (open && this.root.dataset.inline !== 'true') this.listClose.focus({ preventScroll: true });
   }
+
+  /** Closes the sheet and gives focus back to Chapters. */
+  private closeList(): void {
+    this.toggleList(false);
+    this.listButton.focus({ preventScroll: true });
+  }
+
 
   private chapterRow(c: ChapterView): HTMLLIElement {
     const li = el('li', 'ff-island-chapter');
@@ -733,11 +758,11 @@ export class IslandHome {
     }
   }
 
-  private showWords(): void {
+  /** The card's name and glow count (after a stone's note). */
+  private showName(): void {
     if (!this.view) return;
-    this.sayTitle.textContent = this.view.words.title;
-    this.sayLine.textContent = this.view.words.line;
-    this.say.removeAttribute('aria-live');
+    this.title.textContent = this.view.name;
+    this.count.textContent = `${this.view.glowing} of ${this.view.total} glow`;
   }
 
   private clearNote(): void {
@@ -759,14 +784,13 @@ export class IslandHome {
     b.type = 'button';
     b.dataset.state = c.state;
     b.setAttribute('aria-label', `${c.title}: ${this.stoneWords(c)}`);
-    // A tap shows the stone's chapter in the title card for a moment.
+    // A tap shows the stone's chapter in the title card for a moment, in place of the island's name
+    // and glow count (the button's own label already says it, so nothing is announced).
     b.addEventListener('click', () => {
       this.clearNote();
-      // The button's own label already says this: keep the status region quiet while it shows.
-      this.say.setAttribute('aria-live', 'off');
-      this.sayTitle.textContent = c.title;
-      this.sayLine.textContent = this.stoneWords(c);
-      this.noteTimer = setTimeout(() => { this.noteTimer = null; this.showWords(); }, STONE_NOTE_MS);
+      this.title.textContent = c.title;
+      this.count.textContent = this.stoneWords(c);
+      this.noteTimer = setTimeout(() => { this.noteTimer = null; this.showName(); }, STONE_NOTE_MS);
     });
     li.dataset.index = String(i);
     li.append(b);
@@ -815,14 +839,22 @@ export class IslandHome {
     this.placeList(split && h >= LIST_INLINE_H);
   }
 
-  /** The chapter list sits under the card, as wide as it, down to the buttons. */
+  /**
+   * The chapter list is as wide as the card, down to the buttons: inline it stands under the card,
+   * as a sheet it takes the card's place.
+   */
   private placeList(inline: boolean): void {
     this.root.dataset.inline = String(inline);
-    // Inline, the list has no sheet to close: forget a sheet left open before a resize.
-    if (inline && this.root.dataset.list === 'open') this.toggleList(false);
+    // Inline, the list has no sheet to close: forget a sheet left open before a resize (its Close,
+    // which may have focus, goes with it).
+    if (inline && this.root.dataset.list === 'open') {
+      const had = document.activeElement instanceof Node && this.list.contains(document.activeElement);
+      this.toggleList(false);
+      if (had) this.focusContinue();
+    }
     this.list.hidden = !inline && this.root.dataset.list !== 'open';
     const top = this.root.getBoundingClientRect(), card = this.card.getBoundingClientRect(), acts = this.actions.getBoundingClientRect();
-    const y = card.bottom - top.top + 8;
+    const y = (inline ? card.bottom + 8 : card.top) - top.top;
     this.list.style.left = `${(card.left - top.left).toFixed(0)}px`;
     this.list.style.top = `${y.toFixed(0)}px`;
     this.list.style.width = `${card.width.toFixed(0)}px`;

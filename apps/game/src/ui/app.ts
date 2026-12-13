@@ -36,7 +36,7 @@ import { areaInPlay, unlockToShow } from '../state/mapProgress.ts';
 import { ChapterCard } from './chapter.ts';
 import { Journal } from './journal.ts';
 import { IslandHome, MOVE_MS } from './island.ts';
-import type { DailyOffer, IslandView, SpotView } from './island.ts';
+import type { IslandView, SpotView } from './island.ts';
 import { PlantSheet } from './plantSheet.ts';
 import { grownSpots } from '../state/island/catalog.ts';
 import { draws, openSpots } from '../state/island/planted.ts';
@@ -44,7 +44,7 @@ import { CHAIN } from '../state/island/chain.ts';
 import { HOMES, homeOf } from '../state/island/homes.ts';
 import type { Plantings } from '../state/island/homes.ts';
 import { homeWords } from '../state/home.ts';
-import type { HomeStart } from '../state/home.ts';
+import type { DailyOffer, HomeStart } from '../state/home.ts';
 import { difficultyOf } from '../state/difficulty.ts';
 import { gardenSketch, journalPages, openingPage } from '../state/journal.ts';
 import { chapterFinishedBy, chapterLine, chapterTotals, formatDuration } from '../state/chapters.ts';
@@ -286,6 +286,7 @@ export class GameApp {
     const stored = await this.loadStored();
     this.restoreState(stored);
     this.host.replaceChildren(this.screen.root);
+    // The chapter card's layer follows the home: while it shows, CSS hides the home card (B10).
     this.screen.root.append(this.homeScreen.root, this.chapterCard.root, this.journal.root, this.hintSheet.backdrop, this.settingsSheet.backdrop, this.plantSheet.backdrop);
     const behind = () => [...this.screen.root.children].filter(
       (c): c is HTMLElement => c instanceof HTMLElement && c !== this.hintSheet.backdrop && c !== this.settingsSheet.backdrop && c !== this.plantSheet.backdrop);
@@ -476,7 +477,7 @@ export class GameApp {
       if (this.homeScreen.isOpen) {
         this.welcomeBack();
         // A new day may bring a new daily garden (or end a finished one's "done for today").
-        this.homeScreen.setDaily(this.dailyState());
+        this.homeScreen.setDaily(this.dailyState(), homeWords(this.homeStart()));
       }
       this.scheduleSave();
     } else {
@@ -1099,7 +1100,7 @@ export class GameApp {
 
   // ---------------------------------------------------------------- home
 
-  /** Where the home screen's button goes, and so what Pip says. */
+  /** Where the home screen's button goes, and so the card's news. */
   private homeStart(): HomeStart {
     const solved = (id: string) => this.session.isSolved(id);
     const word = (id: string) => difficultyOf(this.catalog.levels.get(id)?.tier ?? 1).word;
@@ -1113,11 +1114,11 @@ export class GameApp {
     const saved = this.launchSave;
     if (saved && !solved(saved.levelId)) return { kind: 'resume', at: where(saved.levelId), word: word(saved.levelId) };
     if (this.session.progress.history.length === 0 && this.session.progress.solved.size === 0) return { kind: 'first' };
-    if (!nextMain) return { kind: 'finished' };
+    if (!nextMain) return { kind: 'finished', daily: this.dailyState() };
     const unlock = this.pendingUnlock();
     if (unlock !== null) return { kind: 'unlock', chapter: unlock + 1 };
     const at = where(nextMain);
-    if (!at) return { kind: 'finished' };
+    if (!at) return { kind: 'finished', daily: this.dailyState() };
     // A new island: the home shows the next garden's island (its world flight has landed: an area
     // with no island yet keeps the home on the last one), it is past the first, and none of its
     // gardens glows yet.
@@ -1126,7 +1127,7 @@ export class GameApp {
     const fresh = area !== undefined && area !== this.catalog.chapters[0]?.area
       && !!shown && !shown.mystery && shown.island.area === area
       && !this.catalog.chapters.some((c) => c.area === area && c.levels.some(solved));
-    return { kind: 'next', ...at, word: word(nextMain), glowing: this.catalog.mainPath.filter(solved).length, ...(fresh ? { arrived: area } : {}) };
+    return { kind: 'next', ...at, word: word(nextMain), ...(fresh ? { arrived: area } : {}) };
   }
 
   /** A chapter finished whose stone flight the island hasn't played yet (its index), or null. */
@@ -1135,7 +1136,7 @@ export class GameApp {
   }
 
   /**
-   * Open the island home. Pip's words are read first, so a chapter finished since the island last
+   * Open the island home. Its news is read first, so a chapter finished since the island last
    * showed it says so while its firefly flies; then every finished chapter is marked seen (a reload
    * never replays it). The chapter card holds its own chapter's flight for its Start button
    * (`holdFlight`): not seen yet.
@@ -1212,8 +1213,7 @@ export class GameApp {
       otherPlanting: new Map([...this.planted].filter(([id]) => id !== island.id)),
       friends: new Set(CHAIN.filter((c) => areaFinished(c.island.area, this.catalog, this.session.progress.solved)).map((c) => c.island.id)),
       spots: this.spotViews(),
-      finished: start.kind === 'finished',
-      daily: this.dailyState(),
+      daily: start.kind === 'finished' ? start.daily : this.dailyState(),
       flyFrom: flyFrom !== null && flyFrom >= 0 ? flyFrom : null,
     };
   }

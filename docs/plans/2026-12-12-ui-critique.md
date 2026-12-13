@@ -227,7 +227,7 @@ rules from CLAUDE.md still hold for every slice:
 
 ### B. The home screen
 
-- [ ] **B0 One state table for the home card.** Before B1, B2, B9 and B10, write the card's states
+- [x] **B0 One state table for the home card.** Before B1, B2, B9 and B10, write the card's states
   into this plan and `garden-worlds.md`:
 
   | State | When | Shows |
@@ -241,12 +241,18 @@ rules from CLAUDE.md still hold for every slice:
   Returning home from Pill goes to Collapsed. A change of state never moves the camera or pushes
   stones under the card (`placeIsland` fits around the card's height): an e2e checks both.
   Collapse is instant under reduced motion, and each state keeps the card's spoken name.
+  - **Landed (2026-12-13):** the table is in `garden-worlds.md` (§9, "The home card's states").
+    Full and Hidden are built; Collapsed, Pill and Map come with B1.
 - [ ] **B1 The top card follows the camera** (the Pill row). e2e: pan to the Orchard and the card
   is a pill; Home brings back the collapsed card.
-- [ ] **B2 No greeting, a news line** (Q11). `home.ts` loses its greeting titles ("Hello, I'm Pip!",
+- [x] **B2 No greeting, a news line** (Q11). `home.ts` loses its greeting titles ("Hello, I'm Pip!",
   "Welcome back!", "You did it!"); what they said that is news becomes one short line on the card
   ("A new island!", "Chapter 3 is glowing", "Every garden glows"), shown in the Full state only and
   within reserved height. Everything else goes. e2e and `home.test.ts` follow.
+  - **Landed (2026-12-13):** `HomeWords` is `{ news, go, sub }`; news is null for first, resume,
+    waiting and an ordinary next garden. The line is set before the island is fitted, so it never
+    changes the card's height while it shows. A tapped stone shows its chapter in the card's name
+    and count for a moment, since there is no longer a second line to borrow.
 - [ ] **B11 Pip's emotes** (Q11). Pip on the island reacts in place of words: waves on arrival, grins
   when a chapter glows, looks in wonder on a new island, dozes after a long time away. A small
   bubble over Pip holds a symbol, never text (heart, "!", a firefly for today's garden), drawn flat
@@ -266,10 +272,12 @@ rules from CLAUDE.md still hold for every slice:
   - e2e: with 215 coins, at most one spot glows by default. Update the planting steps that click
     spots directly (`smoke.spec.ts` 596-703: tree-1, bed-1, row-1, windmill) to open the Plant
     button first.
-- [ ] **B4 The rest state.** When every garden glows, Today's garden becomes the main button and
+- [x] **B4 The rest state.** When every garden glows, Today's garden becomes the main button and
   the disabled Continue goes (`home.ts:59`, `island.ts:320`). Once today's garden is solved, the
   main button reads "A new garden tomorrow", disabled, and focus goes to Settings, as decision 7
   did. Tests: `home.test.ts` `finished`, `smoke.spec.ts` 1192-1193.
+  - **Landed (2026-12-13):** the e2e plays today's garden from the main button after the ending
+    card, then checks "A new garden tomorrow", disabled, with Settings focused.
 - [ ] **B5 The welcome gift waits.**
   - "+10 from the fireflies" stays until the first tap or 8 s, not 4.2 s (`game.css`
     `.ff-home-gift`). If D3's welcome double is on offer, its control stays until the island closes
@@ -284,9 +292,16 @@ rules from CLAUDE.md still hold for every slice:
   - During the stone-to-stone flight the camera eases toward the flier; under reduced motion it
     cuts to its end.
   - Screen 24's moment must read at 360 px.
-- [ ] **B9 The chapter list replaces the card** (the Hidden row). It doesn't stack under it
+- [x] **B9 The chapter list replaces the card** (the Hidden row). It doesn't stack under it
   (screen 12); Escape or Chapters again brings the card back.
-- [ ] **B10 Cards hide the home card** (the Hidden row; screens 23, 31, 36).
+  - **Landed (2026-12-13):** on a phone the sheet opens at the card's top edge over the hidden card,
+    with its own head (the island's name and Close), since the card's Chapters button is covered.
+    Focus moves to Close; Escape or Close bring the card back and focus Chapters. Wide screens keep
+    the standing list under the card.
+- [x] **B10 Cards hide the home card** (the Hidden row; screens 23, 31, 36).
+  - **Landed (2026-12-13):** the chapter card (and the island and ending cards, which are the same
+    card) hides the home card while it is up: one CSS rule, since the card's layer follows the
+    home in the page. The e2e checks it, and fails without the rule.
 
 ### C. The garden screen
 
