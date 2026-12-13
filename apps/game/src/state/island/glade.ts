@@ -30,7 +30,7 @@ export const GLADE_ISLAND: Island = {
     prop('lamp', 5, 2, 0.7, { scale: 0.95 }), prop('lamp', 5, 0, 0.7, { scale: 0.95 }),
   ],
   // Beside the hero, as on the Rose Bed.
-  pip: { i: 0.5, j: 1.7, z: 26 },
+  pip: { i: 0.5, j: 1.8, z: 33 },
   // One per chapter (11 to 15), climbing beside the path from the bridge to the terrace.
   stones: [{ i: 6, j: 2 }, { i: 6, j: 0 }, { i: 4, j: 2 }, { i: 4, j: 0 }, { i: 2, j: 2 }],
   spots: [],

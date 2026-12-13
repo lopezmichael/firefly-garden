@@ -53,3 +53,9 @@ a terrace in the left corner. This plan builds it into the game in place of the 
 - Taps on an island's walls and plinth now count as that island (the correctness review found the
   Orchard's west corner flew to the Rose Bed), and where two islands' solid parts meet the front one
   wins.
+- Merging develop (the UI critique, #31) into this work:
+  - Pip moved to develop's lantern-belly spot, so each island's `pip` point moved with it.
+  - The lanterns draw in each island's own frame.
+  - The dot and last-chapter browser tests now count the Glade.
+  - Develop's new card test caught the windmill's sails running past its card, so `pieceBox` takes a piece's spread.
+  - The welcome gift's 8 s wait now runs on the page's frames, as the coin count-up already did (`frameClock`). Before, the island's first bake used up the wait unseen, and a browser test failed.

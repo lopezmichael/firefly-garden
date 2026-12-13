@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ROSE_BED, type Spot } from '../src/state/island/catalog.ts';
-import { draws, openByChapters, openSpots, parsePlanted, serializePlanted } from '../src/state/island/planted.ts';
+import { draws, openByChapters, openSpots, parsePlanted, serializePlanted, suggestedSpot } from '../src/state/island/planted.ts';
 import { ROSE_BED_ISLAND } from '../src/state/island/rose-bed.ts';
 
 const all = () => true;
@@ -49,6 +49,15 @@ describe('planted pieces', () => {
     expect(falls.planted.size).toBe(0);
     expect(falls.problems).toContain("planted.waterfall: built on a spot that isn't planted; dropped");
     expect(parse({ pool: 'lily', waterfall: 'falls' }).planted.has('waterfall')).toBe(true);
+  });
+
+  it('suggests one spot to glow: a restore spot first, then the cheapest the coins cover (B3)', () => {
+    const spot = (id: string) => ROSE_BED.find((s) => s.id === id)!;
+    const [path, tree, bed, pool] = [spot('path'), spot('tree-1'), spot('bed-1'), spot('pool')];
+    expect(suggestedSpot([tree, bed, path], 500)).toBe(path); // restore before grow, though not the first listed
+    expect(suggestedSpot([tree, bed, pool], 500)).toBe(pool); // restore, though dearer than both
+    expect(suggestedSpot([tree, bed, pool], pool.price - 1)).toBe(tree); // the pool not covered: the cheapest grow
+    expect(suggestedSpot([tree, bed], tree.price - 1)).toBeUndefined();
   });
 
   it('lists the open spots cheapest first, leaving out planted, closed and unsupported ones', () => {

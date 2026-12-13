@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { grownSpots, ROSE_BED } from '../src/state/island/catalog.ts';
+import { HOMES } from '../src/state/island/homes.ts';
 import { ORCHARD_ISLAND } from '../src/state/island/orchard.ts';
 import { ROSE_BED_ISLAND } from '../src/state/island/rose-bed.ts';
 import { fullyPlanted, resolveIsland } from '../src/state/island/types.ts';
@@ -10,7 +11,14 @@ import { CONTENT, fireflyAnchors, MAX_FIREFLIES, MIN_ZOOM, placeIsland } from '.
 import { drawIsland, drawPieces, ISLAND_FRAME } from '../src/view/island/island.ts';
 import { pieceBox, pieceIsland } from '../src/view/island/thumb.ts';
 import { GLOW_STOPS, isGlow, toSvg } from '../src/view/island/paint.ts';
+import { EMOTES, emoteBubble, PIP_BOX, pipArm, pipBody } from '../src/view/island/pip.ts';
+import { LANTERN } from '../src/view/island/props.ts';
+import { STONE_TALL } from '../src/state/island/rules.ts';
+import type { Emote } from '../src/view/island/pip.ts';
 import type { Shape } from '../src/view/island/paint.ts';
+
+/** Every chapter lantern dark. */
+const DARK = Array<'dark'>(5).fill('dark');
 
 /** Chapters 1 to k finished. */
 const upTo = (k: number): Set<number> => new Set(Array.from({ length: k }, (_, i) => i + 1));
@@ -32,7 +40,7 @@ const tokensOf = (shapes: readonly Shape[]) => new Set(shapes.flatMap((s) => (is
 describe('the island renderer (view/island)', () => {
   it('paints only with colours that are tokens in theme.css', () => {
     const used = new Set<string>();
-    for (const [, planted] of states()) for (const t of tokensOf(drawIsland(resolveIsland(ROSE_BED_ISLAND, planted), { stones: true }))) used.add(t);
+    for (const [, planted] of states()) for (const t of tokensOf(drawIsland(resolveIsland(ROSE_BED_ISLAND, planted), { stones: DARK }))) used.add(t);
     // The scene paints its sky, stones' lights, fireflies and Pip with literal token names too.
     for (const f of readdirSync(join(SRC, 'view/island'))) {
       for (const m of readFileSync(join(SRC, 'view/island', f), 'utf8').matchAll(/\b(?:fill|stroke): '([a-z0-9-]+)'/g)) used.add(m[1]!);
@@ -43,7 +51,7 @@ describe('the island renderer (view/island)', () => {
 
   it('draws the same shapes every time, and never a broken number', () => {
     const r = resolveIsland(ROSE_BED_ISLAND, fullyPlanted(ROSE_BED_ISLAND));
-    const a = drawIsland(r, { stones: true }), b = drawIsland(r, { stones: true });
+    const a = drawIsland(r, { stones: DARK }), b = drawIsland(r, { stones: DARK });
     expect(a).toEqual(b);
     const svg = toSvg(a, () => '#000000', ISLAND_FRAME.w, ISLAND_FRAME.h);
     expect(svg).not.toMatch(/NaN|undefined|Infinity/);
@@ -99,6 +107,65 @@ describe('the island renderer (view/island)', () => {
   it('marks what moves, so the bake leaves it out and the scene moves it', () => {
     const kinds = new Set(drawIsland(resolveIsland(ROSE_BED_ISLAND, fullyPlanted(ROSE_BED_ISLAND))).flatMap((s) => (s.motion ? [s.motion.kind] : [])));
     expect([...kinds].sort()).toEqual(['fall', 'hop', 'smoke', 'sway']);
+  });
+});
+
+describe('the chapter lanterns and Pip (B7, B11)', () => {
+  const r = resolveIsland(ROSE_BED_ISLAND, new Map());
+  const windows = (shapes: readonly Shape[]) => shapes.filter((s) => !isGlow(s) && (s.fill === 'gold' || s.fill === 'isle-plum')).map((s) => (isGlow(s) ? '' : s.fill));
+
+  it('lights a lantern\'s window gold once its chapter is done, and leaves the rest plum', () => {
+    const dark = drawIsland(r, { stones: DARK });
+    const lit = drawIsland(r, { stones: ['lit', 'lit', 'current', 'dark', 'dark'] });
+    expect(windows(dark).filter((f) => f === 'gold')).toEqual([]);
+    // Two lanterns lit, gold; the next one's window warm; the two ahead plum, as many panes each.
+    const gold = windows(lit).filter((f) => f === 'gold').length, plum = windows(lit).filter((f) => f === 'isle-plum').length;
+    expect(gold).toBeGreaterThan(0);
+    expect(gold).toBe(plum);
+    expect(windows(lit).length).toBe((windows(dark).length * 4) / 5);
+  });
+
+  it('checks what hides a lantern with the height it is drawn at', () => {
+    // state/ can't import the drawing: the rules keep their own copy, which must match.
+    expect(STONE_TALL).toBe(LANTERN.top);
+  });
+
+  const emotes = Object.keys(EMOTES) as Emote[];
+  const pipShapes = emotes.flatMap((e) => {
+    const { face, arm, symbol } = EMOTES[e];
+    return [...pipBody(40, face), ...pipArm(40, arm), ...(symbol ? emoteBubble(symbol, 16, -30, 10, 6, -17) : [])];
+  });
+
+  it('draws Pip and every emote in theme colours, with no broken numbers', () => {
+    expect([...tokensOf(pipShapes)].filter((t) => !declared.has(t))).toEqual([]);
+    expect(toSvg(pipShapes, () => '#000000', 200, 200)).not.toMatch(/NaN|undefined|Infinity/);
+  });
+
+  it('keeps Pip inside the box its sprite is baked in', () => {
+    const inBox = (x: number, y: number) => x >= PIP_BOX.x && x <= PIP_BOX.x + PIP_BOX.w && y >= PIP_BOX.y && y <= PIP_BOX.y + PIP_BOX.h;
+    for (const face of new Set(emotes.map((e) => EMOTES[e].face))) {
+      for (const s of [...pipBody(40, face), ...pipArm(40, true), ...pipArm(40, false)]) {
+        if (isGlow(s)) expect(inBox(s.cx - s.rx, s.cy - s.ry) && inBox(s.cx + s.rx, s.cy + s.ry)).toBe(true);
+        // Every point a path moves or draws a line to (arcs here are small circles round such points).
+        else for (const m of s.d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)) expect(inBox(Number(m[1]), Number(m[2]))).toBe(true);
+      }
+    }
+  });
+
+  it('gives each emote its own face, and a symbol but for the wave (Q11: never words)', () => {
+    const faces = new Set(emotes.map((e) => JSON.stringify(pipBody(40, EMOTES[e].face))));
+    expect(faces.size).toBe(new Set(emotes.map((e) => EMOTES[e].face)).size);
+    expect(emotes.filter((e) => EMOTES[e].symbol === null)).toEqual(['wave']);
+    expect(EMOTES.wave.arm).toBe(true);
+    expect(pipArm(40, true)).not.toEqual(pipArm(40, false));
+  });
+
+  it('draws the bubble as one outline, its tail reaching the tip', () => {
+    const [bubble, ...symbol] = emoteBubble('heart', 16, -30, 10, 6, -17);
+    expect(bubble && !isGlow(bubble) && bubble.fill === 'paper' && bubble.stroke !== undefined).toBe(true);
+    expect(bubble && !isGlow(bubble) ? bubble.d.match(/M/g)?.length : 0).toBe(1);
+    expect(bubble && !isGlow(bubble) ? bubble.d : '').toContain('6.0 -17.0');
+    expect(symbol.length).toBeGreaterThan(0);
   });
 });
 
@@ -187,5 +254,98 @@ describe('a look on its own (the plant sheet cards) and the landing', () => {
   it('leaves out the plinth only when asked', () => {
     const r = resolveIsland(ROSE_BED_ISLAND, new Map());
     expect(drawIsland(r, { plinth: false }).length).toBeLessThan(drawIsland(r).length);
+  });
+});
+
+/**
+ * Points along a drawn shape, for its bounds: a path's vertices, its curves and arcs sampled (an
+ * arc from its centre, per the SVG spec's endpoint conversion), a glow's ellipse box. Each point
+ * carries half the stroke's width.
+ */
+function shapePoints(s: Shape): { x: number; y: number; pad: number }[] {
+  if (isGlow(s)) return [{ x: s.cx - s.rx, y: s.cy - s.ry, pad: 0 }, { x: s.cx + s.rx, y: s.cy + s.ry, pad: 0 }];
+  const pad = s.stroke ? (s.width ?? 1) / 2 : 0;
+  const out: { x: number; y: number; pad: number }[] = [];
+  const nums = (t: string) => (t.match(/-?\d*\.?\d+(?:e-?\d+)?/g) ?? []).map(Number);
+  let x = 0, y = 0, sx = 0, sy = 0;
+  const at = (px: number, py: number) => out.push({ x: px, y: py, pad });
+  for (const [, letter, args] of s.d.matchAll(/([MLQCAHVZmlqcahvz])([^MLQCAHVZmlqcahvz]*)/g)) {
+    const raw = nums(args!);
+    const cmd = letter!.toUpperCase();
+    // A lower-case command's points are relative to where the pen is (an arc's endpoint alone).
+    const rel = letter !== cmd;
+    const v = !rel ? raw
+      : cmd === 'A' ? raw.map((n, k) => (k === 5 ? n + x : k === 6 ? n + y : n))
+      : cmd === 'H' ? [raw[0]! + x] : cmd === 'V' ? [raw[0]! + y]
+      : raw.map((n, k) => n + (k % 2 === 0 ? x : y));
+    switch (cmd) {
+      case 'M': case 'L':
+        for (let k = 0; k + 1 < v.length; k += 2) { x = v[k]!; y = v[k + 1]!; at(x, y); }
+        if (cmd === 'M') { sx = v[0]!; sy = v[1]!; }
+        break;
+      case 'H': x = v[0]!; at(x, y); break;
+      case 'V': y = v[0]!; at(x, y); break;
+      case 'Z': x = sx; y = sy; break;
+      case 'Q': case 'C': {
+        const pts = [[x, y]];
+        for (let k = 0; k + 1 < v.length; k += 2) pts.push([v[k]!, v[k + 1]!]);
+        for (let t = 0; t <= 1; t += 1 / 32) {
+          let p = pts.map((q) => [...q]);
+          while (p.length > 1) p = p.slice(1).map((q, k) => [p[k]![0]! + (q[0]! - p[k]![0]!) * t, p[k]![1]! + (q[1]! - p[k]![1]!) * t]);
+          at(p[0]![0]!, p[0]![1]!);
+        }
+        [x, y] = [pts.at(-1)![0]!, pts.at(-1)![1]!];
+        break;
+      }
+      case 'A': {
+        let [rx, ry] = [Math.abs(v[0]!), Math.abs(v[1]!)];
+        const [rot, large, sweep, x2, y2] = [v[2]! * Math.PI / 180, v[3]!, v[4]!, v[5]!, v[6]!];
+        const c = Math.cos(rot), sn = Math.sin(rot);
+        const dx = (x - x2) / 2, dy = (y - y2) / 2;
+        const x1p = c * dx + sn * dy, y1p = -sn * dx + c * dy;
+        const lam = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+        if (lam > 1) { rx *= Math.sqrt(lam); ry *= Math.sqrt(lam); }
+        const num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
+        const f = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, num / (rx * rx * y1p * y1p + ry * ry * x1p * x1p)));
+        const cxp = f * rx * y1p / ry, cyp = -f * ry * x1p / rx;
+        const cx = c * cxp - sn * cyp + (x + x2) / 2, cy = sn * cxp + c * cyp + (y + y2) / 2;
+        const ang = (ux: number, uy: number) => Math.atan2(uy, ux);
+        const a0 = ang((x1p - cxp) / rx, (y1p - cyp) / ry);
+        let da = ang((-x1p - cxp) / rx, (-y1p - cyp) / ry) - a0;
+        if (sweep && da < 0) da += 2 * Math.PI;
+        if (!sweep && da > 0) da -= 2 * Math.PI;
+        for (let t = 0; t <= 1; t += 1 / 32) {
+          const a = a0 + da * t;
+          at(cx + rx * Math.cos(a) * c - ry * Math.sin(a) * sn, cy + rx * Math.cos(a) * sn + ry * Math.sin(a) * c);
+        }
+        [x, y] = [x2, y2];
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+describe('a look on its own fits its card', () => {
+  it('pieceBox holds every shape drawn for every look on every island', () => {
+    const misses: string[] = [];
+    for (const { island } of HOMES) {
+      for (const spot of island.spots) {
+        for (const look of spot.looks) {
+          const r = pieceIsland(island, spot, look);
+          const box = pieceBox(r);
+          const pts = drawIsland(r, { plinth: false }).flatMap((s) => shapePoints(s));
+          // How far the drawing runs past each side of the box (half a pixel of rounding allowed).
+          const past = {
+            left: box.x - Math.min(...pts.map((p) => p.x - p.pad)),
+            top: box.y - Math.min(...pts.map((p) => p.y - p.pad)),
+            right: Math.max(...pts.map((p) => p.x + p.pad)) - (box.x + box.w),
+            bottom: Math.max(...pts.map((p) => p.y + p.pad)) - (box.y + box.h),
+          };
+          for (const [side, d] of Object.entries(past)) if (d > 0.5) misses.push(`${island.id} ${spot.id}/${look.id}: ${d.toFixed(1)} px past the ${side}`);
+        }
+      }
+    }
+    expect(misses).toEqual([]);
   });
 });

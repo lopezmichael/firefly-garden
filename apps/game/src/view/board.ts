@@ -6,7 +6,7 @@ import type { Board, Evaluation, Transform } from '@firefly/core';
 import { canonicalCell, displayDims, fitBoard, gardenRuns } from './layout.ts';
 import type { BoardFit } from './layout.ts';
 import type { Palette } from './theme.ts';
-import { BEAM, BEAM_SOURCE, beamEnds, beamRetract, beamReveal, gazeMotes, quiver, dotPositions, FACE_CENTER_Y, bloomDelays, bloomSlots, cappedRipple, CELEBRATION, flightAt, FLY_BOXES, FLY_MOTION, haloStrength, MOTION_TIMING, outlinePolylines, PIECE_PARTICLES, pieceLayout, plumeBox, pulse, rippleDelays, roseVariants, ROSE_SLOTS, sideOf, SWAY_ORIGIN, syncFlash, UNIT, WING_ROOT } from './art/geometry.ts';
+import { BEAM, BEAM_SOURCE, easeOutBack, beamEnds, beamRetract, beamReveal, gazeMotes, quiver, dotPositions, FACE_CENTER_Y, bloomDelays, bloomSlots, cappedRipple, CELEBRATION, flightAt, FLY_BOXES, FLY_MOTION, haloStrength, MOTION_TIMING, outlinePolylines, PIECE_PARTICLES, pieceLayout, plumeBox, pulse, rippleDelays, roseVariants, ROSE_SLOTS, sideOf, SWAY_ORIGIN, syncFlash, UNIT, WING_ROOT } from './art/geometry.ts';
 import type { BushKind, Piece, Side, UnitBox } from './art/geometry.ts';
 import { drawMushroom, drawSporePlume, drawSporePuff } from './art/mushroom.ts';
 import { drawBush, drawConflictTile, drawMote, drawPetal, drawDarkTile, drawFlyBody, drawFlyGlow, drawFlyShadow, drawFlyWing, drawHintHalo, drawLitTile, drawPollen, drawRose, drawXMark, drawHalo, drawSpark } from './art/pieces.ts';
@@ -47,7 +47,6 @@ const X_MOTION = { boopMs: 300, liftMs: 380, puffMs: 620, grains: 7 } as const;
 const PLUME_IN_MS = 700;
 /** One half of a counting plume: its side (0 to 3), plus 4 for the half on the side tile (else the cap's). */
 type PlumeHalf = number;
-const easeOutBack = (t: number) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
 
 /** One cell size's firefly drawings, baked into the board's texture cache. */
 interface FlyArt {

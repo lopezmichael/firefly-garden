@@ -1,4 +1,4 @@
-import type { HomeWords } from '../state/home.ts';
+import type { DailyOffer, HomeWords } from '../state/home.ts';
 import { BRIDGES, CHAIN, chainStates } from '../state/island/chain.ts';
 import type { ChainState } from '../state/island/chain.ts';
 import { resolveIsland } from '../state/island/types.ts';
@@ -12,21 +12,24 @@ import { project } from '../view/island/geo.ts';
 import { drawIsland, drawPieces, ISLAND_FRAME, islandFrame } from '../view/island/island.ts';
 import type { Frame } from '../view/island/island.ts';
 import { bridgeShapes, chainBodies, chainCentre, chainFrame, chainOrigin, chainTapTarget, flightPath } from '../view/island/chain.ts';
+import { LANTERN } from '../view/island/props.ts';
 import { IslandScene } from '../view/island/scene.ts';
-import type { Placement, SceneState, StoneState } from '../view/island/scene.ts';
+import type { Emote, Placement, SceneState, StoneState } from '../view/island/scene.ts';
 import { FIREFLY_SVG } from './flight.ts';
 import { coin, icon } from './icons.ts';
 
 /**
  * The island home (docs/plans/2026-12-11-island-home.md): shown on every launch and whenever the
  * player leaves a board, over everything; it is the garden map too. The island in play lives
- * behind (`view/island/scene.ts`); over it the title card (the island's name, Pip's words, how many
+ * behind (`view/island/scene.ts`); over it the title card (the island's name, its news, how many
  * gardens glow), settings, the coins, the chapter stones as buttons, the chapter list, Continue and
  * the journal. A newly finished chapter's firefly flies from its stone to the next. Text is set
  * with textContent; the only markup is icons and the constant firefly.
  */
 
 export interface ChapterView {
+  /** The chapter's number across the whole game (the Orchard's first is 6), shown on its lantern. */
+  readonly number: number;
   readonly title: string;
   readonly solved: number;
   readonly total: number;
@@ -54,33 +57,30 @@ export interface IslandView {
   readonly friends: ReadonlySet<string>;
   /** The island's spots a button sits on: open ones to plant, planted ones with looks to swap. */
   readonly spots: readonly SpotView[];
-  /** Every garden glows: Continue is disabled and focus goes to Settings. */
-  readonly finished: boolean;
   /** A newly finished chapter (its stone's index) whose firefly flies to the next stone now, or null. */
   readonly flyFrom: number | null;
   /** The day's garden: none (yet, or done for today), a new one, or one left mid-play. */
   readonly daily: DailyOffer;
 }
 
-/** An island spot's button (slice 4): open to plant (glowing when affordable), or planted with other looks to swap to. */
+/** An island spot's button (slice 4): open to plant, or planted with other looks to swap to. */
 export interface SpotView {
   readonly id: string;
   readonly name: string;
   readonly state: 'open' | 'planted';
   readonly price: number;
-  /** Open, and the coins cover it: the spot glows and the coin chip wears its sprout. */
+  /** Open, and the coins cover it: it glows while the Plant button shows the spots. */
   readonly afford: boolean;
+  /** The one open spot shown, glowing, before the Plant button is pressed (B3). */
+  readonly suggested: boolean;
 }
-
-/** What the island offers for the daily garden (return-coins plan, 3). */
-export type DailyOffer = 'new' | 'resume' | null;
 
 export interface IslandHandlers {
   go(): void;
   journal(): void;
   settings(): void;
   daily(): void;
-  /** A spot's button, or the coin chip's sprout (the cheapest spot the coins cover). */
+  /** A spot's button. */
   plant(spot: string): void;
 }
 
@@ -112,10 +112,54 @@ const WHEEL_SETTLE_MS = 180;
 const FLY_MS = 450;
 const MAP_MS = 520;
 
-/** How long a tapped stone's chapter shows in the title card before Pip's words come back. */
+/** What a chain island is to the player, beside its name: how to reach it, or that it is still to come. */
+/** An island's name in the chain: "The Orchard", or "???" for the islet not designed yet. */
+function chainName(n: number): string {
+  const c = CHAIN[n]!;
+  return c.mystery ? '???' : `The ${c.island.area}`;
+}
+
+function chainWords(n: number, st: ChainState | undefined, current: number): string {
+  if (st === 'mystery') return 'More to come';
+  // Behind the current island, every garden glows: the path only moves on once it all does. Ahead
+  // and reached, a world flight has just built the bridge to it.
+  if (st !== 'planned') return n < current ? 'Every garden glows' : 'The bridge is built';
+  const before = CHAIN[n - 1];
+  return before && !before.mystery ? `Finish the ${before.island.area} to cross` : 'Not reached yet';
+}
+
+/** How long a tapped stone's chapter shows in the title card before the island's name comes back. */
 const STONE_NOTE_MS = 3200;
-/** A stone's height above its tile (the kit's standing stone). */
-const STONE_TOP = 15;
+/** How long the welcome gift waits for a first tap before it goes on its own (B5; motion only). */
+const GIFT_MS = 8000;
+/** How long the coins take to count up through the gift. */
+const COUNT_MS = 900;
+/** A press on an island's dot held this long names it, and doesn't fly there (B6). */
+const PEEK_MS = 450;
+/** How long a long-pressed dot's name stays once the finger lifts. */
+const PEEK_HOLD_MS = 1500;
+/** The island's name under its dot: the height reserved for it under the nav row. */
+const NAV_NAME_H = 22;
+
+/**
+ * A clock that runs on the page's frames: `tick` gets the time run so far each frame, and last `ms`
+ * itself. A frame counts at most 50 ms, so a stall (the island's first bake can hold a phone for
+ * seconds) uses none of it. Returns what stops it.
+ */
+function frameClock(ms: number, tick: (run: number) => void): () => void {
+  let last: number | null = null, run = 0, frame = 0;
+  const step = (now: number) => {
+    run = Math.min(ms, run + Math.min(50, now - (last ?? now)));
+    last = now;
+    frame = run < ms ? requestAnimationFrame(step) : 0;
+    tick(run);
+  };
+  frame = requestAnimationFrame(step);
+  return () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+  };
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -129,21 +173,31 @@ export class IslandHome {
   private readonly stage = el('div', 'ff-home-stage');
   private readonly card = el('div', 'ff-home-card');
   private readonly title = el('h1', 'ff-home-title');
-  private readonly say = el('div', 'ff-home-say');
-  private readonly sayTitle = el('p', 'ff-home-say-title');
-  private readonly sayLine = el('p', 'ff-home-say-line');
+  /** The card's news line, shown only when there is news (B2). */
+  private readonly news = el('p', 'ff-home-news');
   private readonly count = el('p', 'ff-home-count');
   private readonly listButton = el('button', 'ff-island-list-btn', 'Chapters');
-  private readonly list = el('ol', 'ff-island-chapters');
+  /** The chapter list: a sheet in the card's place on phones (its head closes it), a standing list in a tall side panel. */
+  private readonly list = el('div', 'ff-island-chapters');
+  private readonly listName = el('strong', 'ff-island-chapters-name');
+  private readonly listClose = el('button', 'ff-island-chapters-close', 'Close');
+  private readonly rows = el('ol', 'ff-island-chapter-rows');
   private readonly settings: HTMLButtonElement;
   private readonly coins = el('span', 'ff-home-coins-n');
   private readonly coinPill = el('div', 'ff-home-coins');
-  /** The welcome-back gift, beside the coins for a moment (return-coins plan, 1). */
+  /** The welcome-back gift, beside the coins until the first tap or `GIFT_MS` (return-coins plan, 1; B5). */
   private readonly gift = el('p', 'ff-home-gift');
-  /** The coin chip's sprout: shown when the coins cover an open spot; it opens the cheapest. */
+  /** The gift goes on its own after `GIFT_MS` of the page's frames (motion only), or on the first tap or key. */
+  private giftClock: (() => void) | null = null;
+  private readonly dismissGift = () => this.endGift(true);
+  /** The island the home last opened on (Pip's wonder at a new one), or null before the first. */
+  private shownIsland: number | null = null;
+  /** The coin count counting up through the gift, and the balance it lands on. */
+  private countClock: (() => void) | null = null;
+  private countTo = 0;
+  /** The Plant button, the coin chip's sprout: shown while any spot is open, it shows them all (B3). */
   private readonly sprout = el('button', 'ff-home-sprout');
   private readonly spots = el('ol', 'ff-island-spots');
-  private spotList: readonly SpotView[] = [];
   /** A piece dropping in, and the pollen around it (null when none). */
   private landing: { canvas: HTMLCanvasElement; anim: Animation; done: () => void } | null = null;
   private readonly stones = el('ol', 'ff-island-stones');
@@ -153,12 +207,28 @@ export class IslandHome {
   private readonly go = el('button', 'ff-home-go');
   private readonly goLabel = el('span', 'ff-home-go-label');
   private readonly goSub = el('span', 'ff-home-go-sub');
-  private readonly banner = el('p', 'ff-island-banner');
+  /** The card as a pill: the name of the island nearest the middle when it isn't the current one (B1). */
+  private readonly pill = el('p', 'ff-home-pill');
+  /** What the pill shows (its name and words), so a pan only rewrites it when the island changes. */
+  private pillKey = '';
+  /** The player has looked around (panned, zoomed, opened a sheet) since the home opened: no news (B0). */
+  private collapsed = false;
   /** Island to island: back down the chain, a dot per island, up it, and the whole chain. */
   private readonly nav = el('nav', 'ff-island-nav');
   private readonly navPrev = el('button', 'ff-island-nav-arrow');
   private readonly navNext = el('button', 'ff-island-nav-arrow');
   private readonly navDots = el('div', 'ff-island-nav-dots');
+  /** The name of the island whose dot is current (or long-pressed), always shown under it (B6). */
+  private readonly navName = el('span', 'ff-island-nav-name');
+  /** Which dot's name shows, so a pan only moves it when that changes (-1: place it afresh). */
+  private navNameAt = -1;
+  /** A long-pressed dot whose name shows instead of the current one's, and the timer that puts it back. */
+  private navPeek: number | null = null;
+  private peekTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A press being held on a dot (and which), and a dot just named by one (its click flies nowhere). */
+  private hold: ReturnType<typeof setTimeout> | null = null;
+  private holdDot: number | null = null;
+  private peeked: number | null = null;
   private readonly mapButton = el('button', 'ff-island-nav-map');
   private readonly mystery = el('div', 'ff-island-pill', '???');
   private readonly handlers: IslandHandlers;
@@ -210,24 +280,30 @@ export class IslandHome {
   constructor(handlers: IslandHandlers) {
     this.handlers = handlers;
     this.root.hidden = true;
-    this.root.setAttribute('aria-labelledby', 'ff-home-title');
     this.title.id = 'ff-home-title';
 
-    const words = el('div', 'ff-home-say-words');
-    words.append(this.sayTitle, this.sayLine);
-    this.say.append(words);
-    // Pip's line changes with each launch; it is read once, as the screen opens.
-    this.say.setAttribute('role', 'status');
+    // The news changes with each launch; it is read once, as the screen opens.
+    this.news.setAttribute('role', 'status');
+    this.news.hidden = true;
     const countRow = el('div', 'ff-home-count-row');
     this.listButton.type = 'button';
     this.listButton.id = 'ff-island-list-btn';
     this.list.id = 'ff-island-chapters';
-    this.list.setAttribute('aria-labelledby', 'ff-island-list-btn');
+    this.rows.setAttribute('aria-labelledby', 'ff-island-list-btn');
     this.listButton.setAttribute('aria-controls', this.list.id);
     this.listButton.setAttribute('aria-expanded', 'false');
     this.listButton.addEventListener('click', () => this.toggleList());
+    // The sheet covers the card, so it carries its own way back to it.
+    this.listClose.type = 'button';
+    this.listClose.setAttribute('aria-label', 'Close the chapter list');
+    this.listClose.addEventListener('click', () => this.closeList());
+    const head = el('div', 'ff-island-chapters-head');
+    head.append(this.listName, this.listClose);
+    this.list.append(head, this.rows);
     countRow.append(this.count, this.listButton);
-    this.card.append(this.title, this.say, countRow);
+    this.pill.setAttribute('role', 'status');
+    this.pill.hidden = true;
+    this.card.append(this.title, this.news, countRow, this.pill);
     this.list.hidden = true;
 
     // The gift hangs off the pill's left edge, so it follows the pill whatever its width.
@@ -235,20 +311,26 @@ export class IslandHome {
     this.sprout.type = 'button';
     this.sprout.hidden = true;
     this.sprout.append(icon('sprout'));
-    this.sprout.addEventListener('click', () => {
-      const first = this.spotList.find((v) => v.afford);
-      if (first) this.handlers.plant(first.id);
+    this.sprout.setAttribute('aria-label', 'Places to plant');
+    this.sprout.setAttribute('aria-controls', 'ff-island-spots');
+    this.spots.id = 'ff-island-spots';
+    this.sprout.addEventListener('click', () => this.showSpots(this.root.dataset.spots !== 'all'));
+    // A tap anywhere else puts the spots away; a drag (its click swallowed in watchDrag) leaves them.
+    this.root.addEventListener('click', (e) => {
+      if (e.target instanceof Node && !this.spots.contains(e.target) && !this.sprout.contains(e.target)) this.showSpots(false);
     });
     this.spots.setAttribute('aria-label', 'Places to plant');
     this.gift.hidden = true;
     this.gift.setAttribute('role', 'status');
-    // With motion it rises, rests and fades; under reduced motion it simply stays until the next show.
-    this.gift.addEventListener('animationend', () => { this.gift.hidden = true; });
+    // With motion it fades out as it goes; under reduced motion it simply goes (endGift).
+    this.gift.addEventListener('animationend', (e) => { if (e.animationName === 'ff-gift-out') this.gift.hidden = true; });
     this.go.type = 'button';
     this.go.append(this.goLabel, this.goSub);
-    this.go.addEventListener('click', () => this.handlers.go());
-    const journal = this.iconButton('ff-home-icon', 'book', 'Garden journal', () => this.handlers.journal());
-    this.settings = this.iconButton('ff-home-icon ff-island-gear', 'settings', 'Settings', () => this.handlers.settings());
+    // At rest the main button is today's garden (B4).
+    this.go.addEventListener('click', () => (this.view?.words.action === 'daily' ? this.handlers.daily() : this.handlers.go()));
+    // Opening a sheet collapses the card, as a pan does (B0).
+    const journal = this.iconButton('ff-home-icon', 'book', 'Garden journal', () => { this.collapse(); this.handlers.journal(); });
+    this.settings = this.iconButton('ff-home-icon ff-island-gear', 'settings', 'Settings', () => { this.collapse(); this.handlers.settings(); });
     this.daily.type = 'button';
     this.daily.append(icon('today'), el('span', 'ff-home-daily-label', "Today's garden"));
     this.daily.addEventListener('click', () => this.handlers.daily());
@@ -259,11 +341,13 @@ export class IslandHome {
     dailyRow.append(this.daily);
     this.actions.append(dailyRow, row);
     this.stones.setAttribute('aria-label', 'Chapter stones');
-    this.banner.setAttribute('role', 'status');
-    this.banner.hidden = true;
+    // The lantern's size and window, from its drawing (props.ts), for the buttons and numbers over it:
+    // each button is centred half the lantern's height above its foot (`stonePoint`).
+    const lamp = { h: LANTERN.top + 5, foot: LANTERN.top / 2, wx: LANTERN.window.x, wy: LANTERN.window.y + LANTERN.top / 2 };
+    for (const [k, v] of Object.entries(lamp)) this.stones.style.setProperty(`--ff-lantern-${k}`, `${v}px`);
     this.mystery.setAttribute('aria-hidden', 'true');
     this.buildNav();
-    this.root.append(this.stage, this.mystery, this.spots, this.stones, this.banner, this.nav, this.settings, this.coinPill, this.card, this.list, this.actions);
+    this.root.append(this.stage, this.mystery, this.spots, this.stones, this.nav, this.settings, this.coinPill, this.card, this.list, this.actions);
     this.watchDrag();
     this.watchWheel();
     this.watchTap();
@@ -271,8 +355,7 @@ export class IslandHome {
     this.root.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.root.dataset.list === 'open') {
         e.stopPropagation();
-        this.toggleList(false);
-        this.listButton.focus({ preventScroll: true });
+        this.closeList();
         return;
       }
       this.key(e);
@@ -300,21 +383,28 @@ export class IslandHome {
     return this.scene?.frames ?? 0;
   }
 
+  /** The emote Pip shows now (or null), and where Pip is on screen (for tests). */
+  get pip(): { emote: Emote | null; x: number; y: number } | null {
+    if (!this.scene || !this.at || !this.sceneState) return null;
+    const { x, y } = this.sceneState.pip;
+    return { emote: this.scene.mood, ...toScreen(this.at, x, y) };
+  }
+
   show(view: IslandView): void {
     this.view = view;
     this.clearNote();
-    this.gift.hidden = true;
-    this.title.textContent = view.name;
-    this.showWords();
-    this.count.textContent = `${view.glowing} of ${view.total} glow`;
-    this.goLabel.textContent = view.words.go;
-    this.goSub.textContent = view.words.sub;
+    this.endGift(false);
+    // Named for the island, not by the title, which a tapped stone borrows for a moment.
+    this.root.setAttribute('aria-label', view.name);
+    this.showName();
+    this.news.textContent = view.words.news ?? '';
+    this.news.hidden = view.words.news === null;
+    this.listName.textContent = view.name;
     this.setCoins(view.coins);
     this.stones.replaceChildren(...view.chapters.map((c, i) => this.stone(c, i)));
     this.setSpots(view.spots);
-    this.list.replaceChildren(...view.chapters.map((c) => this.chapterRow(c)));
-    this.go.disabled = view.finished;
-    this.setDaily(view.daily);
+    this.rows.replaceChildren(...view.chapters.map((c) => this.chapterRow(c)));
+    this.setDaily(view.daily, view.words);
     this.stopFlight();
     this.stopWorld();
     // Zoom first: a zoom glide stopped after it would settle (and rebake) at a zoom about to go.
@@ -331,6 +421,9 @@ export class IslandHome {
     this.builtInto.clear();
     this.pan = { x: 0, y: 0 };
     this.root.dataset.near = String(this.current);
+    this.showSpots(false);
+    this.collapsed = false;
+    this.setCardState('full');
     this.root.hidden = false;
     this.root.dataset.motion = view.motion ? 'full' : 'reduced';
     if (!this.scene) {
@@ -344,23 +437,33 @@ export class IslandHome {
     this.resolved = r;
     this.sceneState = {
       frame: this.home,
-      shapes: drawIsland(r, { frame: this.home, stones: true }),
+      shapes: drawIsland(r, { frame: this.home, stones: this.stoneStates }),
       stones: island.stones.map((s, i) => {
         const e = r.tiles.get(`${s.i},${s.j}`)?.e ?? 0;
-        const [x, y] = project(this.home, s.i + 0.5, s.j + 0.5, e + STONE_TOP);
-        return { x, y, state: view.chapters[i]?.state ?? 'dark' };
+        const [x, y] = project(this.home, s.i + 0.5, s.j + 0.5, e);
+        return { x, y, state: this.stoneStates[i] ?? 'dark' };
       }),
       fireflies: fireflyAnchors(island, this.home, view.glowing),
       pip: (([x, y]) => ({ x, y }))(project(this.home, island.pip.i, island.pip.j, island.pip.z)),
       bodies: chainBodies(this.chainStates(), this.current, this.builtInto, view.otherPlanting, undefined, view.friends),
     };
     this.scene.set(this.sceneState);
+    // Pip greets you (B11): glad for a chapter just finished, in wonder on a new island, pointing
+    // at today's garden while it waits, else a wave. Decorative: the card says all of it in words.
+    const newIsland = this.shownIsland !== null && this.shownIsland !== view.island;
+    this.shownIsland = view.island;
+    this.scene.emote(view.flyFrom !== null ? 'heart' : newIsland ? 'wonder' : view.daily === 'new' ? 'today' : 'wave');
     this.root.dataset.scene = 'ready';
     delete this.root.dataset.worldFlight;
     this.layout();
     this.focusContinue();
     // A chapter finished since the island last showed it: its firefly flies on to the next stone.
     if (view.flyFrom !== null && view.motion) this.fly(view.flyFrom, FLIGHT);
+  }
+
+  /** Each chapter stone's state, as the lanterns' windows show it. */
+  private get stoneStates(): StoneState[] {
+    return this.view?.chapters.map((c) => c.state) ?? [];
   }
 
   /** The island the home centres on. */
@@ -373,15 +476,26 @@ export class IslandHome {
     return islandFrame(this.island);
   }
 
-  /** Continue; when every garden glows, today's garden if there is one, else Settings. */
+  /** The main button, which at rest is today's garden; when that is done too, Settings. */
   focusContinue(): void {
-    (!this.go.disabled ? this.go : !this.daily.hidden ? this.daily : this.settings).focus({ preventScroll: true });
+    (!this.go.disabled ? this.go : this.settings).focus({ preventScroll: true });
   }
 
-  /** The daily button: hidden when there is none to play, and named for a garden left mid-play. */
-  setDaily(offer: DailyOffer): void {
-    const changed = this.daily.hidden !== (offer === null);
-    this.daily.hidden = offer === null;
+  /**
+   * Today's garden, with the big button's words as the day leaves them: its own button over the big
+   * one while there is a path to follow (hidden when there is none to play, and named for a garden
+   * left mid-play); at rest, the big button itself, which waits for tomorrow once it is solved (B4).
+   */
+  setDaily(offer: DailyOffer, words: HomeWords): void {
+    if (this.view) this.view = { ...this.view, daily: offer, words };
+    this.goLabel.textContent = words.go;
+    this.goSub.textContent = words.sub;
+    const wasFocused = document.activeElement === this.go;
+    this.go.disabled = words.action === null;
+    if (wasFocused && this.go.disabled) this.focusContinue();
+    const hide = offer === null || words.action === 'daily';
+    const changed = this.daily.hidden !== hide;
+    this.daily.hidden = hide;
     this.daily.setAttribute('aria-label', offer === 'resume' ? "Back to today's garden" : "Today's garden");
     if (changed && this.isOpen && this.scene) this.layout();
   }
@@ -391,6 +505,7 @@ export class IslandHome {
    * double), with the spots as the new balance leaves them (which glow, the chip's sprout).
    */
   setCoins(coins: number, spots?: readonly SpotView[]): void {
+    this.stopCount();
     this.coins.textContent = String(coins);
     this.coinPill.setAttribute('aria-label', `${coins} coins`);
     if (spots) this.setSpots(spots);
@@ -398,7 +513,6 @@ export class IslandHome {
 
   /** The spot buttons and the coin chip's sprout. Focus on a spot's button stays on it. */
   private setSpots(spots: readonly SpotView[]): void {
-    this.spotList = spots;
     const focused = document.activeElement instanceof HTMLElement && this.spots.contains(document.activeElement)
       ? document.activeElement.closest<HTMLElement>('[data-spot]')?.dataset.spot : undefined;
     this.spots.replaceChildren(...spots.map((v) => {
@@ -406,20 +520,25 @@ export class IslandHome {
       li.dataset.spot = v.id;
       li.dataset.state = v.state;
       li.dataset.afford = String(v.afford);
+      li.dataset.suggested = String(v.suggested);
       const b = el('button', 'ff-island-spot');
       b.type = 'button';
       b.setAttribute('aria-label', v.state === 'planted' ? `${v.name}: planted. Change its look` : `${v.name}: plant for ${v.price} coins`);
       if (v.state === 'open') b.append(icon('sprout'));
-      b.addEventListener('click', () => this.handlers.plant(v.id));
+      b.addEventListener('click', () => this.plant(v.id));
       li.append(b);
       return li;
     }));
-    const cheapest = spots.find((v) => v.afford);
-    this.sprout.hidden = !cheapest;
-    this.coinPill.dataset.badge = String(!!cheapest);
-    if (cheapest) this.sprout.setAttribute('aria-label', `Plant: ${cheapest.name}, ${cheapest.price} coins`);
+    const none = !spots.some((v) => v.state === 'open');
+    this.sprout.hidden = none;
+    if (none) this.showSpots(false);
     this.placeSpots();
-    if (focused) this.spots.querySelector<HTMLElement>(`[data-spot="${CSS.escape(focused)}"] button`)?.focus({ preventScroll: true });
+    if (focused) {
+      // The same spot again, unless it is no longer shown (another became the suggested one).
+      const b = this.spots.querySelector<HTMLElement>(`[data-spot="${CSS.escape(focused)}"] button`);
+      if (b && b.getClientRects().length > 0) b.focus({ preventScroll: true });
+      else this.spotFocusAway();
+    }
   }
 
   /**
@@ -435,7 +554,7 @@ export class IslandHome {
     this.keepFocus(spotId);
     const r = resolveIsland(this.island, view.planted, view.friends.has(this.island.id));
     this.resolved = r;
-    const full = drawIsland(r, { frame: this.home, stones: true });
+    const full = drawIsland(r, { frame: this.home, stones: this.stoneStates });
     const spot = this.island.spots.find((s) => s.id === spotId);
     const look = spot?.looks.find((l) => l.id === view.planted.get(spotId));
     const at = this.at, pieces = look?.props ?? [];
@@ -445,7 +564,7 @@ export class IslandHome {
     if (pieces.length === 0) return settle();
     // The island without the new pieces (its ground and tiles changed already), the pieces dropping in above.
     const dropping = new Set(pieces);
-    this.setShapes(drawIsland({ ...r, props: r.props.filter((p) => !dropping.has(p)) }, { frame: this.home, stones: true }));
+    this.setShapes(drawIsland({ ...r, props: r.props.filter((p) => !dropping.has(p)) }, { frame: this.home, stones: this.stoneStates }));
     const dpr = Math.min(2, devicePixelRatio || 1);
     const canvas = el('canvas', 'ff-island-piece');
     canvas.setAttribute('aria-hidden', 'true');
@@ -532,6 +651,21 @@ export class IslandHome {
     return toScreen(this.at, fx, fy);
   }
 
+  /** The Plant button's spots (B3): all of them, the affordable ones glowing, or the suggested one alone. */
+  private showSpots(all: boolean): void {
+    if (this.root.dataset.spots === (all ? 'all' : 'one')) return;
+    this.root.dataset.spots = all ? 'all' : 'one';
+    this.sprout.setAttribute('aria-expanded', String(all));
+    const focus = document.activeElement;
+    if (focus instanceof HTMLElement && this.spots.contains(focus) && focus.getClientRects().length === 0) this.spotFocusAway();
+  }
+
+  /** Focus on a spot that is put away moves to the Plant button, else to Continue: never lost to the page. */
+  private spotFocusAway(): void {
+    if (this.sprout.hidden) this.focusContinue();
+    else this.sprout.focus({ preventScroll: true });
+  }
+
   private placeSpots(): void {
     if (!this.at) return;
     const k = this.at.k.toFixed(3);
@@ -545,16 +679,71 @@ export class IslandHome {
     }
   }
 
-  /** The welcome-back gift: `+N from the fireflies` beside the coin pill, which already counts it. */
+  /**
+   * The welcome-back gift: `+N from the fireflies` beside the coin pill, which already counts it
+   * (and, with motion, counts up through it). It stays until the first tap or key, or `GIFT_MS`
+   * with motion; under reduced motion only a tap or key puts it away (B5).
+   */
   showGift(coins: number): void {
+    this.endGift(false);
     this.gift.textContent = `+${coins} from the fireflies`;
     this.gift.hidden = false;
     // A big balance widens the coin pill: where the words would reach the gear, they shorten.
     const gear = this.settings.getBoundingClientRect(), chip = this.gift.getBoundingClientRect();
     if (chip.width > 0 && chip.left < gear.right + 8) this.gift.textContent = `+${coins} gift`;
-    this.gift.classList.remove('ff-gift-in');
+    const motion = this.root.dataset.motion === 'full';
+    this.gift.classList.remove('ff-gift-in', 'ff-gift-out');
     void this.gift.offsetWidth;
     this.gift.classList.add('ff-gift-in');
+    if (motion) {
+      this.stopCount();
+      const to = Number(this.coins.textContent);
+      this.countUp(Math.max(0, to - coins), to);
+      this.giftClock = frameClock(GIFT_MS, (run) => { if (run >= GIFT_MS) this.dismissGift(); });
+    }
+    window.addEventListener('pointerdown', this.dismissGift, true);
+    window.addEventListener('keydown', this.dismissGift, true);
+    // Pip dozed while you were away, until the gift is put away.
+    this.scene?.emote('doze', true);
+  }
+
+  /** The gift goes: fading with motion, at once without (or when the island closes). */
+  private endGift(fade: boolean): void {
+    this.giftClock?.();
+    this.giftClock = null;
+    window.removeEventListener('pointerdown', this.dismissGift, true);
+    window.removeEventListener('keydown', this.dismissGift, true);
+    if (this.gift.hidden) return;
+    // Put away (not closed with the island): Pip wakes with a wave.
+    if (fade) this.scene?.emote('wave');
+    // Motion turned off since it showed: no fade, whose end would never come.
+    if (!fade || this.root.dataset.motion !== 'full') {
+      this.gift.hidden = true;
+      return;
+    }
+    this.gift.classList.remove('ff-gift-in');
+    this.gift.classList.add('ff-gift-out');
+  }
+
+  /** The coin count rising from `from` to `to`; any other change to the coins lands it (`setCoins`). */
+  private countUp(from: number, to: number): void {
+    this.stopCount();
+    this.countTo = to;
+    this.coins.textContent = String(from);
+    // On the frame clock, so the island's first bake doesn't use the count up unseen.
+    this.countClock = frameClock(COUNT_MS, (run) => {
+      const t = run / COUNT_MS;
+      this.coins.textContent = String(Math.round(from + (to - from) * (1 - (1 - t) ** 3)));
+      if (t >= 1) this.countClock = null;
+    });
+  }
+
+  /** Lands a count still running on its balance. */
+  private stopCount(): void {
+    if (!this.countClock) return;
+    this.countClock();
+    this.countClock = null;
+    this.coins.textContent = String(this.countTo);
   }
 
   /** A chapter stone's centre in viewport pixels, or null before the island is placed. */
@@ -570,6 +759,8 @@ export class IslandHome {
    * the next, which rings gold. Resolves as it lands; at once without motion or a next stone.
    */
   playFlight(from: number): Promise<void> {
+    // Pip is glad, with motion or without.
+    if (!this.root.hidden) this.scene?.emote('heart');
     if (this.root.dataset.motion !== 'full' || this.root.hidden || !this.stonePoint(from) || !this.stonePoint(from + 1)) return Promise.resolve();
     // One flight at a time: a pending one lands at once, so its promise never hangs.
     this.stopFlight();
@@ -600,7 +791,7 @@ export class IslandHome {
     const s = this.island.stones[index];
     if (!s || !this.at) return null;
     const e = this.resolved?.tiles.get(`${s.i},${s.j}`)?.e ?? 0;
-    const [fx, fy] = project(this.home, s.i + 0.5, s.j + 0.5, e + STONE_TOP / 2);
+    const [fx, fy] = project(this.home, s.i + 0.5, s.j + 0.5, e + LANTERN.top / 2);
     return toScreen(this.at, fx, fy);
   }
 
@@ -668,12 +859,27 @@ export class IslandHome {
     done?.();
   }
 
-  /** The chapter list: always shown in a tall side panel; elsewhere a sheet under the card. */
+  /**
+   * The chapter list: always shown in a tall side panel; elsewhere a sheet in the card's place
+   * (B9), whose Close (or Escape, or Chapters again) brings the card back. Opening it moves focus
+   * into the sheet, since the card's button is covered.
+   */
   private toggleList(open = this.root.dataset.list !== 'open'): void {
     this.root.dataset.list = open ? 'open' : 'closed';
     this.listButton.setAttribute('aria-expanded', String(open));
     this.list.hidden = !open && this.root.dataset.inline !== 'true';
+    if (open) this.collapse();
+    if (open && this.root.dataset.inline !== 'true') this.listClose.focus({ preventScroll: true });
   }
+
+  /** Closes the sheet and gives focus back to Chapters. */
+  private closeList(): void {
+    this.toggleList(false);
+    // As a pill the card has no Chapters button to come back to.
+    if (this.root.dataset.card === 'pill') this.focusContinue();
+    else this.listButton.focus({ preventScroll: true });
+  }
+
 
   private chapterRow(c: ChapterView): HTMLLIElement {
     const li = el('li', 'ff-island-chapter');
@@ -686,6 +892,9 @@ export class IslandHome {
   hide(): void {
     this.root.hidden = true;
     this.clearNote();
+    this.endGift(false);
+    this.stopCount();
+    this.peek(null);
     this.stopLanding();
     this.stopFlight();
     this.stopWorld();
@@ -705,6 +914,10 @@ export class IslandHome {
     this.root.dataset.motion = on ? 'full' : 'reduced';
     this.scene?.setMotion(on);
     if (on) return;
+    // The gift lands: the balance at once, and only a tap or key puts it away now.
+    this.stopCount();
+    this.giftClock?.();
+    this.giftClock = null;
     this.stopLanding();
     this.stopFlight();
     // A world flight in the air cuts to its end; a glide lands where it was heading.
@@ -719,11 +932,11 @@ export class IslandHome {
     }
   }
 
-  private showWords(): void {
+  /** The card's name and glow count (after a stone's note). */
+  private showName(): void {
     if (!this.view) return;
-    this.sayTitle.textContent = this.view.words.title;
-    this.sayLine.textContent = this.view.words.line;
-    this.say.removeAttribute('aria-live');
+    this.title.textContent = this.view.name;
+    this.count.textContent = `${this.view.glowing} of ${this.view.total} glow`;
   }
 
   private clearNote(): void {
@@ -745,15 +958,18 @@ export class IslandHome {
     b.type = 'button';
     b.dataset.state = c.state;
     b.setAttribute('aria-label', `${c.title}: ${this.stoneWords(c)}`);
-    // A tap shows the stone's chapter in the title card for a moment.
+    // A tap shows the stone's chapter in the title card for a moment, in place of the island's name
+    // and glow count (the button's own label already says it, so nothing is announced).
     b.addEventListener('click', () => {
       this.clearNote();
-      // The button's own label already says this: keep the status region quiet while it shows.
-      this.say.setAttribute('aria-live', 'off');
-      this.sayTitle.textContent = c.title;
-      this.sayLine.textContent = this.stoneWords(c);
-      this.noteTimer = setTimeout(() => { this.noteTimer = null; this.showWords(); }, STONE_NOTE_MS);
+      this.title.textContent = c.title;
+      this.count.textContent = this.stoneWords(c);
+      this.noteTimer = setTimeout(() => { this.noteTimer = null; this.showName(); }, STONE_NOTE_MS);
     });
+    // The chapter's number, set on the lantern's window and leaning with it (its label says it already).
+    const num = el('span', 'ff-island-stone-n', String(c.number));
+    num.setAttribute('aria-hidden', 'true');
+    b.append(num);
     li.dataset.index = String(i);
     li.append(b);
     return li;
@@ -775,10 +991,11 @@ export class IslandHome {
     // Side by side only when there is room for the panel's 300 px and the island beside it.
     const split = w >= h * 1.2 && w >= 560;
     this.root.dataset.split = String(split);
-    const card = this.card.getBoundingClientRect(), acts = this.actions.getBoundingClientRect(), top = this.root.getBoundingClientRect();
+    const card = this.fullCardRect(), acts = this.actions.getBoundingClientRect(), top = this.root.getBoundingClientRect();
     const pad = 8;
     // The island-to-island row sits under the island's space, which keeps clear of it.
-    const navH = this.nav.offsetHeight + 4;
+    // Under the row, the name of the island in view (B6).
+    const navH = this.nav.offsetHeight + NAV_NAME_H + 4;
     const area = split
       ? { x: pad, y: pad, w: Math.max(1, card.left - top.left - 2 * pad), h: Math.max(1, h - 2 * pad - navH) }
       : { x: pad, y: card.bottom - top.top + pad, w: w - 2 * pad, h: Math.max(1, acts.top - card.bottom - 2 * pad - navH) };
@@ -800,16 +1017,41 @@ export class IslandHome {
     } else this.z = this.clampZoom(this.z);
     this.applyPan();
     this.placeList(split && h >= LIST_INLINE_H);
+    this.navNameAt = -1;
+    this.placeNav(this.navNear());
   }
 
-  /** The chapter list sits under the card, as wide as it, down to the buttons. */
+  /**
+   * The card's box as it is when the home opens (Full): the island is fitted around that, whatever
+   * state the card is in now, so a resize while it is collapsed or a pill fits the island the same.
+   */
+  private fullCardRect(): DOMRect {
+    const state = this.root.dataset.card;
+    if (state === 'full' || state === undefined) return this.card.getBoundingClientRect();
+    this.root.dataset.card = 'full';
+    this.pill.hidden = true;
+    const r = this.card.getBoundingClientRect();
+    this.root.dataset.card = state;
+    this.pill.hidden = state !== 'pill';
+    return r;
+  }
+
+  /**
+   * The chapter list is as wide as the card, down to the buttons: inline it stands under the card,
+   * as a sheet it takes the card's place.
+   */
   private placeList(inline: boolean): void {
     this.root.dataset.inline = String(inline);
-    // Inline, the list has no sheet to close: forget a sheet left open before a resize.
-    if (inline && this.root.dataset.list === 'open') this.toggleList(false);
+    // Inline, the list has no sheet to close: forget a sheet left open before a resize (its Close,
+    // which may have focus, goes with it).
+    if (inline && this.root.dataset.list === 'open') {
+      const had = document.activeElement instanceof Node && this.list.contains(document.activeElement);
+      this.toggleList(false);
+      if (had) this.focusContinue();
+    }
     this.list.hidden = !inline && this.root.dataset.list !== 'open';
     const top = this.root.getBoundingClientRect(), card = this.card.getBoundingClientRect(), acts = this.actions.getBoundingClientRect();
-    const y = card.bottom - top.top + 8;
+    const y = (inline ? card.bottom + 8 : card.top) - top.top;
     this.list.style.left = `${(card.left - top.left).toFixed(0)}px`;
     this.list.style.top = `${y.toFixed(0)}px`;
     this.list.style.width = `${card.width.toFixed(0)}px`;
@@ -843,7 +1085,7 @@ export class IslandHome {
     return { x: clamp(p.x, Math.min(...xs), Math.max(...xs)), y: clamp(p.y, Math.min(...ys), Math.max(...ys)) };
   }
 
-  /** Moves the chain by the pan: the canvas, the stones, the "???" pill and the banner follow. */
+  /** Moves the chain by the pan: the canvas, the stones, the "???" pill follow. */
   private applyPan(): void {
     if (!this.base || !this.scene) return;
     this.pan = this.clampPan(this.pan);
@@ -866,7 +1108,7 @@ export class IslandHome {
     this.placeChrome();
   }
 
-  /** The "???" pill over the mystery islet, and the banner naming the island nearest the middle when it isn't the current one. */
+  /** The "???" pill over the mystery islet, and the card naming the island nearest the middle when it isn't the current one. */
   private placeChrome(): void {
     const at = this.at, base = this.base;
     if (!at || !base) return;
@@ -875,7 +1117,7 @@ export class IslandHome {
       const c = CHAIN[m]!;
       const [fx, fy] = project(this.frame, c.at.i + 1.5, c.at.j + 1.5, c.at.z + 44);
       const p = toScreen(at, fx, fy);
-      // Only inside the island's space, below the banner: never over the title card, the coins or a side panel.
+      // Only inside the island's space, below the card's pill: never over the title card, the coins or a side panel.
       this.mystery.hidden = p.y < (base.skyTop ?? 0) + 52 || p.x < 24 || p.x > (base.skyRight ?? base.w) - 24 || p.y > base.h - 24;
       this.mystery.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
     }
@@ -889,22 +1131,48 @@ export class IslandHome {
     // Zoomed out the whole chain is in view, so none is nearest: keep the island looked at last
     // (the map button comes back to it) and name none.
     const out = this.zoomedOut();
-    if (out) near = Number(this.root.dataset.near ?? this.current);
+    if (out) near = this.navNear();
     const show = near !== this.current && !out;
     this.root.dataset.near = String(near);
     this.placeNav(near);
     if (show) {
-      const st = this.chainStates()[near];
-      const c = CHAIN[near]!;
-      const name = c.mystery ? '???' : `The ${c.island.area}`;
-      const words = st === 'planned' ? 'Planned' : st === 'mystery' ? 'Not yet designed' : 'Reached';
-      const text = `${name} · ${words}`;
-      if (this.banner.textContent !== text) this.banner.textContent = text;
+      const name = chainName(near), words = chainWords(near, this.chainStates()[near], this.current);
+      if (this.pillKey !== `${name} ${words}`) {
+        this.pillKey = `${name} ${words}`;
+        // The space keeps the two apart for screen readers; the words sit on their own line.
+        this.pill.replaceChildren(`${name} `, el('span', 'ff-home-pill-words', words));
+      }
     }
-    this.banner.hidden = !show;
-    // Centred over the island's space (left of a side panel), just under its top.
-    this.banner.style.left = `${((base.skyRight ?? base.w) / 2).toFixed(0)}px`;
-    this.banner.style.top = `${((base.skyTop ?? 0) + 8).toFixed(0)}px`;
+    this.setCardState(show ? 'pill' : this.collapsed ? 'collapsed' : 'full');
+  }
+
+  /**
+   * The card's state (B0): full as the home opens, collapsed once the player looks around, a pill
+   * naming another island while it is the one in the middle. The island is fitted once, around the
+   * full card, so a smaller card never moves it.
+   */
+  private setCardState(state: 'full' | 'collapsed' | 'pill'): void {
+    if (this.root.dataset.card === state) return;
+    const inline = this.root.dataset.inline === 'true', focus = document.activeElement;
+    // The pill drops the card's buttons and the inline list: focus on one moves to the main button.
+    if (state === 'pill' && focus instanceof Node && (this.card.contains(focus) || (inline && this.list.contains(focus)))) this.focusContinue();
+    this.root.dataset.card = state;
+    this.pill.hidden = state !== 'pill';
+    // The inline list stands under the card, whose height just changed (the pill hides it).
+    if (inline && state !== 'pill') this.placeList(true);
+  }
+
+  /** The player has looked around: the card drops its news for the rest of this visit. */
+  private collapse(): void {
+    if (this.collapsed) return;
+    this.collapsed = true;
+    if (this.root.dataset.card === 'full') this.setCardState('collapsed');
+  }
+
+  /** A spot's button or the coin chip's sprout: the plant sheet opens over a collapsed card. */
+  private plant(id: string): void {
+    this.collapse();
+    this.handlers.plant(id);
   }
 
   /** Drag the chain to look around, from open sky or from a stone; it glides on after a fling when motion is on. */
@@ -918,6 +1186,7 @@ export class IslandHome {
       // A second finger down: a pinch takes over from the drag, about the fingers' midpoint.
       if (this.touches.size === 2 && !this.pinch) {
         this.stopGlide();
+        this.collapse();
         const [a, b] = [...this.touches.values()] as [Pt, Pt];
         this.pinch = { ids: [...this.touches.keys()], d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), z: this.z, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pan: { ...this.pan } };
         // Both fingers are down now (each leaves `touches` on its pointerup or pointercancel).
@@ -952,6 +1221,7 @@ export class IslandHome {
       if (!d.moved) {
         if (Math.hypot(dx, dy) < DRAG_START) return;
         d.moved = true;
+        this.collapse();
         // From here it is a drag: the root keeps the pointer, and the stone it began on gets no click.
         r.setPointerCapture(e.pointerId);
         this.root.dataset.panning = 'true';
@@ -1013,12 +1283,14 @@ export class IslandHome {
     const v = step[e.key];
     if (v) {
       e.preventDefault();
+      this.collapse();
       this.stopGlide();
       const step = PAN_STEP / ((this.base?.k ?? 1) * this.z);
       this.pan = { x: this.pan.x + v[0] * step, y: this.pan.y + v[1] * step };
       this.applyPan();
     } else if (e.key === 'Home') {
       e.preventDefault();
+      this.collapse();
       this.lookAt(this.current);
     }
   }
@@ -1101,6 +1373,8 @@ export class IslandHome {
     this.stopWorld();
     const token = ++this.world;
     this.root.dataset.worldFlight = 'flying';
+    // The spots hide while the camera flies: focus on one moves off it.
+    if (document.activeElement instanceof Node && this.spots.contains(document.activeElement)) this.spotFocusAway();
     return new Promise((done) => {
       // Kept so a flight ended early (hidden, shown afresh, replaced) still resolves.
       this.worldDone = done;
@@ -1221,6 +1495,7 @@ export class IslandHome {
   /** Flies to chain island `n`: centred, at the fitted zoom. */
   private flyTo(n: number): void {
     if (!CHAIN[n] || !this.base) return;
+    this.collapse();
     this.lookAt(n, FLY_MS);
     // Set after the glide starts (starting it clears the last one's target); none once it has cut.
     this.flyTarget = this.glide ? n : null;
@@ -1228,19 +1503,20 @@ export class IslandHome {
 
   /** Where prev and next step from: the island a glide is heading for, else the one nearest the middle. */
   private navFrom(): number {
-    return this.flyTarget ?? Number(this.root.dataset.near ?? this.current);
+    return this.flyTarget ?? this.navNear();
   }
 
   /** The map button: out to the whole chain, or back in to the island nearest the middle. */
   private toggleMap(): void {
     if (!this.base) return;
+    this.collapse();
     const motion = this.root.dataset.motion === 'full';
     // Pressed mid-glide, it goes by where the glide is heading: out again means back in.
     if (!this.zoomedOut(this.glideTo?.z ?? this.z)) {
       const v = this.mapView();
       this.panGlide(v.pan, motion ? MAP_MS : 0, v.z);
     } else {
-      this.lookAt(Number(this.root.dataset.near ?? this.current), MAP_MS);
+      this.lookAt(this.navNear(), MAP_MS);
     }
   }
 
@@ -1260,10 +1536,75 @@ export class IslandHome {
       const b = el('button', 'ff-island-nav-dot');
       b.type = 'button';
       if (c.mystery) b.dataset.mystery = '';
-      b.addEventListener('click', () => this.flyTo(n));
+      b.dataset.index = String(n);
       return b;
     }));
-    this.nav.append(this.navPrev, this.navDots, this.navNext, this.mapButton);
+    this.watchDots();
+    // The dots' own labels name them for screen readers; this line is for the eye.
+    this.navName.setAttribute('aria-hidden', 'true');
+    this.nav.append(this.navPrev, this.navDots, this.navNext, this.mapButton, this.navName);
+  }
+
+  /** A tap on a dot flies there; a long press shows its name instead, and flies nowhere (B6). */
+  private watchDots(): void {
+    const dotOf = (e: Event) => {
+      const b = e.target instanceof Element ? e.target.closest<HTMLElement>('.ff-island-nav-dot') : null;
+      return b ? Number(b.dataset.index) : null;
+    };
+    const cancel = () => {
+      if (this.hold !== null) clearTimeout(this.hold);
+      this.hold = null;
+    };
+    // However the press ends (lifted, slid off the row, taken by the browser), a name it showed
+    // stays a moment more, and only the click it ends in, if one comes at once, is swallowed.
+    const release = () => {
+      cancel();
+      const n = this.peeked;
+      if (n === null) return;
+      this.peek(n, PEEK_HOLD_MS);
+      setTimeout(() => { if (this.peeked === n) this.peeked = null; }, 0);
+    };
+    const d = this.navDots;
+    d.addEventListener('pointerdown', (e) => {
+      const n = dotOf(e);
+      if (e.button !== 0 || n === null) return;
+      this.peeked = null;
+      cancel();
+      this.holdDot = n;
+      this.hold = setTimeout(() => {
+        this.hold = null;
+        this.peeked = n;
+        this.peek(n);
+      }, PEEK_MS);
+    });
+    // Sliding onto another dot is no longer holding the first.
+    d.addEventListener('pointerover', (e) => { if (this.hold !== null && dotOf(e) !== this.holdDot) cancel(); });
+    d.addEventListener('pointerup', release);
+    d.addEventListener('pointercancel', release);
+    d.addEventListener('pointerleave', release);
+    // A long press on a phone would open the browser's own menu.
+    d.addEventListener('contextmenu', (e) => e.preventDefault());
+    d.addEventListener('click', (e) => {
+      const n = dotOf(e);
+      if (n === null) return;
+      // A key's click (detail 0) is never the end of a long press.
+      if (e.detail !== 0 && this.peeked === n) this.peeked = null;
+      else this.flyTo(n);
+    });
+  }
+
+  /** Names dot `n` under the row (null: the dot in view again); after `ms`, the one in view again. */
+  private peek(n: number | null, ms?: number): void {
+    if (this.peekTimer !== null) clearTimeout(this.peekTimer);
+    this.peekTimer = ms === undefined ? null : setTimeout(() => this.peek(null), ms);
+    if (this.navPeek === n) return;
+    this.navPeek = n;
+    this.placeNav(this.navNear());
+  }
+
+  /** The island nearest the middle, as the last pan left it. */
+  private navNear(): number {
+    return Number(this.root.dataset.near ?? this.current);
   }
 
   /** The dots follow the island nearest the middle; the island in play's dot is ringed. */
@@ -1271,9 +1612,7 @@ export class IslandHome {
     const states = this.chainStates();
     [...this.navDots.children].forEach((b, n) => {
       if (!(b instanceof HTMLButtonElement)) return;
-      const c = CHAIN[n]!, st = states[n];
-      const words = n === this.current ? 'your island' : st === 'planned' ? 'Planned' : st === 'mystery' ? 'Not yet designed' : 'Reached';
-      const label = `${c.mystery ? '???' : `The ${c.island.area}`} · ${words}`;
+      const label = `${chainName(n)} · ${n === this.current ? 'your island' : chainWords(n, states[n], this.current)}`;
       if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
       b.toggleAttribute('data-home', n === this.current);
       if (n === near) b.setAttribute('aria-current', 'true');
@@ -1287,6 +1626,14 @@ export class IslandHome {
     }
     const out = String(this.zoomedOut());
     if (this.mapButton.getAttribute('aria-pressed') !== out) this.mapButton.setAttribute('aria-pressed', out);
+    // The name under the dot in view (or the one long-pressed), measured only when that dot changes.
+    const named = this.navPeek ?? near, dot = this.navDots.children[named];
+    if (named !== this.navNameAt && dot instanceof HTMLElement) {
+      this.navNameAt = named;
+      this.navName.textContent = chainName(named);
+      this.navName.style.left = `${(dot.offsetLeft + dot.offsetWidth / 2).toFixed(0)}px`;
+    }
+    this.navName.toggleAttribute('data-peek', this.navPeek !== null);
   }
 
   /** Ctrl-scroll (and a trackpad's pinch) zooms about the cursor; a plain scroll pans. */
@@ -1295,6 +1642,7 @@ export class IslandHome {
       if (!this.base || !(e.target instanceof Node)) return;
       if (!this.stage.contains(e.target) && !this.stones.contains(e.target) && !this.spots.contains(e.target)) return;
       e.preventDefault();
+      this.collapse();
       const line = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.root.clientHeight : 1;
       const dx = e.deltaX * line, dy = e.deltaY * line;
       if (!e.ctrlKey) {
@@ -1341,7 +1689,7 @@ export class IslandHome {
 
   /** The camera's zoom, the island nearest the middle, and the scene's blurred bakes so far (for tests). */
   get camera(): { z: number; near: number; live: boolean; blurBakes: number } {
-    return { z: this.z, near: Number(this.root.dataset.near ?? this.current), live: this.zoomLive, blurBakes: this.scene?.blurBakes ?? 0 };
+    return { z: this.z, near: this.navNear(), live: this.zoomLive, blurBakes: this.scene?.blurBakes ?? 0 };
   }
 
   private placeStones(): void {

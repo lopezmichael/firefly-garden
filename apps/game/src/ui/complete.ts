@@ -17,7 +17,7 @@ export interface CompleteView {
   readonly leaf?: number;
   /** Whether another garden follows (false on the last one: no Next). */
   readonly more: boolean;
-  /** The Next button's words, when not "Next garden" ("Finish the chapter"). */
+  /** The Next button's words, when not "Next garden" ("Finish chapter"). */
   readonly nextLabel?: string;
   /** Offer the garden doubler: an optional rewarded ad that pays this garden's coins once more. */
   readonly doubler?: boolean;
@@ -124,7 +124,7 @@ export class CompleteCard {
     this.doubling(false);
     this.nextButton.hidden = !view.more;
     this.nextText.textContent = view.nextLabel ?? 'Next garden';
-    this.note.textContent = view.more ? '' : 'You lit every garden in this build.';
+    this.note.textContent = view.more ? '' : 'You lit every garden so far.';
     this.note.hidden = view.more;
     this.root.dataset.more = String(view.more);
     this.root.hidden = false;

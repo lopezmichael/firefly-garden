@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.state.json",
     "build:e2e": "vite build --mode e2e --outDir dist-e2e",
+    "build:friends": "vite build --mode friends --outDir dist-friends",
     "preview:e2e": "vite preview --outDir dist-e2e --port 4173 --strictPort"
   },
   "dependencies": {

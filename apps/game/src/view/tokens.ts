@@ -50,6 +50,14 @@ export const ISLE_TOKENS = [
   'cat', 'cat-lo', 'cat-ear', 'pad', 'frog', 'frog-eye', 'shell', 'shell-line', 'snail', 'mote',
   'lantern-1', 'lantern-2', 'lantern-3', 'lantern-4', 'lantern-5', 'lantern-glow', 'ink', 'light', 'rose-swirl',
   'silhouette', 'silhouette-lo', 'silhouette-line', 'plank', 'plank-lo', 'rope', 'pot', 'pot-lo', 'sunflower', 'plum',
+  'stone', 'stone-lo', 'roof', 'roof-lo',
+] as const;
+
+/** Pip's own palette (`--ff-pip-<name>`), the painted Pip of 28 Nov drawn flat (`view/island/pip.ts`). */
+export const PIP_TOKENS = [
+  'head', 'head-hi', 'head-line', 'eye', 'pupil', 'cheek', 'mouth', 'tip', 'wing', 'wing-deep', 'wing-vein',
+  'wing-line', 'belly', 'belly-core', 'belly-hot', 'rib', 'wood', 'tassel', 'cord', 'blossom', 'blossom-heart',
+  'forget', 'forget-heart', 'rose', 'rose-line', 'leaf', 'leaf-lo', 'bubble-line',
 ] as const;
 
 /** One world's palette (`--ff-world-<world>-<key>`): docs/design/garden-worlds.md section 6. */
@@ -68,7 +76,7 @@ export type World = (typeof WORLDS)[number];
 
 /** Every island token name, as declared in theme.css (without the `--ff-` prefix). */
 export function islandTokenNames(): string[] {
-  return [...ISLE_TOKENS.map((t) => `isle-${t}`), ...WORLDS.flatMap((w) => WORLD_KEYS.map((k) => `world-${w}-${k}`))];
+  return [...ISLE_TOKENS.map((t) => `isle-${t}`), ...PIP_TOKENS.map((t) => `pip-${t}`), ...WORLDS.flatMap((w) => WORLD_KEYS.map((k) => `world-${w}-${k}`))];
 }
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Capitalize<Camel<B>>}` : S;

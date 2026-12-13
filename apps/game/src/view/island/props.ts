@@ -6,7 +6,15 @@
 
 import { circleD, ellipseD, n, polyD, rectD } from './paint.ts';
 import type { Motive, Shape, Token } from './paint.ts';
+import type { StoneState } from './fit.ts';
 import type { Theme } from './theme.ts';
+
+/**
+ * The chapter stone's lantern, in frame pixels at the fitted zoom: its scale over the kit's unit,
+ * its height to the roof's peak, and the middle of its window's left pane (from the foot) where the
+ * stone's button sets the chapter's number, which leans with the pane.
+ */
+export const LANTERN = { scale: 1.35, top: 51, window: { x: -4.7, y: -28.4 } } as const;
 
 /** Where a fruit tree's fruit hangs, by its variant: offsets from the crown's centre at scale 1. */
 const FRUIT_HANGS = [
@@ -243,16 +251,26 @@ export class Kit {
     ];
   }
 
-  /** A standing stone: a chapter stone. `lit` gives it the gold glow of a finished chapter. */
-  stone(x: number, y: number, s = 1, h = 22): Shape[] {
-    const [L, R] = this.T.side;
-    const H = h * s;
-    const P = (a: number, b: number) => `${n(x + a * s)} ${n(y + b)}`;
+  /**
+   * A chapter stone: a pale stone lantern under a plum roof (B7), its window gold when the chapter is
+   * done, warm for the next one, plum ahead. The window's left pane takes the chapter's number (the
+   * stone's button sets it there, from `LANTERN.window`).
+   */
+  lantern(x: number, y: number, state: StoneState): Shape[] {
+    const L = LANTERN.scale, P = (a: number, b: number) => `${n(x + a * L)} ${n(y + b * L)}`;
+    const win = state === 'lit' ? 'gold' : state === 'current' ? 'isle-glow-edge' : 'isle-plum';
+    const st = this.st(0.8);
     return [
-      this.shadow(x, y, 7 * s, 2.5 * s),
-      { d: `M${P(-5, -2 * s)} L${P(0, 0)} L${P(0, -H)} L${P(-4, -H + 2 * s)} Z`, fill: L, ...this.st(0.8) },
-      { d: `M${P(0, 0)} L${P(5, -2 * s)} L${P(4, -H + 2 * s)} L${P(0, -H)} Z`, fill: R, ...this.st(0.8) },
-      { d: `M${P(-4, -H + 2 * s)} L${P(0, -H - 2 * s)} L${P(4, -H + 2 * s)} L${P(0, -H)} Z`, fill: 'isle-light', opacity: 0.7, ...this.st(0.8) },
+      this.shadow(x, y, 7.5 * L, 2.6 * L),
+      { d: `M${P(-3.5, -1.5)} L${P(0, 0)} L${P(0, -13)} L${P(-3.5, -14.5)} Z`, fill: 'isle-stone', ...st },
+      { d: `M${P(0, 0)} L${P(3.5, -1.5)} L${P(3.5, -14.5)} L${P(0, -13)} Z`, fill: 'isle-stone-lo', ...st },
+      { d: `M${P(-7, -15.5)} L${P(0, -12)} L${P(0, -26)} L${P(-7, -29.5)} Z`, fill: 'isle-stone', ...st },
+      { d: `M${P(0, -12)} L${P(7, -15.5)} L${P(7, -29.5)} L${P(0, -26)} Z`, fill: 'isle-stone-lo', ...st },
+      { d: `M${P(-5.8, -16.8)} L${P(-1.2, -14.5)} L${P(-1.2, -25)} L${P(-5.8, -27.3)} Z`, fill: win, opacity: state === 'current' ? 0.7 : 1 },
+      { d: `M${P(1.2, -14.5)} L${P(5.8, -16.8)} L${P(5.8, -27.3)} L${P(1.2, -25)} Z`, fill: win, opacity: state === 'current' ? 0.5 : 0.85 },
+      { d: `M${P(-9.5, -29)} L${P(0, -24.5)} L${P(9.5, -29)} L${P(0, -38)} Z`, fill: 'isle-roof' },
+      { d: `M${P(0, -24.5)} L${P(9.5, -29)} L${P(0, -38)} Z`, fill: 'isle-roof-lo' },
+      { d: `M${P(-9.5, -29)} L${P(0, -24.5)} L${P(9.5, -29)} L${P(0, -38)} Z`, ...st },
     ];
   }
 

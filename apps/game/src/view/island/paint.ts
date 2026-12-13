@@ -62,7 +62,9 @@ export const n = (v: number): string => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
 
 export type Pt = readonly [number, number];
 
-export const polyD = (ps: readonly Pt[]): string => `M${ps.map(([x, y]) => `${n(x)} ${n(y)}`).join(' L')} Z`;
+/** An open line through the points. */
+export const polylineD = (ps: readonly Pt[]): string => `M${ps.map(([x, y]) => `${n(x)} ${n(y)}`).join(' L')}`;
+export const polyD = (ps: readonly Pt[]): string => `${polylineD(ps)} Z`;
 export const circleD = (cx: number, cy: number, r: number): string => ellipseD(cx, cy, r, r);
 
 /**

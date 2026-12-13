@@ -63,6 +63,9 @@ Assumed here (Michael can overrule any of these; each is cheap to change before 
      Continue opens its first garden.
    - **Finished:** every garden glows. Continue is disabled, reading "Every garden glows" over
      "More gardens on the way" (within `HOME_LIMITS`), and focus goes to Settings, as on today's map.
+     *Changed 2026-12-13 (UI critique B4):* at rest, today's garden is the main button while there
+     is one to play; once it is solved the button reads "A new garden tomorrow", disabled, and focus
+     goes to Settings. Pip's greetings are gone too (B2): the card shows one news line, or none.
    - **First and next:** unchanged.
 8. **One inert rule.** While the island home is open, everything under it is inert except the
    island screen itself, the chapter card, the journal and the sheets. This is today's map rule;

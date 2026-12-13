@@ -23,6 +23,9 @@ const WIDE = 0.3;
  * tall it stands (px). The base must stay on its tile (rule 7); the height decides what a piece in
  * front can hide (rule 8). These match the shapes in `view/island/props.ts`.
  */
+/** A chapter stone's lantern: thin, and about 51 px to its roof's peak (`LANTERN` in view/island/props.ts). */
+export const STONE_TALL = 51;
+
 export const PROP_SIZE: Readonly<Record<PropKind, { readonly base: number; readonly tall: number }>> = {
   cottage: { base: 0.69, tall: 62 },
   'cone-tree': { base: 0.32, tall: 40 },
@@ -39,7 +42,6 @@ export const PROP_SIZE: Readonly<Record<PropKind, { readonly base: number; reado
   lily: { base: 0.16, tall: 2 },
   snail: { base: 0.25, tall: 8 },
   hedge: { base: 0.4, tall: 24 },
-  stone: { base: 0.25, tall: 12 },
   'herb-pots': { base: 0.36, tall: 18 },
   'sunflower-pots': { base: 0.36, tall: 34 },
   'landing-planks': { base: 0.3, tall: 22 },
@@ -177,7 +179,7 @@ export function checkIsland(r: ResolvedIsland): string[] {
   // post) never does.
   const standing: { i: number; j: number; e: number; tall: number; wide: boolean; name: string }[] = [
     ...props.map((p) => ({ i: p.i, j: p.j, e: at(p.i, p.j)?.e ?? 0, tall: size(p).tall, wide: size(p).base >= WIDE, name: `${p.kind} at (${p.i}, ${p.j})` })),
-    ...r.island.stones.map((s) => ({ i: s.i, j: s.j, e: at(s.i, s.j)?.e ?? 0, tall: PROP_SIZE.stone.tall, wide: false, name: `chapter stone at (${s.i}, ${s.j})` })),
+    ...r.island.stones.map((s) => ({ i: s.i, j: s.j, e: at(s.i, s.j)?.e ?? 0, tall: STONE_TALL, wide: false, name: `chapter stone at (${s.i}, ${s.j})` })),
   ];
   for (const back of standing) {
     for (const fore of standing) {

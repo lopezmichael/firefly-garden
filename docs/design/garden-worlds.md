@@ -65,9 +65,11 @@ art must follow and the steps to add a world.
 - **Navigation:**
   - The camera opens on the current island.
   - Drag pans freely and glides on release. Pinch or ctrl-scroll zooms out to the whole chain.
-  - The arrows and dots jump island to island.
+  - The arrows and dots jump island to island. The island in view is named under its dot, always;
+    a long press on a dot names it without jumping.
   - The map button shows the whole chain, and tapping an island flies there.
-  - The banner names whichever island is nearest the centre.
+  - The home card turns into a pill naming whichever island is nearest the centre, when it isn't
+    the current one (§9).
 - **Screens:**
   - Phone portrait is the main frame.
   - Tablet portrait is closer, and you drag to look around.
@@ -340,6 +342,37 @@ and apply whatever the plan says:
 - **Budget.** Baked sprites per size count against the 8 MB bundle budget only if shipped as
   files. Drawing them at load, as the board does, costs only code.
 - **Reduced motion.** Every animation has a still path that lands its final state.
+
+### The home card's states
+
+The card over the island (place, news, glow count, Chapters) is in one of these states
+(`docs/plans/2026-12-12-ui-critique.md` B0):
+
+| State | When | Shows |
+| --- | --- | --- |
+| Full | The home opens | Place, the news line (only when there is news), glow count, main button, Chapters |
+| Collapsed | After the first pan or opened sheet, this visit | Place, glow count, main button, Chapters |
+| Pill | The island nearest the centre isn't the current one | That island's name and where it stands ("Finish the Rose Bed to cross", "Every garden glows", "More to come"); replaces the banner |
+| Map | Map view | Collapsed; the glow count and Chapters stay reachable |
+| Hidden | The chapter list, or the chapter, island or ending card is up | Nothing |
+
+- Returning home from Pill goes to Collapsed. A drag, a pinch, the wheel, the arrow keys, the island
+  buttons, the map, Chapters, the journal, Settings and a plant spot all collapse the card; it is
+  Full again the next time the home opens (`IslandHome.collapse`, `data-card` on the home).
+- A change of state never moves the camera or pushes stones under the card. The island is fitted
+  once, around the card as it opens, and the card hides with `visibility`, keeping its size.
+- Collapse is instant under reduced motion, and each state keeps the card's spoken name.
+- The news is one line: "A new island!", "Chapter 3 is glowing", "Every garden glows". There is no
+  greeting; Pip speaks no words (Q11).
+- Full and Hidden are built. Collapsed, Pill and Map come with B1.
+
+**Chapter lanterns and Pip** (B7, B11). Each chapter stone is a pale stone lantern under a plum
+roof (`kit.lantern`, `--ff-isle-stone`/`-roof` tokens), about 51 px to its peak, placed and hidden
+like any standing piece. Its window is gold once the chapter glows, warm for the chapter in play
+and plum ahead, and carries the chapter's number across the game. Pip hovers by the cottage door,
+drawn flat from the painted Pip (`view/island/pip.ts`, `--ff-pip-*` tokens) about 25 px tall, and
+answers in emotes, never words: a face, sometimes a raised arm, sometimes a symbol in a one-outline
+paper bubble (heart, "!", moon, firefly). Emotes are decorative; the card carries every meaning.
 
 The round 5 boards were drawn by a Python prototype renderer in the design session. It has the
 geometry, the palettes, the kit and the placement checks. It can be added to the repo under `art/`

@@ -16,7 +16,8 @@
     "dev": "npm run dev -w @firefly/game",
     "prepare": "node scripts/install-hooks.mjs",
     "levels": "node scripts/generate-levels.ts",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "screens": "rm -rf apps/game/e2e/screens-out && playwright test -c playwright.screens.config.ts"
   },
   "engines": {
     "node": ">=22"

@@ -77,7 +77,7 @@ export const ORCHARD_ISLAND: Island = {
   // Free and always there: the hero, spanning the terrace's back 2 x 2.
   props: [prop('swing-tree', 1, 10, 0.7, { u: 0.1, v: 0.1 })],
   // Beside the swing tree, a little above its terrace (where the Rose Bed has Pip by the cottage).
-  pip: { i: 0.5, j: 10.7, z: 26 },
+  pip: { i: 0.5, j: 10.8, z: 33 },
   // One per chapter (6 to 10), beside the paths from the gate, the last by the far landing.
   stones: STONES.map(([i, j]) => ({ i, j })),
   // The hedgehog, at the terrace's burrow door, once the Orchard is finished (Michael, 2026-12-11).
@@ -128,5 +128,5 @@ export const MYSTERY_ISLET: Island = {
   props: [],
   stones: [],
   spots: [],
-  pip: { i: 1.5, j: 1.5, z: 20 },
+  pip: { i: 1.5, j: 1.6, z: 27 },
 };

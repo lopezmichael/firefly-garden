@@ -2,7 +2,7 @@
 // progress and garden codes are untrusted, so a saved planting is read here against the island's
 // own spots and looks before anything draws it or charges for it.
 
-import type { Spot } from './catalog.ts';
+import type { Band, Spot } from './catalog.ts';
 import type { Home, Plantings } from './homes.ts';
 import type { Island, Look, Planted } from './types.ts';
 
@@ -83,14 +83,24 @@ export function serializePlanted(planted: Planted, island: Island): Record<strin
 
 /**
  * The spots open for planting now: not planted yet, chapter open, every spot it is built on
- * planted, and a look the island can draw. Cheapest first (the glow and the coin chip's badge ask
- * whether the cheapest is affordable).
+ * planted, and a look the island can draw. Cheapest first.
  */
 export function openSpots(planted: Planted, island: Island, catalog: readonly Spot[], open: SpotOpen): Spot[] {
   const drawn = new Set(island.spots.filter((s) => s.looks.some(draws)).map((s) => s.id));
   return catalog
     .filter((s) => drawn.has(s.id) && !planted.has(s.id) && open(s) && (s.requires ?? []).every((r) => planted.has(r)))
     .sort((a, b) => a.price - b.price);
+}
+
+/** Restoring the island comes before growing it, and growing before its wonders (world-economy.md, the bands). */
+const BAND_ORDER: Record<Band, number> = { restore: 0, grow: 1, wonder: 2 };
+
+/**
+ * The one open spot that glows by default (B3): the cheapest the coins cover, a restore spot
+ * before any other. The rest wait behind the Plant button, so the island isn't swamped in rings.
+ */
+export function suggestedSpot(open: readonly Spot[], coins: number): Spot | undefined {
+  return [...open].sort((a, b) => BAND_ORDER[a.band] - BAND_ORDER[b.band] || a.price - b.price).find((s) => s.price <= coins);
 }
 
 /**

@@ -30,8 +30,10 @@ Built in this order, smallest first, each as its own commit with reviews.
 - **How much:** `economy.welcome` (10), once a day. There is no claim button: Pip has it ready, and
   it is credited as the home screen opens.
 - **Where it shows:** a small gold-edged chip ("+10 from the fireflies") beside the home's coin
-  pill, in the top row, so Pip's card and the big button keep their measured size. It rises, rests
-  and fades; under reduced motion it simply stays until the island next opens. Where a big balance
+  pill, in the top row, so Pip's card and the big button keep their measured size. It rises in
+  while the coins count up through it, and stays until the first tap or key, or 8 s, then fades;
+  under reduced motion the balance is new at once and the chip stays until the first tap or key
+  (UI critique B5). Where a big balance
   would push the words onto the gear, they shorten to "+10 gift". Screen readers hear it announced.
 - **Given only where it can be seen:** as the island opens, and when a tab left open on the island
   comes back on a new day. A player who comes back to a board gets it when they next open the
