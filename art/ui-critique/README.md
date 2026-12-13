@@ -5,9 +5,10 @@ Nothing here ships.
 
 | File | What it is |
 | --- | --- |
-| `islands.ts` | The Rose Bed in full bloom and bare (Q4), and with the cottage's cap in three shades (Q8), drawn as SVG by the game's island renderer |
+| `islands.ts` | The Rose Bed in full bloom, and bare with and without its flat Pip (Q4, Q10), and with the cottage's cap in three shades (Q8), drawn as SVG by the game's island renderer |
 | `live.capture.ts`, `playwright.config.ts` | Takes on the live e2e build, with CSS and words changed in the page: Q2 the settings segments, Q3 the running number, E7 the Plant button |
-| `index.html`, `sheet.ts` | One sheet per question: Q2, Q3, Q4 (wordmarks and the intro's two ends), Q6 (round 3 of the board look: lit tiles, the slab), Q8 (one red) |
+| `index.html`, `sheet.ts` | One sheet per question: Q2, Q3, Q4 (wordmarks and the intro's two ends), Q6 (round 3 of the board look: lit tiles, the slab), Q8 (one red), Q10 (the home card with Pip on show) |
+| `pip/` | The original Pip, painted for the home of 28 Nov (`lib.js` and `pip.js` from commit 61df30d, unchanged); `render.mjs` writes `out/pip-<expression>.png` for Q10 |
 | `shoot.mjs` | Runs all three and writes `out/sheet-q*.png` |
 
 ```sh

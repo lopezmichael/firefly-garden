@@ -22,7 +22,7 @@ reviews); their confirmed findings are folded in below.
 | 4 | **First-launch intro:** the Rose Bed in full bloom under the game's title fades to the bare, dark island as Pip says "The garden's gone dark. Shall we light it?" It runs 4 to 6 s, on first launch only. A tap skips it, and under reduced motion it is one crossfade. Replaces the home-screen plan's "about 3 s" intro line |
 | 5 | **The 60 starting coins come after garden 1.** Pip hands them over once the first garden glows, and only then do the plant spots light. The path (30) is still affordable at once |
 | 6 | **The coin double moves.** It comes off the island-finished card and stays on ordinary chapter cards. It is added to the plant sheet when you're short, to the welcome-back gift and to today's garden when it's done. The economy model must count the new sources before they ship |
-| 7 | **Yes to the critique's fixes**, as listed in slices A to D and E1, E2, E6 to E8. E3, E4 and E5 are proposals until Michael picks from mocks (questions 6 and 8) |
+| 7 | **Yes to the critique's fixes**, as listed in slices A to D and E1, E2, E6 to E8. E3, E4 and E5 waited on mocks: E4 is dropped, E3 is a maybe, E5 is picked (2026-12-13) |
 
 ### Earlier decisions these change
 
@@ -41,7 +41,7 @@ Each is updated in its own doc when the slice lands (F3).
 | "Unaffordable spots stay plain grass… a glow always means you can do this now", every affordable spot glows | `world-economy.md` §7 | B3 |
 | "Finished": Continue stays, disabled, "Every garden glows / More gardens on the way" | `2026-12-11-island-home.md` decision 7 | B4 |
 | Intro "about 3 s, a tap skips it" | `2026-11-28-home-screen.md` Order | D1 |
-| The board keeps ink and wash and does not sit on an island (round 1 set aside) | `garden-worlds.md` decision log 2026-12-12; `2026-12-12-board-colours.md` | E4, only if Michael picks it |
+| The board keeps ink and wash and does not sit on an island (round 1 set aside) | `garden-worlds.md` decision log 2026-12-12; `2026-12-12-board-colours.md` | Nothing: E4 was dropped (2026-12-13) |
 
 ## Corrections after reading the code
 
@@ -77,6 +77,32 @@ waits only for its mock's pick where one is named.
   C1 must keep the board where it is (the title area's height is reserved).
 - **Q8:** paper on `--ff-seal` is 4.8:1. The cap takes are today's `#e2777f`, `#d65a58` (toward the
   seal, recommended) and `#b8432c` (the seal itself).
+
+**Michael's picks (2026-12-13):**
+
+| Q | Pick |
+| --- | --- |
+| 2 | **B, the gold pill:** the selected segment is a gold pill with plum text inside a plum-lined track |
+| 3 | **A, under the title:** "Garden 3" stays the title; "CHAPTER 2 · NO. 13" in small capitals under it |
+| 4 | **A, set by hand:** "FIREFLY" small above a big "Garden". Michael added: "Hello, I'm Pip!" needs rethinking, since Pip doesn't appear, and the card is boring. That is Q10 |
+| 6 | **No slab** (E4 is dropped). Lukewarm on all of them; "maybe A", the tiles lit from the upper left (E3) |
+| 8 | **The cap toward the seal** (`#d65a58`, shade `#b2424a`), and **E7** (Plant in seal red). Michael added: the plant sheet's look pictures are cropped at the bottom (A5) |
+
+10. **The home card, with Pip on show (B0, B2, D1)** (new, from Michael's Q4 note). Today's Pip is
+    a tiny flat firefly by the cottage door (`paintPip`, `view/island/scene.ts`), far from the card
+    that speaks for Pip, and the card is three centred lines. Michael pointed back to **the original
+    Pip**, designed for the painted home of 28 Nov (commit 61df30d, `art/home/pip.js`, removed when
+    the island home replaced it): an ink head with curled antennae, pink petal wings, a wildflower
+    garland, a paper-lantern belly with a red tassel, and five expressions. The Q10 mocks use that
+    Pip (`art/ui-critique/pip/`, the painter copied unchanged):
+    - A: the card as Pip's speech bubble, its tail on Pip hovering at the cottage door;
+    - B: Pip's portrait in the card, the glow count as a row of fireflies;
+    - C: Pip up close beside the button on first launch, A or B on later visits.
+
+    Recommended: B for every visit, with C's close-up as the intro's last beat. The painted Pip sits
+    on paper cards (ink and wash, like the board); the Pip that flies on the island is redrawn after
+    the original in the island's flat style. Like the old home, the painted Pip is baked offline
+    into sprites, never painted at launch. Waiting on Michael's pick.
 
 1. **The Glade's spore drifts (E9).** Keep them as picked, or thin the loose specks so the plume
    reads flatter? Recommended: keep them, and thin the specks only if a side-by-side with the
@@ -159,6 +185,14 @@ rules from CLAUDE.md still hold for every slice:
   - "Hint · 2 free" wraps on phones. Put the free count in a badge on the button's corner; the
     count stays in the button's spoken label.
   - Check both at 320 px.
+- [ ] **A5 Plant-sheet pictures fit their card** (Michael, Q8). Each look's picture is cut straight
+  across at the bottom: `pieceBox` (`view/island/thumb.ts`) measures the tiles' top corners, the
+  props' headroom and a waterfall, but not the side faces that hang below each tile. Take the
+  faces' bottoms into the box, so the card scales the piece to fit. At this size the three path
+  looks (flagstones, gravel, moss steps) also read as the same bare blocks: check each look's
+  surface shows, and if not, zoom the card on the look's own tiles.
+  - Test: `pieceBox` contains every drawn shape's bounds for every look in the catalog
+    (a unit test over `drawIsland`'s output), so no look can be cropped again.
 
 ### B. The home screen
 
@@ -178,7 +212,7 @@ rules from CLAUDE.md still hold for every slice:
   Collapse is instant under reduced motion, and each state keeps the card's spoken name.
 - [ ] **B1 The top card follows the camera** (the Pill row). e2e: pan to the Orchard and the card
   is a pill; Home brings back the collapsed card.
-- [ ] **B2 The greeting once per visit** (the Full and Collapsed rows).
+- [ ] **B2 The greeting once per visit** (the Full and Collapsed rows; the card's look waits on Q10).
 - [ ] **B3 Plant spots stop swamping the island.**
   - By default one spot glows: the cheapest affordable one, restore spots first (a new band sort;
     today spots sort by price only, `planted.ts`, `app.ts:1213-1231`).
@@ -216,9 +250,10 @@ rules from CLAUDE.md still hold for every slice:
 
 ### C. The garden screen
 
-- [ ] **C1 One number per garden** (blocked on Q3).
-  - The title becomes chapter and place ("Chapter 2 · Garden 3"), with the running number small
-    and stylized (`status.ts:228`). The title is the `h1.ff-title` above the status card
+- [ ] **C1 One number per garden** (Q3: A).
+  - The title is the place in its chapter ("Garden 3"), with a small-capitals line under it:
+    "CHAPTER 2 · NO. 13" (`status.ts:228`). The title area reserves that line's height in every
+    garden so the board doesn't move. The title is the `h1.ff-title` above the status card
     (`screen.ts`): check it fits one line at 320 and 360 px, the side column keeps its height, and
     the moon, placed against the title's last letter, still sits right.
   - The top bar keeps the difficulty and the dots but drops "1 of 10", which the title now says.
@@ -270,7 +305,7 @@ rules from CLAUDE.md still hold for every slice:
 
 ### D. First launch, starting coins and the coin double
 
-- [ ] **D1 The intro** (blocked on Q4).
+- [ ] **D1 The intro** (Q4: A, set by hand; its last beat waits on Q10).
   - **Art:** the Rose Bed with every spot planted in its first look, drawn by the island renderer
     from a full `planted` map, plus the wordmark.
   - **Sequence:** the full-bloom island with the title (about 2 s) fades over about 1.5 s to the
@@ -287,7 +322,7 @@ rules from CLAUDE.md still hold for every slice:
     first launch shows the title, a tap skips, a reload doesn't replay.
   - **Evidence:** a clip and the reduced-motion path.
   - `/security-review` (storage).
-- [ ] **B8 The game's name on the home** (blocked on Q4; lands with D1). The wordmark sits above the
+- [ ] **B8 The game's name on the home** (Q4: A; lands with D1). The wordmark sits above the
   card on first launch and in the intro. On later visits it is small, in the card's head, or
   absent; Michael picks with the mock.
 - [ ] **D2 Starting coins after garden 1.**
@@ -351,24 +386,25 @@ rules from CLAUDE.md still hold for every slice:
 
 Mock before code. Each mock goes in `art/` and Michael picks, as with the board colours.
 
-- [ ] **E1 No black on screen** (blocked on Q2).
-  - Chrome outlines and selected segments move from `--ff-sumi` to a plum chrome line (a new
-    token, a deep shade like the island's `outline`), with paper text on plum where selected.
+- [ ] **E1 No black on screen** (Q2: B).
+  - Chrome outlines move from `--ff-sumi` to a plum chrome line (a new token, a deep shade like the
+    island's `outline`). Selected segments become a gold pill with plum text inside the plum track
+    (plum on gold is checked by the contrast ratchet).
   - The board's own ink is already tinted per world and stays.
   - Contrast ratchet for every new pair.
 - [ ] **E2 Grain only on big cards.** The status, complete, chapter and plant cards and the sheets
   keep the paper grain. Pills and buttons go flat paper (`game.css` grain rule covers them today).
-- [ ] **E3 Tiles lit from the upper left** (blocked on Q6). Each board tile gets a thin lit edge on
+- [ ] **E3 Tiles lit from the upper left** (Q6: "maybe A"; last in E, and shown to Michael in the
+  game before it lands). Each board tile gets a thin lit edge on
   its left and a shaded one on its right, like the island blocks, baked per size in `view/art/`.
   Mock in `art/board-look/` round 3 alongside E4.
-- [ ] **E4 The board on an island slab** (proposal; blocked on Q6). The board sits on a stepped
-  slab in the world's stone colours, under the island's sky with its stars, instead of the separate
-  hills and motes. On tall phones a blurred island can show behind it. The lit paper tile stays.
-  If it wins, update `garden-worlds.md` (decision log, question 3) and `board-colours.md`.
-- [ ] **E5 One red** (Q8: the button keeps `--ff-seal`, the cap deepens toward it; pick the cap's shade from the mock). One token for the primary button and the mushroom cottage's
-  cap, with `--ff-on-seal` on it at 4.5:1 and the hint halo checked on dusk. No red text apart from
-  `warn` and Expert's difficulty word (by design, `--ff-level-expert-text`, `smoke.spec.ts:1648`).
-  Mocked with E1.
+- [x] ~~**E4 The board on an island slab**~~ Dropped (Q6: Michael doesn't like the slab). The 12 Dec
+  pick stands; nothing to update.
+- [ ] **E5 One red** (Q8). The primary button keeps `--ff-seal` (`--ff-on-seal` on it, 4.8:1); the
+  mushroom cottage's cap moves into the same family: `--ff-isle-cap` `#d65a58`, `--ff-isle-cap-lo`
+  `#b2424a`. No red text apart from `warn` and Expert's difficulty word (by design,
+  `--ff-level-expert-text`, `smoke.spec.ts:1648`). Re-run `node scripts/island-compare.ts` and
+  update `garden-worlds.md` §6 for the cap.
 - [ ] **E6 Plant spots drawn as part of the island.** Small stakes or seed markers in the island's
   style replace the dashed gold rings, and one glows (B3). Mock on the island board; check them in
   clusters, as the placement rules ask.

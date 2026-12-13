@@ -220,4 +220,35 @@ function slabScene(c: Css, blurIsland: boolean): HTMLElement {
   fig(r2, img('./out/e7-seal.png', 300), 'E7 · Plant in seal red', 'Every primary action is the same red.');
 }
 
+// ---------- Q10 ----------
+{
+  const s = section('q10', 'Q10 · The home card, with Pip on show', 'The first-launch home after the intro. Today the card says “Hello, I’m Pip!” but Pip is a tiny firefly by the cottage door, nowhere near it, and the card is a centred block of text. Three ways to put Pip in the picture and give the card some life, with the original Pip designed for the painted home (28 Nov, `art/ui-critique/pip/`): ink head, petal wings, wildflower garland, paper-lantern belly. The island’s own tiny Pip would be redrawn after this one, in the island’s flat style.');
+  const r = row(s);
+  fig(r, img('./out/today-home.png', 300), 'Today', 'Pip is the small lantern at the door; the card is three centred lines.');
+  const plum = '#3b2745', paper = tok('paper'), sumi = tok('sumi'), quiet = tok('sumi-quiet');
+  const button = `<div style="position:absolute;left:14px;right:14px;bottom:18px;padding:11px;border-radius:14px;background:${tok('seal')};color:${tok('on-seal')};text-align:center;font:700 17px/1.2 Figtree,sans-serif;border:2px solid ${plum}">Light the first garden<div style="font-size:12px;font-weight:600;opacity:.85">Easy · Chapter 1</div></div>`;
+  const label = `font:700 11px/1 Figtree,sans-serif;letter-spacing:.12em;color:${quiet}`;
+  const dots = (n: number) => `<span style="display:inline-flex;gap:3px;vertical-align:middle">${Array.from({ length: 10 }, (_, k) => `<i style="width:6px;height:6px;flex:none;border-radius:50%;border:1.5px solid ${quiet};${k < n ? `background:${tok('gold')}` : ''}"></i>`).join('')}</span>`;
+  // A: the card is Pip's speech bubble, its tail on Pip, who is twice the size.
+  const bubble = `<div style="position:absolute;left:14px;right:14px;top:70px;padding:12px 16px 14px;border-radius:18px;background:${paper};border:2px solid ${plum};color:${sumi};font-family:Figtree,sans-serif">
+    <div style="${label}">THE ROSE BED · 0 OF 50 GLOW</div>
+    <div style="font:400 22px/1.15 'Young Serif',serif;margin:6px 0 4px">Hello, I’m Pip!</div>
+    <div style="font-size:14px">The garden’s gone dark. Shall we light it?</div>
+    <svg width="26" height="30" style="position:absolute;left:112px;bottom:-29px" viewBox="0 0 26 30"><path d="M1 0 L25 0 L8 29 Z" fill="${paper}" stroke="${plum}" stroke-width="2"/><path d="M2 -2 L24 -2" stroke="${paper}" stroke-width="4"/></svg></div>
+    <div style="position:absolute;left:14px;top:22px;${label};color:${paper};opacity:.8">CHAPTERS ›</div>`;
+  const hover = `<img src="./out/pip-smile.png" style="position:absolute;left:81px;top:205px;width:100px">`;
+  fig(r, phone('./out/rose-bare-nopip.svg', 190, hover + bubble + button), 'A · Pip speaks', 'The card becomes Pip’s speech bubble, its tail on Pip, who hovers by the cottage door. The place and the glow count shrink to one small line.');
+  // B: Pip's portrait in the card, and the glow count as ten fireflies (one per 5 gardens).
+  const card = `<div style="position:absolute;left:12px;right:12px;top:66px;display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:18px;background:${paper};border:2px solid ${plum};color:${sumi};font-family:Figtree,sans-serif">
+    <div style="flex:none;width:72px;height:72px;border-radius:50%;background:${sky};border:2px solid ${plum};overflow:hidden;position:relative"><img src="./out/pip-smile.png" style="position:absolute;width:170px;left:-49px;top:-52px"></div>
+    <div style="flex:1;min-width:0"><div style="${label}">THE ROSE BED</div><div style="font:400 20px/1.15 'Young Serif',serif;margin:4px 0 3px">Hello, I’m Pip!</div><div style="font-size:13px;line-height:1.3">The garden’s gone dark. Shall we light it?</div>
+    <div style="margin-top:8px">${dots(0)}</div><div style="margin-top:5px;font-size:12px;font-weight:700;display:flex"><span>0 of 50 glow</span><u style="margin-left:auto">Chapters</u></div></div></div>`;
+  fig(r, phone('./out/rose-bare-nopip.svg', 190, card + button), 'B · Pip in the card', 'Pip’s portrait in a round night window, the words beside it, the glow count as a row of fireflies that fill as gardens glow.');
+  // C: Pip up close, no card until the first tap.
+  const close = `<div style="position:absolute;left:50%;top:22px;transform:translateX(-50%);padding:6px 16px;border-radius:10px;background:${paper};border:2px solid ${plum};font:400 18px/1 'Young Serif',serif;color:${sumi};white-space:nowrap">The Rose Bed</div>
+    <img src="./out/pip-happy.png" style="position:absolute;left:-36px;bottom:66px;width:200px">
+    <div style="position:absolute;left:118px;right:12px;bottom:128px;padding:10px 12px;border-radius:16px 16px 16px 4px;background:${paper};border:2px solid ${plum};color:${sumi};font-family:Figtree,sans-serif"><div style="font:400 18px/1.15 'Young Serif',serif;margin-bottom:3px">Hello, I’m Pip!</div><div style="font-size:13px;line-height:1.3">The garden’s gone dark. Shall we light it?</div></div>`;
+  fig(r, phone('./out/rose-bare-nopip.svg', 150, close + button), 'C · Pip up close', 'On first launch Pip flies to the front and says hello beside the button; the name is a small banner. Later visits use A or B.');
+}
+
 document.body.dataset.ready = '';
