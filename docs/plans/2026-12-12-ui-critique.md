@@ -269,6 +269,10 @@ rules from CLAUDE.md still hold for every slice:
   - **Mocked (2026-12-13):** `art/ui-critique/out/sheet-b11.png` (`islands.ts`, `sheet.ts`), on the
     board for Michael to pick: A, the symbol in a paper bubble (recommended: only the bubble reads at
     the game's size), or B, floating on a glow.
+    Round 2 (same day): Michael said that Pip didn't look like the Pip we designed, so the sheet
+    now draws the painted Pip of 28 Nov flat (`art/ui-critique/pip-flat.ts`): ink head, big eyes,
+    petal wings, wildflower garland, paper-lantern belly with its red tassel. The in-game Pip
+    would be redrawn the same way when B11 lands.
 - [x] **B3 Plant spots stop swamping the island.**
   - By default one spot glows: the cheapest affordable one, restore spots first (a new band sort;
     today spots sort by price only, `planted.ts`, `app.ts:1213-1231`).
@@ -316,6 +320,8 @@ rules from CLAUDE.md still hold for every slice:
   - **Mocked (2026-12-13):** `art/ui-critique/out/sheet-b7.png`, drawn with the game's island
     renderer at 360 px, on the board for Michael to pick: A stone lanterns (recommended), B numbered
     stepping stones, C today's stone taller with a numbered seal.
+    Michael picked A, the lanterns, "maybe a bit big"; round 2 shows them at a fifth and a third
+    smaller (numbers 11 and 9 px) for him to choose the size.
 - [x] **B9 The chapter list replaces the card** (the Hidden row). It doesn't stack under it
   (screen 12); Escape or Chapters again brings the card back.
   - **Landed (2026-12-13):** on a phone the sheet opens at the card's top edge over the hidden card,

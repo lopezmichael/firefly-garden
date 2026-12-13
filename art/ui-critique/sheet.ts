@@ -253,49 +253,50 @@ function slabScene(c: Css, blurIsland: boolean): HTMLElement {
 
 // ---------- B7 ----------
 {
-  const s = section('b7', 'B7 · Chapter stones you can see', 'The Rose Bed at 360 px, as screen 24 shows it: chapter 1 finished, chapter 2 next, 3 to 5 still dark. The path is down. Today’s stones are small pink markers with no number; each take makes them bigger, numbered and lit as chapters finish. The numbers are set in Young Serif over the drawing, as the stones are buttons over the canvas today.');
+  const s = section('b7', 'B7 · Chapter stones: the lanterns, in three sizes', 'Michael picked A, the stone lanterns, and asked if they are a bit big. The Rose Bed at 360 px, drawn by the game’s island renderer: chapter 1 done (its window lit), chapter 2 next (the gold ring), 3 to 5 dark. The numbers are set in Young Serif over the drawing, as the stones are buttons over the canvas today.');
   const r = row(s);
   const SCALE = 520 / 420;
   const ink = '#3b2745';
-  const numeral: Record<string, (m: { x: number; y: number; n: number; look: string }) => string> = {
-    today: () => '',
-    lantern: (m) => `<b style="position:absolute;left:${m.x * SCALE - 20}px;top:${m.y * SCALE - 30}px;width:40px;text-align:center;font:400 13px/60px 'Young Serif',serif;transform:skewY(26.6deg);color:${m.look === 'dark' ? tok('paper') : ink};opacity:${m.look === 'dark' ? 0.75 : 1}">${m.n}</b>`,
-    step: (m) => `<b style="position:absolute;left:${m.x * SCALE - 20}px;top:${m.y * SCALE - 8}px;width:40px;text-align:center;font:400 13px/16px 'Young Serif',serif;color:${m.look === 'dark' ? tok('paper') : ink}">${m.n}</b>`,
-    tag: (m) => `<b style="position:absolute;left:${m.x * SCALE - 10}px;top:${m.y * SCALE - 10}px;width:20px;height:20px;box-sizing:border-box;border-radius:50%;text-align:center;font:400 12px/18px 'Young Serif',serif;border:1.5px solid ${ink};background:${m.look === 'lit' ? tok('gold') : m.look === 'current' ? tok('paper') : '#5a4560'};color:${m.look === 'dark' ? tok('paper') : ink};${m.look === 'current' ? `box-shadow:0 0 0 2px ${tok('gold')}` : m.look === 'lit' ? `box-shadow:0 0 10px 3px ${tok('gold')}99` : ''}">${m.n}</b>`,
+  const sizes: Record<string, number> = { lantern: 1.35, 'lantern-m': 1.1, 'lantern-s': 0.9 };
+  const numeral = (id: string) => (m: { x: number; y: number; n: number; look: string }) => {
+    const L = sizes[id];
+    if (!L) return '';
+    return `<b style="position:absolute;left:${m.x * SCALE - 20}px;top:${m.y * SCALE - 30}px;width:40px;text-align:center;font:400 ${Math.round(9.6 * L)}px/60px 'Young Serif',serif;transform:skewY(26.6deg);color:${m.look === 'dark' ? tok('paper') : ink};opacity:${m.look === 'dark' ? 0.75 : 1}">${m.n}</b>`;
   };
   const takes: [string, string, string][] = [
-    ['today', 'Today', 'Small standing stones, no numbers. The finished one has a warm glow and a firefly, the next a dashed gold ring; at 360 px they read as fence posts.'],
-    ['lantern', 'A · Stone lanterns', 'Each stone is a garden lantern; its window carries the chapter’s number, and a finished chapter’s window is lit. The light means “done” with no new symbol.'],
-    ['step', 'B · Stepping stones', 'Round stones set in the lawn, numbered like the dots in the nav: gold when done, paper and a gold ring for the next, plum ahead. Flattest and clearest; least of a landmark.'],
-    ['tag', 'C · Today’s stone with a seal', 'Today’s stone a third taller, a small numbered seal over it in the nav’s colours. The smallest change to the art.'],
+    ['today', 'Today', 'Small standing stones, no numbers, for scale.'],
+    ['lantern', 'A as posted', 'About two and a half times as tall as today’s stone; its number is 13 px.'],
+    ['lantern-m', 'A a fifth smaller', 'About twice as tall as today’s stone; its number is 11 px.'],
+    ['lantern-s', 'A a third smaller', 'Under twice as tall as today’s stone; its number is 9 px, about the smallest that reads on a phone.'],
   ];
   for (const [id, title, note] of takes) {
     const marks = (await (await fetch(`./out/b7-${id}.json`).catch(() => null))?.json().catch(() => []) ?? []) as { x: number; y: number; n: number; look: string }[];
     const p = document.createElement('div');
     p.className = 'phone'; p.style.width = '360px'; p.style.height = '400px';
-    p.innerHTML = `<div class="sky" style="background:${sky}"></div><div style="position:absolute;left:-80px;top:-45px;width:520px;height:582px"><img src="./out/b7-${id}.svg" style="position:absolute;inset:0;width:520px">${marks.map(numeral[id]!).join('')}</div>`;
+    p.innerHTML = `<div class="sky" style="background:${sky}"></div><div style="position:absolute;left:-80px;top:-45px;width:520px;height:582px"><img src="./out/b7-${id}.svg" style="position:absolute;inset:0;width:520px">${marks.map(numeral(id)).join('')}</div>`;
     fig(r, p, title, note);
   }
 }
 
 // ---------- B11 ----------
 {
-  const s = section('b11', 'B11 · Pip’s emotes', 'Pip never speaks (Q11): a face and, now and then, a symbol over Pip, never words. Drawn flat in the island’s style from today’s small Pip. Top: close up, a symbol in a paper bubble (A) or floating on its own glow (B). Each picture is also that emote’s reduced-motion still: with motion on, Pip bobs, the wing waves and the bubble pops in, then fades after about 3 s; with motion off the still shows for the same time. Bottom: at the game’s size by the cottage door, with A’s bubble at 1.6 times. At this size Pip’s face can’t be seen; only the bubble carries the emote, which is why A is recommended.');
+  const s = section('b11', 'B11 · Pip’s emotes', 'Pip never speaks (Q11): a face and, now and then, a symbol over Pip, never words. Pip as designed for the painted home (28 Nov): the ink head, big eyes, petal wings, wildflower garland and paper-lantern belly with its red tassel, redrawn flat in the island’s style. Top: close up, a symbol in a paper bubble (A) or floating on its own glow (B). Each picture is also that emote’s reduced-motion still: with motion on, Pip bobs, the arm waves and the bubble pops in, then fades after about 3 s; with motion off the still shows for the same time. Bottom: at the game’s size by the cottage door, with A’s bubble. Pip here is about today’s Pip’s height by the door, so the face is only just there and the bubble carries the emote, which is why A is recommended.');
   const emotes: [string, string, string][] = [
-    ['wave', 'Arrival · waves', 'One wing up, a smile. No symbol: the movement is the hello.'],
-    ['grin', 'Chapter glows · grins', 'Happy eyes and a heart.'],
-    ['wonder', 'New island · wonder', 'Wide eyes and a “!”.'],
+    ['wave', 'Arrival · waves', 'An arm up, a smile. No symbol: the movement is the hello.'],
+    ['grin', 'Chapter glows · grins', 'Happy eyes, an open smile and a heart.'],
+    ['wonder', 'New island · wonder', 'Wide eyes, an “o” and a “!”.'],
     ['doze', 'Long absence · dozing', 'Eyes shut, antennae down, a moon. Wakes to the wave on the first tap.'],
     ['today', 'Today’s garden · a firefly', 'Points at the daily garden: a firefly in the bubble while today’s is still dark.'],
   ];
   for (const style of ['bubble', 'float'] as const) {
     s.insertAdjacentHTML('beforeend', `<p class="lede" style="margin-top:14px"><b>${style === 'bubble' ? 'A · In a paper bubble' : 'B · Floating, no bubble'}</b></p>`);
     const r = row(s);
-    for (const [id, title, note] of emotes) fig(r, `<div style="width:220px;height:238px;border-radius:12px;background:${sky};overflow:hidden"><img src="./out/b11-${id}-${style}.svg" style="width:220px"></div>`, title, style === 'bubble' ? note : '');
+    for (const [id, title, note] of emotes) fig(r, `<div style="width:240px;height:260px;border-radius:12px;background:${sky};overflow:hidden"><img src="./out/b11-${id}-${style}.svg" style="width:240px"></div>`, title, style === 'bubble' ? note : '');
   }
   s.insertAdjacentHTML('beforeend', '<p class="lede" style="margin-top:14px"><b>At the game’s size</b> (A, the cottage door at 360 px)</p>');
   const r = row(s);
-  const crop = (id: string) => `<div style="width:220px;height:150px;overflow:hidden;border-radius:12px;position:relative;background:${sky}"><img src="./out/b11-${id}-home.svg" style="position:absolute;width:400px;left:-${186 * (400 / 420) - 110}px;top:-${102 * (400 / 420) - 85}px"></div>`;
+  const k = 520 / 420;
+  const crop = (id: string) => `<div style="width:240px;height:180px;overflow:hidden;border-radius:12px;position:relative;background:${sky}"><img src="./out/b11-${id}-home.svg" style="position:absolute;width:520px;left:-${Math.round(190 * k - 120)}px;top:-${Math.round(85 * k - 90)}px"></div>`;
   for (const [id, title] of emotes) fig(r, crop(id), title, '');
 }
 
