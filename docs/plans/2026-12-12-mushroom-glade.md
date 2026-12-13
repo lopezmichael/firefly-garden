@@ -26,12 +26,17 @@ Recommendations first. Record each answer here before the slice that needs it.
    off the mushroom's own cap as a soft plume (a faint mist and loose specks, seeded, curling a
    little) that widens and fades across each side tile, drawn as an
    overlay above the tiles and below the clue's number and dots (round 4).
-2. **The Glade's hero (B1).** garden-worlds.md names a giant glowing mushroom. Recommended: three
+2. **The Glade's shape (new, before B1).** Michael saw every island tier up to a hero in the back
+   corner and asked for variety (2026-12-12). Four shapes were mocked (`art/worlds/`: a fairy ring,
+   a sunken glade, a forest floor, a long island).
+   **Michael's pick (2026-12-13): the fairy ring.** Flat and round, a ring of glowing water round
+   an islet in the middle where the hero stands, the path crossing on stepping stones.
+3. **The Glade's hero (B1).** garden-worlds.md names a giant glowing mushroom. Recommended: three
    or four takes on it on the Glade's terrace (a mushroom house, a ring of giants, one great cap
    over a hollow log), and Michael picks.
-3. **The Glade's friend.** garden-worlds.md section 10, question 4. Recommended: ask with the B2
+4. **The Glade's friend.** garden-worlds.md section 10, question 4. Recommended: ask with the B2
    mock (a snail is the Rose Bed's prop already; a toad, a dormouse or a moth are candidates).
-4. **Ship it playable first, as with the Orchard?** Recommended yes: slice A plays c11 to c15 with
+5. **Ship it playable first, as with the Orchard?** Recommended yes: slice A plays c11 to c15 with
    the island shown but not plantable, and slice C makes it plantable.
 
 ## What already exists
@@ -89,7 +94,8 @@ Recommendations first. Record each answer here before the slice that needs it.
 
 ### B. Design (Michael approves)
 
-1. **Hero options** on the Glade's terrace, in its palette (teal, glowing caps).
+1. **Hero options** on the Glade's terrace, in its palette (teal, glowing caps). Four drawn on the
+   stand-in's terrace (`art/glade/hero/`); to redraw on the fairy ring's islet before Michael picks.
 2. **The whole island mock** (`art/glade/`, like `art/orchard/`): layout, hollow-log burrow
    doors, the friend, about 23 spots in three bands with their looks, and the chapters that open
    them. Run the full `checkIsland` on the mock, not only `checkLayout` (the Orchard's mock hid a
