@@ -684,6 +684,13 @@
 .ff-island-nav button:disabled { opacity: 0.3; cursor: default; }
 .ff-island-nav .ff-icon { width: 18px; height: 18px; }
 .ff-island-nav-dots { display: flex; }
+/* The island in view, named under its dot (B6); a long press names any dot. Not a tap target. */
+.ff-island-nav { -webkit-touch-callout: none; user-select: none; }
+.ff-island-nav-name {
+  position: absolute; top: calc(100% + 1px); transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+  font: 600 12px / 14px var(--ff-font-body); color: var(--ff-paper);
+}
+.ff-island-nav-name[data-peek] { color: var(--ff-gold); }
 .ff-island-nav .ff-island-nav-dot { width: 24px; }
 .ff-island-nav-dot::before { content: ''; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--ff-sumi); }
 .ff-island-nav-dot[aria-current='true']::before { background: var(--ff-sumi); }
@@ -709,13 +716,13 @@
   background: var(--ff-paper); color: var(--ff-sumi); font-weight: 700; font-size: 13px; white-space: nowrap; pointer-events: none;
 }
 .ff-home-gift[hidden] { display: none; }
-.ff-home-gift.ff-gift-in { animation: ff-gift 4200ms ease-out both; }
-@keyframes ff-gift {
-  0% { opacity: 0; top: 6px; }
-  10%, 80% { opacity: 1; top: -2px; }
-  100% { opacity: 0; top: -2px; }
-}
-.ff-app[data-motion='reduced'] .ff-home-gift.ff-gift-in { animation: none; }
+.ff-home-gift.ff-gift-in { animation: ff-gift-in 400ms ease-out both; }
+.ff-home-gift.ff-gift-out { animation: ff-gift-out 400ms ease-in both; }
+@keyframes ff-gift-in { from { opacity: 0; top: 6px; } to { opacity: 1; top: -2px; } }
+@keyframes ff-gift-out { from { opacity: 1; } to { opacity: 0; } }
+/* Under reduced motion the gift simply shows, and goes at once on the first tap (island.ts endGift). */
+.ff-app[data-motion='reduced'] .ff-home-gift.ff-gift-in,
+.ff-app[data-motion='reduced'] .ff-home-gift.ff-gift-out { animation: none; }
 .ff-home-card {
   position: absolute; left: 50%; transform: translateX(-50%); top: max(68px, calc(env(safe-area-inset-top) + 60px));
   width: min(340px, calc(100% - 32px)); box-sizing: border-box; padding: 7px 14px 8px; text-align: center;

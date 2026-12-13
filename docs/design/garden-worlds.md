@@ -63,9 +63,11 @@ art must follow and the steps to add a world.
 - **Navigation:**
   - The camera opens on the current island.
   - Drag pans freely and glides on release. Pinch or ctrl-scroll zooms out to the whole chain.
-  - The arrows and dots jump island to island.
+  - The arrows and dots jump island to island. The island in view is named under its dot, always;
+    a long press on a dot names it without jumping.
   - The map button shows the whole chain, and tapping an island flies there.
-  - The banner names whichever island is nearest the centre.
+  - The home card turns into a pill naming whichever island is nearest the centre, when it isn't
+    the current one (§9).
 - **Screens:**
   - Phone portrait is the main frame.
   - Tablet portrait is closer, and you drag to look around.

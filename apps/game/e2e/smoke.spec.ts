@@ -43,6 +43,17 @@ async function open(page: Page): Promise<void> {
 
 const level = (page: Page) => page.evaluate(() => window.__ff.level()!);
 
+/** From the next load on, keeps every number the home's coin chip shows, in order (`coinCounts`). */
+const recordCoinCounts = (page: Page) => page.addInitScript(() => {
+  const seen: string[] = [];
+  (window as unknown as { counts: string[] }).counts = seen;
+  new MutationObserver(() => {
+    const t = document.querySelector('.ff-home-coins-n')?.textContent;
+    if (t && seen.at(-1) !== t) seen.push(t);
+  }).observe(document, { subtree: true, childList: true, characterData: true });
+});
+const coinCounts = async (page: Page) => (await page.evaluate(() => (window as unknown as { counts: string[] }).counts)).map(Number);
+
 /** Sets the saved balance before the game reads its save on the next load (an edit on the open page would be saved over). */
 const setCoins = (page: Page, coins: number) => page.addInitScript((n) => {
   if (sessionStorage.getItem(`coins-${n}`)) return;
@@ -300,13 +311,23 @@ test('the welcome-back gift: none on the first day, once on a later day, never t
   expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(startingCoins);
   await page.waitForTimeout(400); // the validated save is written back
 
-  // The next morning: Pip has it ready, credited as the home opens and shown beside the coins.
+  // The next morning: Pip has it ready, credited as the home opens and shown beside the coins,
+  // which count up through it (B5). Every count the chip shows is kept, from before the page runs.
+  await recordCoinCounts(page);
   await page.clock.setFixedTime(day(12));
   await page.reload();
   const gift = page.locator('.ff-home-gift');
   await expect(gift).toBeVisible();
   await expect(gift).toHaveText(`+${economy.welcome} from the fireflies`);
   await expect(page.locator('.ff-home-coins-n')).toHaveText(String(startingCoins + economy.welcome!));
+  const counts = await coinCounts(page);
+  expect(counts.some((n) => n > startingCoins && n < startingCoins + economy.welcome!)).toBe(true);
+  // It waits past the old 4.2 s for the player, and goes on their first tap.
+  await page.waitForTimeout(5000);
+  await expect(gift).toBeVisible();
+  const sky = (await page.locator('.ff-home-stage').boundingBox())!;
+  await page.mouse.click(sky.x + 10, sky.y + sky.height * 0.45);
+  await expect(gift).toBeHidden();
   expect((await page.evaluate(() => window.__ff.wallet())).coins).toBe(startingCoins + economy.welcome!);
   expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'coins').at(-1)).toEqual(expect.objectContaining({ why: 'welcome', delta: economy.welcome }));
   await page.waitForTimeout(400);
@@ -358,6 +379,10 @@ test('the welcome-back gift on a small phone with a big balance stays clear of t
   const chip = (await gift.boundingBox())!, gear = (await page.locator('.ff-island-gear').boundingBox())!;
   expect(chip.x).toBeGreaterThanOrEqual(gear.x + gear.width);
   expect(chip.x + chip.width).toBeLessThanOrEqual(320);
+  // Untouched, it goes on its own after 8 s (B5).
+  await page.waitForTimeout(5000);
+  await expect(gift).toBeVisible();
+  await expect(gift).toBeHidden({ timeout: 5000 });
   // Showing the island again that day gifts nothing more.
   await page.locator('.ff-home:not([hidden]) .ff-home-go').click();
   await page.waitForFunction(() => window.__ff?.level() != null);
@@ -365,6 +390,29 @@ test('the welcome-back gift on a small phone with a big balance stays clear of t
   await expect(page.locator('.ff-island')).toBeVisible();
   await expect(gift).toBeHidden();
   expect((await page.evaluate(() => window.__ff.events())).filter((e) => e.type === 'coins' && e.why === 'welcome')).toHaveLength(1);
+});
+
+test('under reduced motion the welcome gift shows the new balance at once and goes on the first key', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await page.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
+  await page.goto('/');
+  await page.waitForFunction(() => localStorage.getItem('firefly-garden:progress') !== null);
+  await page.waitForTimeout(400);
+  await recordCoinCounts(page);
+  await page.clock.setFixedTime(new Date(2026, 11, 12, 10, 0));
+  await page.reload();
+  const gift = page.locator('.ff-home-gift');
+  await expect(gift).toBeVisible();
+  // No count: the chip goes straight to the new balance.
+  await expect(page.locator('.ff-home-coins-n')).toHaveText(String(startingCoins + economy.welcome!));
+  const counts = await coinCounts(page);
+  expect(counts.filter((n) => n > startingCoins && n < startingCoins + economy.welcome!)).toEqual([]);
+  await page.waitForTimeout(9000);
+  await expect(gift).toBeVisible();
+  await page.keyboard.press('Shift');
+  await expect(gift).toBeHidden();
+  await ctx.close();
 });
 
 const dailyOn = (day: string) => `d-${String(dailyIndex(day, 366)).padStart(3, '0')}`;
@@ -1901,8 +1949,47 @@ test('island to island: the arrows and dots fly between islands, the island in p
   await expect(dots.nth(0)).toHaveAttribute('aria-current', 'true');
   await expect(dots.nth(0)).toHaveAccessibleName('The Rose Bed · your island');
   await expect(page.getByRole('button', { name: 'Back down the chain' })).toBeDisabled();
+  // The island in view is named under its dot, always (B6), above the buttons.
+  const name = page.locator('.ff-island-nav-name');
+  const under = async (n: number) => {
+    const d = (await dots.nth(n).boundingBox())!, t = (await name.boundingBox())!;
+    expect(Math.abs(t.x + t.width / 2 - (d.x + d.width / 2))).toBeLessThan(2);
+    expect(t.y).toBeGreaterThan(d.y + d.height);
+  };
+  await expect(name).toHaveText('The Rose Bed');
+  await under(0);
+  const nb = (await name.boundingBox())!;
+  expect(nb.y + nb.height).toBeLessThanOrEqual((await page.locator('.ff-home-actions').boundingBox())!.y);
+  // A long press names any dot and flies nowhere; the name in view comes back after.
+  const far = (await dots.nth(2).boundingBox())!;
+  await page.mouse.move(far.x + far.width / 2, far.y + far.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await expect(name).toHaveText('???');
+  await under(2);
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+  expect((await camera()).near).toBe(0);
+  await expect(dots.nth(0)).toHaveAttribute('aria-current', 'true');
+  await expect(name).toHaveText('The Rose Bed', { timeout: 3000 });
+  // A long press slid off the row and let go elsewhere still lets the name go back, and a later
+  // Enter on that dot flies there as ever.
+  await page.mouse.move(far.x + far.width / 2, far.y + far.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await expect(name).toHaveText('???');
+  await page.mouse.move(far.x + far.width / 2, far.y - 120, { steps: 4 });
+  await page.mouse.up();
+  await expect(name).toHaveText('The Rose Bed', { timeout: 3000 });
+  await dots.nth(2).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await camera()).near).toBe(2);
+  await page.keyboard.press('Home');
+  await expect.poll(async () => (await camera()).near).toBe(0);
   await page.getByRole('button', { name: 'On up the chain' }).click();
   await expect.poll(async () => (await camera()).near).toBe(1);
+  await expect(name).toHaveText('The Orchard');
+  await under(1);
   await expect(pill).toHaveText('The Orchard Finish the Rose Bed to cross');
   await expect(dots.nth(1)).toHaveAttribute('aria-current', 'true');
   await dots.nth(2).click();

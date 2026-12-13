@@ -129,6 +129,16 @@ function chainWords(n: number, st: ChainState | undefined, current: number): str
 
 /** How long a tapped stone's chapter shows in the title card before the island's name comes back. */
 const STONE_NOTE_MS = 3200;
+/** How long the welcome gift waits for a first tap before it goes on its own (B5; motion only). */
+const GIFT_MS = 8000;
+/** How long the coins take to count up through the gift. */
+const COUNT_MS = 900;
+/** A press on an island's dot held this long names it, and doesn't fly there (B6). */
+const PEEK_MS = 450;
+/** How long a long-pressed dot's name stays once the finger lifts. */
+const PEEK_HOLD_MS = 1500;
+/** The island's name under its dot: the height reserved for it under the nav row. */
+const NAV_NAME_H = 22;
 /** Where Pip hovers: by the cottage door, in frame pixels. */
 const PIP = { x: 186, y: 102 } as const;
 /** A stone's height above its tile (the kit's standing stone). */
@@ -158,8 +168,14 @@ export class IslandHome {
   private readonly settings: HTMLButtonElement;
   private readonly coins = el('span', 'ff-home-coins-n');
   private readonly coinPill = el('div', 'ff-home-coins');
-  /** The welcome-back gift, beside the coins for a moment (return-coins plan, 1). */
+  /** The welcome-back gift, beside the coins until the first tap or `GIFT_MS` (return-coins plan, 1; B5). */
   private readonly gift = el('p', 'ff-home-gift');
+  /** The gift goes on its own after `GIFT_MS` (motion only), or on the first tap or key. */
+  private giftTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly dismissGift = () => this.endGift(true);
+  /** The coin count counting up through the gift, and the balance it lands on. */
+  private countFrame = 0;
+  private countTo = 0;
   /** The Plant button, the coin chip's sprout: shown while any spot is open, it shows them all (B3). */
   private readonly sprout = el('button', 'ff-home-sprout');
   private readonly spots = el('ol', 'ff-island-spots');
@@ -183,6 +199,17 @@ export class IslandHome {
   private readonly navPrev = el('button', 'ff-island-nav-arrow');
   private readonly navNext = el('button', 'ff-island-nav-arrow');
   private readonly navDots = el('div', 'ff-island-nav-dots');
+  /** The name of the island whose dot is current (or long-pressed), always shown under it (B6). */
+  private readonly navName = el('span', 'ff-island-nav-name');
+  /** Which dot's name shows, so a pan only moves it when that changes (-1: place it afresh). */
+  private navNameAt = -1;
+  /** A long-pressed dot whose name shows instead of the current one's, and the timer that puts it back. */
+  private navPeek: number | null = null;
+  private peekTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A press being held on a dot (and which), and a dot just named by one (its click flies nowhere). */
+  private hold: ReturnType<typeof setTimeout> | null = null;
+  private holdDot: number | null = null;
+  private peeked: number | null = null;
   private readonly mapButton = el('button', 'ff-island-nav-map');
   private readonly mystery = el('div', 'ff-island-pill', '???');
   private readonly handlers: IslandHandlers;
@@ -276,8 +303,8 @@ export class IslandHome {
     this.spots.setAttribute('aria-label', 'Places to plant');
     this.gift.hidden = true;
     this.gift.setAttribute('role', 'status');
-    // With motion it rises, rests and fades; under reduced motion it simply stays until the next show.
-    this.gift.addEventListener('animationend', () => { this.gift.hidden = true; });
+    // With motion it fades out as it goes; under reduced motion it simply goes (endGift).
+    this.gift.addEventListener('animationend', (e) => { if (e.animationName === 'ff-gift-out') this.gift.hidden = true; });
     this.go.type = 'button';
     this.go.append(this.goLabel, this.goSub);
     // At rest the main button is today's garden (B4).
@@ -336,7 +363,7 @@ export class IslandHome {
   show(view: IslandView): void {
     this.view = view;
     this.clearNote();
-    this.gift.hidden = true;
+    this.endGift(false);
     // Named for the island, not by the title, which a tapped stone borrows for a moment.
     this.root.setAttribute('aria-label', view.name);
     this.showName();
@@ -433,6 +460,7 @@ export class IslandHome {
    * double), with the spots as the new balance leaves them (which glow, the chip's sprout).
    */
   setCoins(coins: number, spots?: readonly SpotView[]): void {
+    this.stopCount();
     this.coins.textContent = String(coins);
     this.coinPill.setAttribute('aria-label', `${coins} coins`);
     if (spots) this.setSpots(spots);
@@ -605,16 +633,67 @@ export class IslandHome {
     }
   }
 
-  /** The welcome-back gift: `+N from the fireflies` beside the coin pill, which already counts it. */
+  /**
+   * The welcome-back gift: `+N from the fireflies` beside the coin pill, which already counts it
+   * (and, with motion, counts up through it). It stays until the first tap or key, or `GIFT_MS`
+   * with motion; under reduced motion only a tap or key puts it away (B5).
+   */
   showGift(coins: number): void {
+    this.endGift(false);
     this.gift.textContent = `+${coins} from the fireflies`;
     this.gift.hidden = false;
     // A big balance widens the coin pill: where the words would reach the gear, they shorten.
     const gear = this.settings.getBoundingClientRect(), chip = this.gift.getBoundingClientRect();
     if (chip.width > 0 && chip.left < gear.right + 8) this.gift.textContent = `+${coins} gift`;
-    this.gift.classList.remove('ff-gift-in');
+    const motion = this.root.dataset.motion === 'full';
+    this.gift.classList.remove('ff-gift-in', 'ff-gift-out');
     void this.gift.offsetWidth;
     this.gift.classList.add('ff-gift-in');
+    if (motion) {
+      const to = Number(this.coins.textContent);
+      this.countUp(Math.max(0, to - coins), to);
+      this.giftTimer = setTimeout(this.dismissGift, GIFT_MS);
+    }
+    window.addEventListener('pointerdown', this.dismissGift, true);
+    window.addEventListener('keydown', this.dismissGift, true);
+  }
+
+  /** The gift goes: fading with motion, at once without (or when the island closes). */
+  private endGift(fade: boolean): void {
+    if (this.giftTimer !== null) clearTimeout(this.giftTimer);
+    this.giftTimer = null;
+    window.removeEventListener('pointerdown', this.dismissGift, true);
+    window.removeEventListener('keydown', this.dismissGift, true);
+    if (this.gift.hidden) return;
+    // Motion turned off since it showed: no fade, whose end would never come.
+    if (!fade || this.root.dataset.motion !== 'full') {
+      this.gift.hidden = true;
+      return;
+    }
+    this.gift.classList.remove('ff-gift-in');
+    this.gift.classList.add('ff-gift-out');
+  }
+
+  /** The coin count rising from `from` to `to`; any other change to the coins lands it (`setCoins`). */
+  private countUp(from: number, to: number): void {
+    this.stopCount();
+    this.countTo = to;
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - t0) / COUNT_MS);
+      this.coins.textContent = String(Math.round(from + (to - from) * (1 - (1 - t) ** 3)));
+      this.countFrame = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    this.coins.textContent = String(from);
+    this.countFrame = requestAnimationFrame(step);
+  }
+
+  /** Lands a count still running on its balance. */
+  private stopCount(): void {
+    if (!this.countFrame) return;
+    cancelAnimationFrame(this.countFrame);
+    this.countFrame = 0;
+    this.coins.textContent = String(this.countTo);
   }
 
   /** A chapter stone's centre in viewport pixels, or null before the island is placed. */
@@ -761,6 +840,9 @@ export class IslandHome {
   hide(): void {
     this.root.hidden = true;
     this.clearNote();
+    this.endGift(false);
+    this.stopCount();
+    this.peek(null);
     this.stopLanding();
     this.stopFlight();
     this.stopWorld();
@@ -780,6 +862,10 @@ export class IslandHome {
     this.root.dataset.motion = on ? 'full' : 'reduced';
     this.scene?.setMotion(on);
     if (on) return;
+    // The gift lands: the balance at once, and only a tap or key puts it away now.
+    this.stopCount();
+    if (this.giftTimer !== null) clearTimeout(this.giftTimer);
+    this.giftTimer = null;
     this.stopLanding();
     this.stopFlight();
     // A world flight in the air cuts to its end; a glide lands where it was heading.
@@ -852,7 +938,8 @@ export class IslandHome {
     const card = this.fullCardRect(), acts = this.actions.getBoundingClientRect(), top = this.root.getBoundingClientRect();
     const pad = 8;
     // The island-to-island row sits under the island's space, which keeps clear of it.
-    const navH = this.nav.offsetHeight + 4;
+    // Under the row, the name of the island in view (B6).
+    const navH = this.nav.offsetHeight + NAV_NAME_H + 4;
     const area = split
       ? { x: pad, y: pad, w: Math.max(1, card.left - top.left - 2 * pad), h: Math.max(1, h - 2 * pad - navH) }
       : { x: pad, y: card.bottom - top.top + pad, w: w - 2 * pad, h: Math.max(1, acts.top - card.bottom - 2 * pad - navH) };
@@ -873,6 +960,8 @@ export class IslandHome {
     } else this.z = this.clampZoom(this.z);
     this.applyPan();
     this.placeList(split && h >= LIST_INLINE_H);
+    this.navNameAt = -1;
+    this.placeNav(this.navNear());
   }
 
   /**
@@ -985,7 +1074,7 @@ export class IslandHome {
     // Zoomed out the whole chain is in view, so none is nearest: keep the island looked at last
     // (the map button comes back to it) and name none.
     const out = this.zoomedOut();
-    if (out) near = Number(this.root.dataset.near ?? this.current);
+    if (out) near = this.navNear();
     const show = near !== this.current && !out;
     this.root.dataset.near = String(near);
     this.placeNav(near);
@@ -1360,7 +1449,7 @@ export class IslandHome {
 
   /** Where prev and next step from: the island a glide is heading for, else the one nearest the middle. */
   private navFrom(): number {
-    return this.flyTarget ?? Number(this.root.dataset.near ?? this.current);
+    return this.flyTarget ?? this.navNear();
   }
 
   /** The map button: out to the whole chain, or back in to the island nearest the middle. */
@@ -1373,7 +1462,7 @@ export class IslandHome {
       const v = this.mapView();
       this.panGlide(v.pan, motion ? MAP_MS : 0, v.z);
     } else {
-      this.lookAt(Number(this.root.dataset.near ?? this.current), MAP_MS);
+      this.lookAt(this.navNear(), MAP_MS);
     }
   }
 
@@ -1393,10 +1482,75 @@ export class IslandHome {
       const b = el('button', 'ff-island-nav-dot');
       b.type = 'button';
       if (c.mystery) b.dataset.mystery = '';
-      b.addEventListener('click', () => this.flyTo(n));
+      b.dataset.index = String(n);
       return b;
     }));
-    this.nav.append(this.navPrev, this.navDots, this.navNext, this.mapButton);
+    this.watchDots();
+    // The dots' own labels name them for screen readers; this line is for the eye.
+    this.navName.setAttribute('aria-hidden', 'true');
+    this.nav.append(this.navPrev, this.navDots, this.navNext, this.mapButton, this.navName);
+  }
+
+  /** A tap on a dot flies there; a long press shows its name instead, and flies nowhere (B6). */
+  private watchDots(): void {
+    const dotOf = (e: Event) => {
+      const b = e.target instanceof Element ? e.target.closest<HTMLElement>('.ff-island-nav-dot') : null;
+      return b ? Number(b.dataset.index) : null;
+    };
+    const cancel = () => {
+      if (this.hold !== null) clearTimeout(this.hold);
+      this.hold = null;
+    };
+    // However the press ends (lifted, slid off the row, taken by the browser), a name it showed
+    // stays a moment more, and only the click it ends in, if one comes at once, is swallowed.
+    const release = () => {
+      cancel();
+      const n = this.peeked;
+      if (n === null) return;
+      this.peek(n, PEEK_HOLD_MS);
+      setTimeout(() => { if (this.peeked === n) this.peeked = null; }, 0);
+    };
+    const d = this.navDots;
+    d.addEventListener('pointerdown', (e) => {
+      const n = dotOf(e);
+      if (e.button !== 0 || n === null) return;
+      this.peeked = null;
+      cancel();
+      this.holdDot = n;
+      this.hold = setTimeout(() => {
+        this.hold = null;
+        this.peeked = n;
+        this.peek(n);
+      }, PEEK_MS);
+    });
+    // Sliding onto another dot is no longer holding the first.
+    d.addEventListener('pointerover', (e) => { if (this.hold !== null && dotOf(e) !== this.holdDot) cancel(); });
+    d.addEventListener('pointerup', release);
+    d.addEventListener('pointercancel', release);
+    d.addEventListener('pointerleave', release);
+    // A long press on a phone would open the browser's own menu.
+    d.addEventListener('contextmenu', (e) => e.preventDefault());
+    d.addEventListener('click', (e) => {
+      const n = dotOf(e);
+      if (n === null) return;
+      // A key's click (detail 0) is never the end of a long press.
+      if (e.detail !== 0 && this.peeked === n) this.peeked = null;
+      else this.flyTo(n);
+    });
+  }
+
+  /** Names dot `n` under the row (null: the dot in view again); after `ms`, the one in view again. */
+  private peek(n: number | null, ms?: number): void {
+    if (this.peekTimer !== null) clearTimeout(this.peekTimer);
+    this.peekTimer = ms === undefined ? null : setTimeout(() => this.peek(null), ms);
+    if (this.navPeek === n) return;
+    this.navPeek = n;
+    this.placeNav(this.navNear());
+  }
+
+  /** The island nearest the middle, as the last pan left it. */
+  private navNear(): number {
+    return Number(this.root.dataset.near ?? this.current);
   }
 
   /** The dots follow the island nearest the middle; the island in play's dot is ringed. */
@@ -1418,6 +1572,14 @@ export class IslandHome {
     }
     const out = String(this.zoomedOut());
     if (this.mapButton.getAttribute('aria-pressed') !== out) this.mapButton.setAttribute('aria-pressed', out);
+    // The name under the dot in view (or the one long-pressed), measured only when that dot changes.
+    const named = this.navPeek ?? near, dot = this.navDots.children[named];
+    if (named !== this.navNameAt && dot instanceof HTMLElement) {
+      this.navNameAt = named;
+      this.navName.textContent = chainName(named);
+      this.navName.style.left = `${(dot.offsetLeft + dot.offsetWidth / 2).toFixed(0)}px`;
+    }
+    this.navName.toggleAttribute('data-peek', this.navPeek !== null);
   }
 
   /** Ctrl-scroll (and a trackpad's pinch) zooms about the cursor; a plain scroll pans. */
@@ -1477,7 +1639,7 @@ export class IslandHome {
 
   /** The camera's zoom, the island nearest the middle, and the scene's blurred bakes so far (for tests). */
   get camera(): { z: number; near: number; live: boolean; blurBakes: number } {
-    return { z: this.z, near: Number(this.root.dataset.near ?? this.current), live: this.zoomLive, blurBakes: this.scene?.blurBakes ?? 0 };
+    return { z: this.z, near: this.navNear(), live: this.zoomLive, blurBakes: this.scene?.blurBakes ?? 0 };
   }
 
   private placeStones(): void {

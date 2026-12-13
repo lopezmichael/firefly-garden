@@ -264,6 +264,7 @@ test('07 returning player: welcome back, waiting garden, welcome gift, daily', a
   await page.clock.setFixedTime(DAY(12));
   await page.reload();
   await homeReady(page);
+  await expect(page.locator('.ff-home-gift')).toBeVisible();
   await page.waitForTimeout(900);
   await shot(page, '27-home-welcome-back', 'Welcome & home', 'Next day: the gift', 'A returning player: no greeting, +coins from the fireflies by the coin chip.');
 

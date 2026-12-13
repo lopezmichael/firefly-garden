@@ -289,14 +289,21 @@ rules from CLAUDE.md still hold for every slice:
   did. Tests: `home.test.ts` `finished`, `smoke.spec.ts` 1192-1193.
   - **Landed (2026-12-13):** the e2e plays today's garden from the main button after the ending
     card, then checks "A new garden tomorrow", disabled, with Settings focused.
-- [ ] **B5 The welcome gift waits.**
+- [x] **B5 The welcome gift waits.**
   - "+10 from the fireflies" stays until the first tap or 8 s, not 4.2 s (`game.css`
     `.ff-home-gift`). If D3's welcome double is on offer, its control stays until the island closes
     (no timers).
   - The coins count up while it shows. Under reduced motion it shows without the count, and goes on
     the first tap.
-- [ ] **B6 The dot nav says what it is.** The current island's name sits under its dot, always
+  - **Landed (2026-12-13):** the chip rises in (0.4 s) as the coins count up (0.9 s), then stays
+    until the first pointer or key anywhere, or 8 s, and fades. Under reduced motion only a tap or
+    key puts it away. The welcome double waits for D3.
+- [x] **B6 The dot nav says what it is.** The current island's name sits under its dot, always
   visible (no hover needed). Long-press shows any dot's name and doesn't fire its jump.
+  - **Landed (2026-12-13):** the name of the island in view (the dot marked current) sits under its
+    dot, in paper colour on the sky; the island's space gives up 22 px for it. A press held 0.45 s
+    names that dot in gold for 1.5 s after the lift, and the click it ends in flies nowhere. The
+    dots' own labels still name them for screen readers.
 - [ ] **B7 Chapter stones you can see.**
   - Mock first, on the island board in `art/island/`: stones bigger, numbered and lit as chapters
     finish.
