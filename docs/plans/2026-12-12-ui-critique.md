@@ -117,7 +117,14 @@ waits only for its mock's pick where one is named.
 
     If Michael agrees: `home.ts` loses its greeting titles (its lines become the card's news line or
     go), B0's Full state is the place, news line, glow count and Chapters, B2 has no greeting to
-    collapse, and A2's arrival line is news. Waiting on Michael.
+    collapse, and A2's arrival line is news.
+
+    **Michael (2026-12-13): agreed, no language at all; Pip uses emotes.** Pip never speaks and is
+    never introduced in words. Pip shows feelings through faces (the original's smile, happy,
+    wonder, wink and sleepy) and movement, plus a small emote bubble holding a symbol, never text
+    (a heart after a chapter, a "!" on arrival, a firefly when today's garden waits). Words on the
+    home are plain game text: the place, one news line, the glow count, Chapters and the button.
+    This changes B0, B2, D1 and new slice B11 below.
 
 1. **The Glade's spore drifts (E9).** Keep them as picked, or thin the loose specks so the plume
    reads flatter? Recommended: keep them, and thin the specks only if a side-by-side with the
@@ -225,7 +232,7 @@ rules from CLAUDE.md still hold for every slice:
 
   | State | When | Shows |
   | --- | --- | --- |
-  | Full | The home opens | Place, Pip's greeting, line, glow count, main button, Chapters |
+  | Full | The home opens | Place, the news line (when there is news), glow count, main button, Chapters |
   | Collapsed | After the first pan or opened sheet, this visit | Place, glow count, main button, Chapters |
   | Pill | The island nearest the centre isn't the current one | That island's name and glow count; replaces the existing banner (`island.ts:866-904`) |
   | Map | Map view | Collapsed; the glow count and Chapters stay reachable |
@@ -236,7 +243,16 @@ rules from CLAUDE.md still hold for every slice:
   Collapse is instant under reduced motion, and each state keeps the card's spoken name.
 - [ ] **B1 The top card follows the camera** (the Pill row). e2e: pan to the Orchard and the card
   is a pill; Home brings back the collapsed card.
-- [ ] **B2 The greeting once per visit** (the Full and Collapsed rows; the card's look waits on Q10).
+- [ ] **B2 No greeting, a news line** (Q11). `home.ts` loses its greeting titles ("Hello, I'm Pip!",
+  "Welcome back!", "You did it!"); what they said that is news becomes one short line on the card
+  ("A new island!", "Chapter 3 is glowing", "Every garden glows"), shown in the Full state only and
+  within reserved height. Everything else goes. e2e and `home.test.ts` follow.
+- [ ] **B11 Pip's emotes** (Q11). Pip on the island reacts in place of words: waves on arrival, grins
+  when a chapter glows, looks in wonder on a new island, dozes after a long time away. A small
+  bubble over Pip holds a symbol, never text (heart, "!", a firefly for today's garden), drawn flat
+  in the island's style and mocked in `art/` first for Michael to pick. Every emote has a
+  reduced-motion path that still shows it (a still face or bubble), and none adds to the card's
+  height. Nothing about an emote is needed to play: the card and buttons carry the meaning.
 - [ ] **B3 Plant spots stop swamping the island.**
   - By default one spot glows: the cheapest affordable one, restore spots first (a new band sort;
     today spots sort by price only, `planted.ts`, `app.ts:1213-1231`).
@@ -329,11 +345,12 @@ rules from CLAUDE.md still hold for every slice:
 
 ### D. First launch, starting coins and the coin double
 
-- [ ] **D1 The intro** (Q4: A, set by hand; its last beat waits on Q10).
+- [ ] **D1 The intro** (Q4: A, set by hand; its last beat Q10's take C, with no words, Q11).
   - **Art:** the Rose Bed with every spot planted in its first look, drawn by the island renderer
     from a full `planted` map, plus the wordmark.
   - **Sequence:** the full-bloom island with the title (about 2 s) fades over about 1.5 s to the
-    bare island, then the home card arrives with Pip's line.
+    bare island, then Pip up close (Q10 take C) looks back at the dark island and turns to the
+    player, and "Light the first garden" glows. No words but the title and the button (Q11).
   - **Rules:** first launch only (a saved flag, parsed as untrusted). A tap, Enter, Space or Escape
     skips to the end from the first frame. It is announced, and the home behind it is inert while
     it plays. Reduced motion is a single crossfade. Nothing plays when a save already exists. Audio
