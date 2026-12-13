@@ -74,6 +74,8 @@ write('cap-toward', full, { 'isle-cap': '#d65a58', 'isle-cap-lo': '#b2424a' });
 write('cap-seal', full, { 'isle-cap': '#b8432c', 'isle-cap-lo': '#933322' });
 
 // ---------- B7: chapter stones you can see ----------
+// Mock colours not yet in the theme (the lanterns', the painted Pip's) come through as hex.
+const color = (t: string): string => (t.startsWith('#') ? t : tokens.get(t) ?? (() => { throw new Error(`no token --ff-${t}`); })());
 // The Rose Bed with its path down, chapter 1 finished, chapter 2 next. Michael picked the lanterns (over
 // numbered stepping stones and a seal over today's stone, in git history); they are drawn in three sizes. Each take swaps the kit's stone for
 // its own and writes where each stone's number goes (frame units), for the sheet to set in Young Serif.
@@ -90,15 +92,19 @@ const lights = (x: number, y: number, look: StoneLook, top: number): Shape[] =>
       : [];
 
 const plainStone = Kit.prototype.stone;
-/** A in three sizes: as first posted, and two smaller. */
-export const LANTERN_SIZES = [['lantern', 1.35], ['lantern-m', 1.1], ['lantern-s', 0.9]] as const;
+/** A at the size Michael picked, as first posted (the island's block sides and grass-green cap) and in three colourways of its own. */
+const STONE = ['#e6dccb', '#c2b4a2'] as const;
+const LANTERN_LOOKS: Record<string, { post: readonly [string, string] | null; cap: readonly [string, string] }> = {
+  lantern: { post: null, cap: ['world-rose-cap', 'world-rose-cap-lo'] },
+  'lantern-stone': { post: STONE, cap: ['#5e4b68', '#493a55'] },
+  'lantern-timber': { post: ['#b98257', '#916240'], cap: ['#4f3a56', '#3c2c44'] },
+  'lantern-red': { post: STONE, cap: ['isle-cap', 'isle-cap-lo'] },
+};
 type Mark = { x: number; y: number; n: number; look: StoneLook };
 const designs: Record<string, (kit: Kit, x: number, y: number, look: StoneLook, marks: Mark[], k: number) => Shape[]> = {
-  // Today: the small standing stone, as the game draws it, and the scene's lights.
-  today: (kit, x, y, look) => [...lights(x, y, look, 15), ...plainStone.call(kit, x, y, 1, 15)],
   // A: a stone lantern, its window numbered; a finished chapter's window lit.
-  ...Object.fromEntries(LANTERN_SIZES.map(([id, L]) => [id, (kit: Kit, x: number, y: number, look: StoneLook, marks: Mark[], k: number): Shape[] => {
-    const [SL, SR] = kit.T.side;
+  ...Object.fromEntries(Object.entries(LANTERN_LOOKS).map(([id, c]) => [id, (kit: Kit, x: number, y: number, look: StoneLook, marks: Mark[], k: number): Shape[] => {
+    const L = 1.35, [SL, SR] = c.post ?? kit.T.side, [CL, CR] = c.cap;
     const P = (a: number, b: number) => `${n(x + a * L)} ${n(y + b * L)}`;
     const win = look === 'lit' ? 'gold' : look === 'current' ? 'isle-glow-edge' : 'isle-plum';
     marks.push({ x: x - 3.5 * L, y: y - 21 * L, n: k + 1, look });
@@ -111,8 +117,9 @@ const designs: Record<string, (kit: Kit, x: number, y: number, look: StoneLook, 
       { d: `M${P(0, -12)} L${P(7, -15.5)} L${P(7, -29.5)} L${P(0, -26)} Z`, fill: SR, ...kit.st(0.8) },
       { d: `M${P(-5.8, -16.8)} L${P(-1.2, -14.5)} L${P(-1.2, -25)} L${P(-5.8, -27.3)} Z`, fill: win, opacity: look === 'current' ? 0.7 : 1 },
       { d: `M${P(1.2, -14.5)} L${P(5.8, -16.8)} L${P(5.8, -27.3)} L${P(1.2, -25)} Z`, fill: win, opacity: look === 'current' ? 0.5 : 0.85 },
-      { d: `M${P(-9.5, -29)} L${P(0, -24.5)} L${P(9.5, -29)} L${P(0, -38)} Z`, fill: 'world-rose-cap', ...kit.st(0.8) },
-      { d: `M${P(0, -24.5)} L${P(9.5, -29)} L${P(0, -38)} Z`, fill: 'world-rose-cap-lo', opacity: 0.8 },
+      { d: `M${P(-9.5, -29)} L${P(0, -24.5)} L${P(9.5, -29)} L${P(0, -38)} Z`, fill: CL, ...kit.st(0.8) },
+      { d: `M${P(0, -24.5)} L${P(9.5, -29)} L${P(0, -38)} Z`, fill: CR },
+      { d: `M${P(-9.5, -29)} L${P(0, -24.5)} L${P(9.5, -29)} L${P(0, -38)} Z`, ...kit.st(0.8) },
     ];
   }])),
 };
@@ -124,12 +131,12 @@ for (const [name, design] of Object.entries(designs)) {
   };
   const shapes = drawIsland(resolved, { stones: true });
   Kit.prototype.stone = plainStone;
-  writeFileSync(join(OUT, `b7-${name}.svg`), toSvg(shapes, (t) => tokens.get(t) ?? (() => { throw new Error(`no token --ff-${t}`); })(), w, h));
+  writeFileSync(join(OUT, `b7-${name}.svg`), toSvg(shapes, color, w, h));
   writeFileSync(join(OUT, `b7-${name}.json`), JSON.stringify(marks));
 }
 
 // ---------- B11: Pip's emotes ----------
-// Pip with a face and, over it, a symbol: in a paper bubble (A) or floating on its own glow (B). Each emote
+// Pip with a face and, over it, a symbol in a paper bubble (Michael's pick over a floating one). Each emote
 // is also its own reduced-motion still: the pose and the symbol hold, nothing moves.
 type Symbol = 'heart' | 'bang' | 'firefly' | 'moon' | 'none';
 function symbol(kind: Symbol, cx: number, cy: number, b: number): Shape[] {
@@ -146,18 +153,17 @@ function symbol(kind: Symbol, cx: number, cy: number, b: number): Shape[] {
     case 'none': return [];
   }
 }
-/** The symbol in a paper bubble of radius r centred at (cx, cy), its tail to (tx, ty); or floating on its own glow. */
-function bubble(kind: Symbol, cx: number, cy: number, r: number, tx: number, ty: number, style: 'bubble' | 'float'): Shape[] {
+/**
+ * The symbol in a paper bubble of radius r centred at (cx, cy): one outline, the round body flowing into
+ * a tail that curves down to (tx, ty), so it reads as a single drawn shape.
+ */
+function bubble(kind: Symbol, cx: number, cy: number, r: number, tx: number, ty: number): Shape[] {
   if (kind === 'none') return [];
-  const b = r / 7.2;
-  if (style === 'float') return [{ glow: 'mote', cx, cy, rx: 9 * b, ry: 9 * b, opacity: 0.8 }, ...symbol(kind, cx, cy, 1.15 * b)];
-  const a = Math.atan2(ty - cy, tx - cx), side = (s: number): string => `${n(cx + Math.cos(a + s) * r * 0.92)} ${n(cy + Math.sin(a + s) * r * 0.92)}`;
-  return [
-    { d: `M${side(-0.38)} L${n(tx)} ${n(ty)} L${side(0.38)} Z`, fill: 'paper', stroke: 'world-rose-line', width: 0.8 * b, round: true },
-    { d: circleD(cx, cy, r), fill: 'paper', stroke: 'world-rose-line', width: 0.8 * b },
-    { d: `M${side(-0.3)} L${side(0.3)}`, stroke: 'paper', width: 1.8 * b, round: true },
-    ...symbol(kind, cx, cy, b),
-  ];
+  const b = r / 7.2, a = Math.atan2(ty - cy, tx - cx);
+  const at = (da: number, k = 1): string => `${n(cx + Math.cos(a + da) * r * k)} ${n(cy + Math.sin(a + da) * r * k)}`;
+  // From the tail's far root the long way round to its near root, then out to the tip and back, each side a soft curve.
+  const d = `M${at(0.42)} A${n(r)} ${n(r)} 0 1 1 ${at(-0.3)} Q${at(-0.05, 1.25)} ${n(tx)} ${n(ty)} Q${at(0.3, 1.18)} ${at(0.42)} Z`;
+  return [{ d, fill: 'paper', stroke: 'world-rose-line', width: 0.8 * b, round: true }, ...symbol(kind, cx, cy, b)];
 }
 export const EMOTES: readonly { id: string; face: Expr; wave: boolean; sym: Symbol }[] = [
   { id: 'wave', face: 'smile', wave: true, sym: 'none' },
@@ -166,17 +172,13 @@ export const EMOTES: readonly { id: string; face: Expr; wave: boolean; sym: Symb
   { id: 'doze', face: 'sleepy', wave: false, sym: 'moon' },
   { id: 'today', face: 'smile', wave: false, sym: 'firefly' },
 ];
-// The painted Pip's own colours come through as hex.
-const color = (t: string): string => (t.startsWith('#') ? t : tokens.get(t) ?? (() => { throw new Error(`no token --ff-${t}`); })());
 const restOfHome = drawIsland(resolveIsland(ROSE_BED_ISLAND, full));
 for (const e of EMOTES) {
   // Close up: Pip (unit 26) in a 120 x 130 frame, the bubble up and to the right.
   const u = 26, cx = 42, cy = 80;
-  for (const style of ['bubble', 'float'] as const) {
-    writeFileSync(join(OUT, `b11-${e.id}-${style}.svg`), toSvg([...pipFlat(cx, cy, u, e.face, e.wave), ...bubble(e.sym, cx + 1.75 * u, cy - 2.35 * u, 0.62 * u, cx + 0.95 * u, cy - 1.45 * u, style)], color, 120, 130));
-  }
+  writeFileSync(join(OUT, `b11-${e.id}-bubble.svg`), toSvg([...pipFlat(cx, cy, u, e.face, e.wave), ...bubble(e.sym, cx + 1.75 * u, cy - 2.35 * u, 0.62 * u, cx + 0.95 * u, cy - 1.45 * u)], color, 120, 130));
   // At the game's size, by the cottage door (unit 7, about today's Pip's height), the bubble a little bigger than Pip's head.
   const hu = 7, hx = 184, hy = 96;
-  writeFileSync(join(OUT, `b11-${e.id}-home.svg`), toSvg([...restOfHome, ...pipFlat(hx, hy, hu, e.face, e.wave), ...bubble(e.sym, hx + 16, hy - 26, 10, hx + 6, hy - 13, 'bubble')], color, w, h));
+  writeFileSync(join(OUT, `b11-${e.id}-home.svg`), toSvg([...restOfHome, ...pipFlat(hx, hy, hu, e.face, e.wave), ...bubble(e.sym, hx + 16, hy - 26, 10, hx + 6, hy - 13)], color, w, h));
 }
 console.log(`islands → ${OUT} (${w} × ${h})`);
