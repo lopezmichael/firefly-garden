@@ -1,5 +1,5 @@
 import { createLocalPlatform } from './local.ts';
-import type { Platform } from './platform.ts';
+import type { HapticKind, Platform } from './platform.ts';
 
 /**
  * Scriptable stand-in for the end-to-end tests (Phase 2 plan, H): offers
@@ -20,6 +20,8 @@ export interface TestPlatform extends Platform {
   readonly calls: { gameplayStart: number; gameplayStop: number; rewarded: number; midgame: number };
   /** True while an ad is on screen. */
   readonly adShowing: boolean;
+  /** Every buzz asked for, in order (the test device "vibrates" by recording). */
+  readonly haptics: HapticKind[];
 }
 
 export function createTestPlatform(): TestPlatform {
@@ -55,6 +57,10 @@ export function createTestPlatform(): TestPlatform {
       await wait(platform.adMs);
       showing = false;
       return (queue.shift() ?? 'complete') === 'complete';
+    },
+    haptics: [],
+    haptic(kind) {
+      platform.haptics.push(kind);
     },
     queueRewarded(...outcomes) {
       queue.push(...outcomes);

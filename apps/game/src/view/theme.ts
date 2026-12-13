@@ -7,7 +7,7 @@
  */
 
 import { camel, COLOR_TOKENS } from './tokens.ts';
-import type { ColorKey } from './tokens.ts';
+import type { BoardWorld, ColorKey } from './tokens.ts';
 
 export type Palette = { readonly [K in ColorKey]: number } & {
   /** The same colors as CSS strings, for canvas drawing. */
@@ -35,4 +35,31 @@ export function readPalette(root: Element = document.documentElement): Palette {
   }
   const fontDisplay = style.getPropertyValue('--ff-font-display').trim() || 'serif';
   return { ...(nums as { [K in ColorKey]: number }), css: css as { [K in ColorKey]: string }, fontDisplay };
+}
+
+const boardPalettes = new Map<BoardWorld, Palette>();
+
+/**
+ * The board's palette in `world`'s colours: the root tokens with the world's tints over them
+ * (`[data-board-world]` in theme.css), read from a hidden probe so the chrome never sees them.
+ * Read once per world: the board and the scene compare palettes by identity.
+ */
+export function readBoardPalette(world: BoardWorld): Palette {
+  const known = boardPalettes.get(world);
+  if (known) return known;
+  const palette = readWorld(world);
+  boardPalettes.set(world, palette);
+  return palette;
+}
+
+function readWorld(world: BoardWorld): Palette {
+  const probe = document.createElement('div');
+  probe.hidden = true;
+  probe.dataset.boardWorld = world;
+  document.documentElement.append(probe);
+  try {
+    return readPalette(probe);
+  } finally {
+    probe.remove();
+  }
 }

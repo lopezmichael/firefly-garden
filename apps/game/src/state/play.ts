@@ -1,4 +1,4 @@
-import { canPlace, evaluate, hint as nextHint, ruleOutReason, TECHNIQUE_TIER } from '@firefly/core';
+import { canPlace, crossPart, evaluate, hint as nextHint, TECHNIQUE_TIER } from '@firefly/core';
 import type { Board, Evaluation, Hint, TechniqueId } from '@firefly/core';
 
 /**
@@ -45,7 +45,7 @@ type Op =
  * Hint X marks for one reason: the tiles, and the technique and reason cells behind them (a
  * hint that crosses for several reasons adds one group each). `wrong`: the tile of a wrong
  * firefly a hint lifted. Saved this way so tapping a hint X can show its reason again; the
- * words come from the technique (`ruleOutReason`), never from the save.
+ * words come from the technique (`crossPart`), never from the save.
  */
 export interface CrossGroup {
   readonly cells: readonly number[];
@@ -86,7 +86,7 @@ export type ShownHint = Exclude<Hint, { kind: 'none' }> | { readonly kind: 'wron
 /** A hint group as the hint that made it, so its reason reads exactly as when it was bought. */
 export function crossHint(board: Board, g: CrossGroup): ShownHint {
   if (g.technique === 'wrong') return { kind: 'wrong-x', cell: g.cells[0]!, reason: WRONG_X_REASON };
-  const part = { cells: g.cells, technique: g.technique, reason: ruleOutReason(g.technique, g.cells.length, board, g.because), because: g.because };
+  const part = crossPart(board, g.cells, g.technique, g.because);
   return { kind: 'cross', ...part, parts: [part] };
 }
 

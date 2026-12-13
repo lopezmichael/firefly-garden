@@ -8,7 +8,7 @@ import type { Move } from '../src/state/cues.ts';
 import { createCatalog } from '../src/state/catalog.ts';
 import { Play } from '../src/state/play.ts';
 import { describeCell } from '../src/state/describe.ts';
-import { conflictWords, crossTipDue } from '../src/state/teach.ts';
+import { conflictWords, countingMushrooms, crossTipDue, mushroomLesson } from '../src/state/teach.ts';
 
 // 4x4 with bushes in two corners: a row beam from (1,0) and a column beam from (0,1) meet at (1,1),
 // and two fireflies leave tiles dark, so the crossing move is never the solving one.
@@ -46,7 +46,7 @@ describe('the "light can cross" tip', () => {
   it('fires in a real chapter 1 garden: some first-crossing move exists on the opening levels', () => {
     const LEVELS = join(import.meta.dirname, '../../../levels');
     const read = (f: string): unknown => JSON.parse(readFileSync(join(LEVELS, f), 'utf8'));
-    const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), manifest: read('manifest.json') }, ['c1']);
+    const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') }, ['c1']);
     let gardensWithTip = 0;
     for (const id of catalog.mainPath) {
       const p = new Play(catalog.board(id), catalog.solution(id), { now: () => 0 });
@@ -106,9 +106,34 @@ describe('cell words for screen readers', () => {
     const empty = evaluate(b, []);
     expect(describeCell(b, empty, new Set(), 0, 0, 0)).toBe('Row 1, column 1: dark path');
     expect(describeCell(b, empty, new Set(), 1, 0, 1)).toBe('Row 1, column 2: bush wants 1, done');
+    const m = buildBoard({ id: 'dm', w: 3, h: 1, mask: ['###'], bushes: [], twists: { mushrooms: [[0, 1, 1]] } });
+    expect(describeCell(m, evaluate(m, []), new Set(), 1, 0, 1)).toBe('Row 1, column 2: mushroom wants 1 on its side tiles, 0 so far');
     expect(describeCell(b, empty, new Set(), 2, 0, 2)).toBe('Row 1, column 3: lantern');
     const one = evaluate(b, [0]);
     expect(describeCell(b, one, new Set([0]), 0, 0, 0)).toBe('Row 1, column 1: hint firefly, locked');
     expect(describeCell(b, one, new Set(), 1, 0, 1)).toBe('Row 1, column 2: bush wants 1, too many');
+  });
+});
+
+describe('the mushroom\'s counting glow', () => {
+  // A mushroom in the middle (counts 4 side tiles) and a bush in a corner.
+  const glade = buildBoard({ id: 'm', w: 3, h: 3, mask: ['###', '###', '###'], bushes: [[0, 0, null]], twists: { mushrooms: [[1, 1, 2]] } });
+  const m = cellIndex(glade, [1, 1]);
+  it('glows on every mushroom of the teaching garden', () => {
+    expect([...countingMushrooms(glade, true, new Set())]).toEqual([m]);
+  });
+  it('glows on a mushroom a hint names, and never on a bush or a tile', () => {
+    expect([...countingMushrooms(glade, false, new Set([m]))]).toEqual([m]);
+    expect(countingMushrooms(glade, false, new Set([cellIndex(glade, [0, 0]), cellIndex(glade, [0, 1])])).size).toBe(0);
+    expect(countingMushrooms(glade, false, new Set()).size).toBe(0);
+  });
+  it('the teaching garden is the first main-path garden with a mushroom', () => {
+    const levels = new Map<string, Level>([
+      ['a', { id: 'a', w: 1, h: 1, mask: ['#'], bushes: [] }],
+      ['b', { id: 'b', w: 3, h: 3, mask: ['###', '###', '###'], bushes: [], twists: { mushrooms: [[1, 1, 0]] } }],
+      ['c', { id: 'c', w: 3, h: 3, mask: ['###', '###', '###'], bushes: [], twists: { mushrooms: [[1, 1, 0]] } }],
+    ]);
+    expect(mushroomLesson(['a', 'b', 'c'], (id) => levels.get(id)!)).toBe('b');
+    expect(mushroomLesson(['a'], (id) => levels.get(id)!)).toBeNull();
   });
 });

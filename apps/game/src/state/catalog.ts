@@ -1,9 +1,11 @@
 import { buildBoard, cellIndex, gradeLevel, parseLevel } from '@firefly/core';
 import type { Board, Grade, Level, PolicyLevel } from '@firefly/core';
+import { dailyIndex, type Day } from './days.ts';
 
 /**
  * The levels this build plays: the chosen chapters of the launch pack (the main
- * path, in order) and the reserve pack (policy detours). Packs ship inside the
+ * path, in order), the reserve pack (policy detours) and the daily pack (one garden a day, played
+ * outside the path: return-coins plan, 3). Packs ship inside the
  * bundle but still go through `parseLevel`, so a bad regeneration fails loudly
  * at startup instead of drawing a broken board.
  */
@@ -38,12 +40,16 @@ export interface Catalog {
   /** Main-path level ids, in play order. */
   readonly mainPath: readonly string[];
   readonly reserve: readonly PolicyLevel[];
-  /** Every playable level (main path and reserve), for the policy. */
+  /** Every playable level (main path, reserve and daily), for the policy and the event log. */
   readonly levels: ReadonlyMap<string, PolicyLevel>;
   /** Main-path ids, for save validation. */
   readonly mainIds: ReadonlySet<string>;
   /** Reserve ids, for save validation. */
   readonly reserveIds: ReadonlySet<string>;
+  /** Daily ids, for save validation: a daily is only ever played as a daily. */
+  readonly dailyIds: ReadonlySet<string>;
+  /** The garden everyone plays on `day`. */
+  dailyFor(day: Day): string;
   has(id: string): boolean;
   level(id: string): Level;
   board(id: string): Board;
@@ -63,6 +69,7 @@ export interface Catalog {
 export interface PackData {
   readonly launch: unknown;
   readonly reserve: unknown;
+  readonly daily: unknown;
   readonly manifest: unknown;
 }
 
@@ -124,6 +131,14 @@ export function createCatalog(data: PackData, chapterIds: readonly string[]): Ca
     parsed.set(l.id, l);
   }
 
+  const dailyLevels = levelsOf(data.daily, 'daily').map((raw) => parseLevel(raw));
+  if (dailyLevels.length === 0) throw new CatalogError('daily pack is empty');
+  for (const l of dailyLevels) {
+    if (parsed.has(l.id)) throw new CatalogError(`level id ${l.id} appears twice`);
+    parsed.set(l.id, l);
+  }
+  const daily = dailyLevels.map((l) => l.id);
+
   const levels = new Map<string, PolicyLevel>();
   for (const l of parsed.values()) levels.set(l.id, policyLevel(l));
   const reserve = reserveLevels.map((l) => levels.get(l.id)!);
@@ -155,6 +170,8 @@ export function createCatalog(data: PackData, chapterIds: readonly string[]): Ca
     levels,
     mainIds: wanted,
     reserveIds: new Set(reserve.map((l) => l.id)),
+    dailyIds: new Set(daily),
+    dailyFor: (day) => daily[dailyIndex(day, daily.length)]!,
     has: (id) => parsed.has(id),
     level,
     board,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildBoard, combine, grade, PLAYER_CONFIG, rampRoles, simSteps, simulate, simulateWithPolicy, type PlayerProfile, type SimLevel, type SimStep,
+  buildBoard, combine, grade, PLAYER_CONFIG, rampRoles, simHintGroup, simSteps, tileKey, simulate, simulateWithPolicy, type PlayerProfile, type SimLevel, type SimStep,
 } from '../src/index.ts';
 
 const step = (tier: number, width = 3) => ({ tier, width });
@@ -21,7 +21,28 @@ describe('hints that rule out (simulated)', () => {
 
   it('carries each step\'s value and technique plus reason cells from the grader', () => {
     const board = buildBoard({ id: 'r', w: 4, h: 1, mask: ['####'], bushes: [[0, 3, 1]] });
-    expect(simSteps(grade(board), board)[0]).toEqual({ tier: 1, width: 1, value: 'firefly', group: 'T1-needs-all:3' });
+    expect(simSteps(grade(board), board)[0]).toEqual({ tier: 1, width: 1, value: 'firefly', group: 'T1-needs-all:3', cell: 2 });
+  });
+
+  it('a tile only the hint rules out is never worked out, but the hint crosses it before it points', () => {
+    const only: SimStep = { tier: 5, width: 3, value: 'empty', group: 'h', hintOnly: true };
+    const fly: SimStep = { tier: 4, width: 3, value: 'firefly', group: 'f' };
+    const easy: SimStep = { tier: 1, width: 3, value: 'firefly', group: 'e' };
+    // A beyond-skill hint-only tile in front of an easy firefly: nobody gets stuck on it.
+    const o = simulate(lone([only, only, easy]), profile({ skill: 1, patience: 1e9 }), rich, 400, 5).levels[0]!;
+    expect(o.hintedPlays).toBe(0);
+    // Stuck on the firefly: hint 1 crosses the tile the trace never decided, hint 2 points.
+    expect(hintsOf(lone([{ ...only, tier: 1 }, fly]), 21)).toBe(2);
+  });
+
+  it('a tile a hint crossed stays crossed by tile: the trace deciding it later is not crossed again', () => {
+    const fly: SimStep = { tier: 4, width: 3, value: 'firefly', group: 'f', cell: 9 };
+    const tile = (cell: number, hintOnly: boolean): SimStep => ({ tier: 1, width: 4, value: 'empty', group: 'h', cell, ...(hintOnly ? { hintOnly } : {}) });
+    const steps = [tile(1, true), tile(2, true), fly, tile(1, false), tile(2, false), { ...fly, cell: 8 }];
+    // Fresh, a hint crosses each tile once (the first step for it), never 1 and 2 twice.
+    expect(simHintGroup(steps, 2, new Set(), 4)).toEqual([0, 1]);
+    // Once tiles 1 and 2 are crossed, the trace's later steps for them are not open: the hint points.
+    expect(simHintGroup(steps, 5, new Set([tileKey(steps[0]!, 0), tileKey(steps[1]!, 1)]), 4)).toEqual([]);
   });
 
   it('a hint re-finds empty steps the player had worked out: stuck on the firefly after them takes three hints', () => {

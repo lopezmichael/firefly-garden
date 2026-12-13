@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bandFor, fitBoard, flightPath, HILLS, hillsFor, HOME_FIT, HOME_SCENE, homeFit, keepOrTurn, MAP_FIELD, mapFieldHeight, mapLayout, MIN_TAP, orientFor, segmentPoints, releasePath } from '../src/view/layout.ts';
-import type { HomeFit } from '../src/view/layout.ts';
+import { buildBoard, parseLevel } from '@firefly/core';
+import { bandFor, fitBoard, flightPath, gardenRuns, HILLS, hillsFor, keepOrTurn, MIN_TAP, orientFor, releasePath } from '../src/view/layout.ts';
 
 describe('layout bands follow the screen shape', () => {
   it.each([
@@ -97,49 +97,6 @@ describe('hills sit behind the status card', () => {
   });
 });
 
-describe('the garden map path', () => {
-  const m = mapLayout(4, 390, 260, 640);
-
-  it('puts one stop per chapter plus the teaser, top to bottom, inside the width', () => {
-    expect(m.stops).toHaveLength(4);
-    expect(m.stops[0]!.y).toBe(260);
-    expect(m.stops[3]!.y).toBe(640);
-    for (let i = 1; i < 4; i++) expect(m.stops[i]!.y).toBeGreaterThan(m.stops[i - 1]!.y);
-    for (const p of m.stops) {
-      expect(p.x).toBeGreaterThan(40);
-      expect(p.x).toBeLessThan(350);
-    }
-  });
-
-  it('a field of the least height keeps any number of stops far enough apart for their labels', () => {
-    for (const n of [2, 4, 6, 11]) {
-      const h = mapFieldHeight(n);
-      const s = mapLayout(n, 320, MAP_FIELD.top, h - MAP_FIELD.bottom).stops;
-      for (let i = 1; i < n; i++) expect(s[i]!.y - s[i - 1]!.y).toBeGreaterThanOrEqual(MAP_FIELD.minStep);
-    }
-    // The four-stop field (three chapters and the teaser) still fits the old 360px floor.
-    expect(mapFieldHeight(4)).toBeLessThanOrEqual(360);
-  });
-
-  it('zig-zags, with each label on the open side', () => {
-    expect(m.labelRight).toEqual([true, false, true, false]);
-    expect(m.stops[0]!.x).toBeLessThan(195);
-    expect(m.stops[1]!.x).toBeGreaterThan(195);
-  });
-
-  it('joins every stop to the next, and the flight runs exactly from one stop to the next', () => {
-    expect(m.segments).toHaveLength(3);
-    m.segments.forEach((s, i) => {
-      expect(s.from).toEqual(m.stops[i]);
-      expect(s.to).toEqual(m.stops[i + 1]);
-      const pts = segmentPoints(s);
-      expect(pts[0]).toEqual(s.from);
-      expect(pts.at(-1)!.x).toBeCloseTo(s.to.x, 9);
-      expect(pts.at(-1)!.y).toBeCloseTo(s.to.y, 9);
-    });
-  });
-});
-
 describe('a released firefly flies to the progress track', () => {
   const from = { x: 200, y: 500 }, to = { x: 120, y: 40 };
 
@@ -166,51 +123,20 @@ describe('a released firefly flies to the progress track', () => {
   });
 });
 
-describe('the home scene fit', () => {
-  const shown = (f: HomeFit, vh: number) => (Math.min(vh, f.y + f.h) - Math.max(0, f.y)) / f.k;
-  it.each([
-    ['phone', 390, 844], ['small phone', 320, 568], ['iPhone SE', 375, 667], ['big phone', 430, 932], ['narrow Android', 360, 800],
-  ] as const)('%s: covered edge to edge, scale kept, most of the scene shown', (_n, vw, vh) => {
-    const f = homeFit(vw, vh);
-    expect(f.column).toBe(false);
-    expect(f.x).toBeLessThanOrEqual(0);
-    expect(f.x + f.w).toBeGreaterThanOrEqual(vw - 1e-9);
-    expect(f.chrome).toEqual({ x: 0, w: vw });
-    expect(f.y).toBeLessThanOrEqual(0);
-    expect(f.y + f.h).toBeGreaterThanOrEqual(vh - 1e-9);
-    expect(f.w / f.h).toBeCloseTo(HOME_SCENE.w / HOME_SCENE.h, 9);
-    expect(shown(f, vh)).toBeGreaterThanOrEqual(HOME_SCENE.h * HOME_FIT.minShown - 1e-9);
+
+describe('the solve halo follows the garden', () => {
+  const level = (mask: string[]) => buildBoard(parseLevel({ id: 't', w: mask[0]!.length, h: mask.length, mask, bushes: [] }));
+  it('is one rectangle exactly the size of the tiles on a full board', () => {
+    expect(gardenRuns(level(['###', '###']), 'identity', 3, 2, 10, 2, 5)).toEqual([[5, 5, 34, 22]]);
   });
 
-  it('crops a wide phone mostly from the foreground, keeping the sky and Pip', () => {
-    const f = homeFit(375, 667);
-    const top = -f.y, bottom = f.y + f.h - 667;
-    expect(top).toBeGreaterThan(0);
-    expect(top / (top + bottom)).toBeCloseTo(HOME_FIT.topShare, 9);
-    expect(f.y + 232 * f.k).toBeGreaterThan(150); // Pip stays well below the title
-  });
-
-  it.each([['desktop', 1280, 720], ['iPad', 820, 1180]] as const)('%s: the whole scene as a centred column, the chrome at least its minimum width', (_n, vw, vh) => {
-    const f = homeFit(vw, vh);
-    expect(f.column).toBe(true);
-    expect(f.split).toBe(false);
-    expect(f.h).toBe(vh);
-    expect(f.x).toBeCloseTo((vw - f.w) / 2, 9);
-    expect(f.chrome.w).toBeGreaterThanOrEqual(Math.min(HOME_FIT.chromeMin, f.w));
-    expect(f.chrome.x + f.chrome.w / 2).toBeCloseTo(vw / 2, 9);
-    expect(f.text).toBeGreaterThanOrEqual(HOME_FIT.textScale[0]);
-    expect(f.text).toBeLessThanOrEqual(HOME_FIT.textScale[1]);
-  });
-
-  it.each([['phone landscape', 844, 390], ['small landscape', 640, 360], ['portal frame', 800, 450]] as const)('%s: the scene beside a panel, nothing overlapping or off screen', (_n, vw, vh) => {
-    const f = homeFit(vw, vh);
-    expect(f.split).toBe(true);
-    expect(f.x).toBeGreaterThanOrEqual(0);
-    expect(f.chrome.x).toBeGreaterThanOrEqual(f.x + f.w);
-    expect(f.chrome.x + f.chrome.w).toBeLessThanOrEqual(vw);
-    expect(f.chrome.w).toBeGreaterThanOrEqual(300);
-    // The band with the arch, Pip and the friends fills the height.
-    expect(f.y + HOME_FIT.splitWindow[0] * f.k).toBeCloseTo(0, 9);
-    expect(f.y + HOME_FIT.splitWindow[1] * f.k).toBeCloseTo(vh, 9);
+  it('covers only the garden on a shaped board, rows meeting across the gap', () => {
+    // An L: the top row's right cell is outside the garden.
+    const runs = gardenRuns(level(['##.', '###']), 'identity', 3, 2, 10, 2, 0);
+    expect(runs).toEqual([[0, 0, 23, 11], [0, 11, 34, 11]]);
+    // Nothing covers the missing cell (x 24 to 34, y 0 to 10).
+    const covers = (x: number, y: number) => runs.some(([rx, ry, w, h]) => x >= rx && x < rx + w && y >= ry && y < ry + h);
+    expect(covers(29, 5)).toBe(false);
+    expect(covers(5, 5) && covers(29, 16) && covers(5, 11)).toBe(true);
   });
 });

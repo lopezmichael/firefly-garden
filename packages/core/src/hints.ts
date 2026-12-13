@@ -41,6 +41,8 @@ export type Hint =
   | {
       readonly kind: 'point';
       readonly technique: TechniqueId | null;
+      /** Which pieces it is about, so the card's heading words it the same way (`bush` for tiles). */
+      readonly pieces: Pieces;
       readonly reason: string;
       readonly because: readonly number[];
       readonly target: number;
@@ -52,6 +54,8 @@ export type Hint =
 export interface CrossPart {
   readonly cells: readonly number[];
   readonly technique: TechniqueId;
+  /** Which pieces its reason is about (`piecesOf`). */
+  readonly pieces: Pieces;
   readonly reason: string;
   readonly because: readonly number[];
 }
@@ -85,7 +89,7 @@ export interface HintOptions {
  * Each is said about the ringed bush or tile; the firefly itself is left to the player.
  */
 export const HINT_REASONS: Readonly<Record<TechniqueId, string>> = {
-  'T1-needs-all': 'This bush needs a firefly in every open spot around it.',
+  'T1-needs-all': 'This bush needs a firefly on every open tile around it, diagonals too.',
   'T1-satisfied': 'This bush already has all its fireflies.',
   'T2-one-source': 'This dark tile can only be lit from one spot. Which?',
   'T2-bush-room': 'Every way to fit this bush’s fireflies shares a spot. Which?',
@@ -117,24 +121,92 @@ export const RULE_OUT_REASONS: Readonly<Record<TechniqueId, string>> = {
 export const ZERO_BUSH_REASON = 'This bush wants no fireflies, so none go around it.';
 
 /**
- * The reason a group of `count` crossed tiles shows. `board` and `because` let a bush
- * that wants none say so (`ZERO_BUSH_REASON`).
+ * Which numbered pieces a line is about: bushes, mushrooms, or both (`mixed`: a bush and a
+ * mushroom ringed together, or the count line on a garden with mushrooms). A mushroom counts only
+ * its four side tiles, so its lines say so where a bush's say "diagonals too".
  */
-export function ruleOutReason(technique: TechniqueId, count: number, board?: Board, because?: readonly number[]): string {
-  const bush = because?.[0];
-  if (technique === 'T1-satisfied' && board && bush !== undefined && board.clue[bush] === 0) return ZERO_BUSH_REASON;
-  return RULE_OUT_REASONS[technique].replace('{tiles}', count === 1 ? 'this tile' : 'these tiles');
+export type Pieces = 'bush' | 'mushroom' | 'mixed';
+
+/** Whether a garden has mushrooms. */
+export function hasMushrooms(board: Pick<Board, 'kind' | 'numbered'>): boolean {
+  return board.numbered.some((c) => board.kind[c] === 'mushroom');
+}
+
+/** The pieces a step's line is about: the ringed pieces, or for the count line, the garden's. */
+export function piecesOf(board: Pick<Board, 'kind' | 'numbered'>, technique: TechniqueId, because: readonly number[]): Pieces {
+  if (technique === 'T3-count-bound') return hasMushrooms(board) ? 'mixed' : 'bush';
+  const kinds = new Set(because.map((c) => board.kind[c]));
+  return kinds.has('mushroom') ? (kinds.has('bush') ? 'mixed' : 'mushroom') : 'bush';
+}
+
+/**
+ * The pointing lines worded for mushrooms or for both pieces; every other line (and every line
+ * about a bush) is `HINT_REASONS`'. A mixed ring only ever comes from two pieces read together.
+ */
+export const HINT_BY_PIECES: Readonly<Record<Exclude<Pieces, 'bush'>, Partial<Record<TechniqueId, string>>>> = {
+  mushroom: {
+    'T1-needs-all': 'This mushroom needs a firefly on each open side tile, not diagonals.',
+    'T1-satisfied': 'This mushroom already has all its fireflies.',
+    'T2-bush-room': 'Every way to fit this mushroom’s fireflies shares a spot. Which?',
+    'T3-overlap': 'These two mushrooms share side tiles. Together they pin down a spot.',
+  },
+  mixed: {
+    'T3-overlap': 'This bush and this mushroom share tiles. Together they pin down a spot.',
+    'T3-count-bound': 'Dark tiles, bushes and mushrooms still waiting use every firefly left.',
+  },
+};
+
+/** The crossing lines worded for mushrooms or for both pieces (else `RULE_OUT_REASONS`'). */
+export const RULE_OUT_BY_PIECES: Readonly<Record<Exclude<Pieces, 'bush'>, Partial<Record<TechniqueId, string>>>> = {
+  mushroom: {
+    'T1-satisfied': 'This mushroom has all its fireflies, so none go on its side tiles.',
+    'T2-bush-room': 'However this mushroom’s fireflies fit, they never use {tiles}.',
+    'T3-overlap': 'Together these two mushrooms’ numbers leave no firefly for {tiles}.',
+    'T1-needs-all': 'This mushroom needs its open side tiles, so {tiles} can’t hold one.',
+  },
+  mixed: {
+    'T3-overlap': 'This bush’s and mushroom’s numbers together leave none for {tiles}.',
+    'T3-count-bound': 'Dark tiles, bushes and mushrooms still waiting use every firefly left.',
+  },
+};
+export const ZERO_MUSHROOM_REASON = 'This mushroom wants no fireflies, so none go on its side tiles.';
+
+/** What to look for when a hint points, in the words of the pieces it is about. */
+export function pointReason(technique: TechniqueId, pieces: Pieces): string {
+  return (pieces === 'bush' ? undefined : HINT_BY_PIECES[pieces][technique]) ?? HINT_REASONS[technique];
+}
+
+/**
+ * The reason a group of `count` crossed tiles shows, in the words of `pieces` (bushes when left
+ * out). A piece that wants none says so (`ZERO_BUSH_REASON`, `ZERO_MUSHROOM_REASON`): `board` and
+ * `because` find it.
+ */
+export function ruleOutReason(technique: TechniqueId, count: number, pieces: Pieces = 'bush', board?: Board, because?: readonly number[]): string {
+  const piece = because?.[0];
+  if (technique === 'T1-satisfied' && board && piece !== undefined && board.clue[piece] === 0) {
+    return board.kind[piece] === 'mushroom' ? ZERO_MUSHROOM_REASON : ZERO_BUSH_REASON;
+  }
+  const line = (pieces === 'bush' ? undefined : RULE_OUT_BY_PIECES[pieces][technique]) ?? RULE_OUT_REASONS[technique];
+  return line.replace('{tiles}', count === 1 ? 'this tile' : 'these tiles');
+}
+
+/** A crossing part as a hint shows it: its pieces and its words, from its technique and reason cells. */
+export function crossPart(board: Board, cells: readonly number[], technique: TechniqueId, because: readonly number[]): CrossPart {
+  const pieces = piecesOf(board, technique, because);
+  return { cells, technique, pieces, reason: ruleOutReason(technique, cells.length, pieces, board, because), because };
 }
 
 export const REMOVE_REASONS = {
   conflict: 'This firefly can see another one.',
   overfull: 'This firefly gives a bush too many.',
+  overfullMushroom: 'This firefly gives a mushroom too many.',
   wrong: 'This firefly can\'t be part of the answer.',
 } as const;
 
 /** The grader is stuck from here (never seen on a shipped level): point near a missing answer firefly. */
 export const STUCK_REASONS = {
   bush: 'A firefly belongs somewhere around this bush.',
+  mushroom: 'A firefly belongs on one of this mushroom’s side tiles.',
   row: 'A firefly belongs somewhere along these tiles.',
 } as const;
 
@@ -183,9 +255,14 @@ export function hint(
     const conflicts = new Set(ev.conflicts);
     const conflicting = wrong.find((c) => conflicts.has(c));
     if (conflicting !== undefined) return { kind: 'remove', cell: conflicting, reason: REMOVE_REASONS.conflict };
-    const crowded = new Set(ev.bushes.filter((b) => b.state === 'over').flatMap((b) => board.around[b.cell]!));
-    const overfilling = wrong.find((c) => crowded.has(c));
-    if (overfilling !== undefined) return { kind: 'remove', cell: overfilling, reason: REMOVE_REASONS.overfull };
+    const over = ev.bushes.filter((b) => b.state === 'over');
+    const crowded = (c: number) => over.filter((b) => board.around[b.cell]!.includes(c));
+    const overfilling = wrong.find((c) => crowded(c).length > 0);
+    if (overfilling !== undefined) {
+      // Only mushrooms crowded: the mushroom's words (a bush's otherwise).
+      const mushroom = crowded(overfilling).every((b) => board.kind[b.cell] === 'mushroom');
+      return { kind: 'remove', cell: overfilling, reason: mushroom ? REMOVE_REASONS.overfullMushroom : REMOVE_REASONS.overfull };
+    }
     return { kind: 'remove', cell: wrong[0]!, reason: REMOVE_REASONS.wrong };
   }
   if (ev.solved) return { kind: 'none' };
@@ -214,12 +291,15 @@ export function hint(
     // A tile boxed in on all sides (no rays) can only light itself: ringing it gives nothing away.
     const own = board.rays[first.cell]!.length > 0
       && (first.because.length === 0 || (first.because.length === 1 && first.because[0] === first.cell));
-    if (!own) return { kind: 'point', technique: first.technique, reason: HINT_REASONS[first.technique], because: [...first.because], target: first.cell };
+    if (!own) {
+      const pieces = piecesOf(board, first.technique, first.because);
+      return { kind: 'point', technique: first.technique, pieces, reason: pointReason(first.technique, pieces), because: [...first.because], target: first.cell };
+    }
     // The step's reason is the firefly's own tile (lookahead, or a dark tile that only it can
     // light): ringing it alone would all but place the firefly, so ring its row and column.
     const because = [first.cell, ...board.rays[first.cell]!].sort((a, b) => a - b);
     const reason = first.technique === 'T4-lookahead' || first.technique === 'T5-trial' ? HINT_REASONS[first.technique] : STUCK_REASONS.row;
-    return { kind: 'point', technique: first.technique, reason, because, target: first.cell };
+    return { kind: 'point', technique: first.technique, pieces: 'bush', reason, because, target: first.cell };
   }
   return stuckPoint(board, answer, on);
 }
@@ -233,10 +313,7 @@ function crossParts(board: Board, steps: readonly Step[]): CrossPart[] {
     if (last && prev && prev.technique === st.technique && prev.because.join(',') === st.because.join(',')) last.push(st);
     else runs.push([st]);
   }
-  return runs.map((run) => {
-    const { technique, because } = run[0]!;
-    return { cells: run.map((st) => st.cell), technique, reason: ruleOutReason(technique, run.length, board, because), because: [...because] };
-  });
+  return runs.map((run) => crossPart(board, run.map((st) => st.cell), run[0]!.technique, [...run[0]!.because]));
 }
 
 /**
@@ -248,10 +325,13 @@ function stuckPoint(board: Board, answer: ReadonlySet<number>, on: ReadonlySet<n
   const target = [...answer].filter((c) => !on.has(c) && !board.lantern[c]).sort((a, b) => a - b)[0];
   if (target === undefined) return { kind: 'none' }; // unreachable: all answer cells on and nothing wrong is solved
   const bush = board.numbered.find((b) => board.around[b]!.includes(target));
-  if (bush !== undefined) return { kind: 'point', technique: null, reason: STUCK_REASONS.bush, because: [bush], target };
+  if (bush !== undefined) {
+    const mushroom = board.kind[bush] === 'mushroom';
+    return { kind: 'point', technique: null, pieces: mushroom ? 'mushroom' : 'bush', reason: mushroom ? STUCK_REASONS.mushroom : STUCK_REASONS.bush, because: [bush], target };
+  }
   const row = Math.floor(target / board.w);
   const run = [target, ...board.rays[target]!.filter((c) => Math.floor(c / board.w) === row)].sort((a, b) => a - b);
-  return { kind: 'point', technique: null, reason: STUCK_REASONS.row, because: run, target };
+  return { kind: 'point', technique: null, pieces: 'bush', reason: STUCK_REASONS.row, because: run, target };
 }
 
 /**

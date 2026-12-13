@@ -195,7 +195,7 @@ export function launchPlan(): ChapterPlan[] {
   return plans;
 }
 
-/** Short, twist-free levels for warm-ups and breathers (and the daily pool later). */
+/** Short, twist-free levels for warm-ups and breathers. */
 export function reservePlan(): GenSpec[] {
   const out: GenSpec[] = [];
   for (let i = 0; i < 330; i++) {
@@ -205,6 +205,27 @@ export function reservePlan(): GenSpec[] {
       id: `x-${String(i).padStart(3, '0')}`, seed: 7_000_000 + i * 11, w, h: w,
       bushDensity: 0.14 + r(2) * 0.08, hide: r(3) < 0.4 ? 'max' : 'none', maxTier: 3, targetTiers: [1, 3],
       maxSeconds: 120, area: 'reserve',
+    });
+  }
+  return out;
+}
+
+/** How many gardens the daily pack holds: one for each day of a leap year (return-coins plan, 3). */
+export const DAILY_SIZE = 366;
+
+/**
+ * Candidates for the daily pack: short, twist-free gardens, Easy to Hard (tiers 1 to 3, up to 2:00),
+ * 5x5 to 7x7. More candidates than gardens, as some don't generate or repeat an earlier one.
+ */
+export function dailyPlan(): GenSpec[] {
+  const out: GenSpec[] = [];
+  for (let i = 0; i < 520; i++) {
+    const r = (salt: number) => hash01(919_000 + i, salt);
+    const w = 5 + Math.floor(r(1) * 3);
+    out.push({
+      id: `d-${String(i).padStart(3, '0')}`, seed: 9_100_000 + i * 13, w, h: w,
+      bushDensity: 0.14 + r(2) * 0.08, hide: r(3) < 0.4 ? 'max' : 'none', maxTier: 3, targetTiers: [1, 3],
+      maxSeconds: 120, area: 'daily',
     });
   }
   return out;

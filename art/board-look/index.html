@@ -1,0 +1,31 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Board look options</title>
+<style>
+:root{
+  /* Mock colours: the island's Rose Bed palette (garden-worlds.md section 6), plus a night lawn and a
+     lit lawn for the board's two tile states, and a mushroom cap like the cottage's. */
+  --mock-outline:#3b2745; --mock-grass:#86b89a; --mock-grass-alt:#7cb092;
+  --mock-night-grass:#3a5a5c; --mock-night-grass-alt:#355355;
+  --mock-lit:#f6dd9e; --mock-lit-alt:#f1d592;
+  --mock-stone:#e3b796; --mock-stone-lo:#a8746f; --mock-path:#efe2cc;
+  --mock-kerb:#f0d6bd; --mock-kerb-lo:#c4928a; --mock-soil:#5a3d44;
+  --mock-leaf:#6fae8c; --mock-leaf-lo:#4e8a72; --mock-leaf-deep:#3f7a63; --mock-leaf-deep-lo:#2f5f4f;
+  --mock-bloom1:#f4a3b8; --mock-bloom2:#f7c1cd; --mock-bloom3:#e98aa3;
+  --mock-cap:#c9505e; --mock-cap-lo:#a63f50; --mock-stem:#f3e6d0; --mock-dry:#8e8a84; --mock-dry-lo:#5a5550;
+  --mock-shadow:#20182e;
+  --mock-plinth1:#c99a82; --mock-plinth1-lo:#8f6170; --mock-plinth2:#a57a79; --mock-plinth2-lo:#74506a;
+  --mock-plinth3:#82606f; --mock-plinth3-lo:#5b4061;
+}
+body{margin:0;background:var(--ff-night);color:var(--ff-paper);font:15px/1.45 Figtree,system-ui,sans-serif;width:1640px;padding:32px 40px;box-sizing:border-box}
+h1{font:400 30px 'Young Serif',serif;margin:0 0 4px} h2{font:400 21px 'Young Serif',serif;margin:28px 0 6px}
+.lede{color:var(--ff-paper-quiet);margin:0 0 8px;max-width:1300px}
+.boards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;align-items:start}
+.take{background:#ffffff0d;border-radius:14px;padding:14px 18px}
+.take h3{margin:0 0 2px;font-size:17px} .take p{margin:0 0 10px;color:var(--ff-paper-quiet);font-size:13.5px;min-height:80px}
+.row{display:flex;gap:18px;align-items:flex-end;margin:8px 0}
+.label{width:170px;color:var(--ff-paper-quiet);font-size:14px;align-self:center}
+figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+figcaption{font-size:13px;color:var(--ff-paper-quiet);text-align:center;max-width:260px}
+.small{gap:26px}
+</style></head>
+<body><div id="app"></div><script type="module" src="./sheet.ts"></script></body></html>

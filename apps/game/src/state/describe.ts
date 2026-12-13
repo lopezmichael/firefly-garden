@@ -17,7 +17,8 @@ export function describeCell(
     const b = ev.bushes.find((s) => s.cell === cell);
     if (!b) return `${where}: ${name}`;
     const state = b.state === 'met' ? 'done' : b.state === 'over' ? 'too many' : `${b.have} so far`;
-    return `${where}: ${name} wants ${b.want}, ${state}`;
+    // A mushroom counts only its side tiles: said, as its plume shows it.
+    return `${where}: ${name} wants ${b.want}${kind === 'mushroom' ? ' on its side tiles' : ''}, ${state}`;
   }
   const has = ev.fireflies.includes(cell);
   if (has) {

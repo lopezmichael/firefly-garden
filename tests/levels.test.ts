@@ -119,4 +119,13 @@ describe('committed levels', () => {
     const over = first!.levels.filter((id) => (byId.get(id)?.tier ?? 99) > 2);
     expect(over).toEqual([]);
   });
+
+  it('the daily pack holds 366 short, twist-free gardens, Easy to Hard, in day order', () => {
+    const json = JSON.parse(readFileSync(join(DIR, 'daily.json'), 'utf8')) as { levels: unknown[] };
+    const daily = json.levels.map((l) => parseLevel(l));
+    expect(daily.map((l) => l.id)).toEqual(Array.from({ length: 366 }, (_, i) => `d-${String(i).padStart(3, '0')}`));
+    const off = daily.filter((l) => Object.values(l.twists ?? {}).some((v) => Array.isArray(v) && v.length > 0)
+      || (l.tier ?? 99) > 3 || seconds(l) > 120).map((l) => l.id);
+    expect(off).toEqual([]);
+  });
 });

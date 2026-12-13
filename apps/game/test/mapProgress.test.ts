@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { unlockToShow } from '../src/state/mapProgress.ts';
+import { areaInPlay, unlockToShow } from '../src/state/mapProgress.ts';
 
 const chapters = (finished: number) => ['c1', 'c2', 'c3'].map((id, i) => ({ id, finished: i < finished }));
 
@@ -38,5 +38,26 @@ describe('the map plays the unlock flight once per newly finished chapter', () =
     expect(m.from).toBeNull();
     expect(m.seen.has('c1')).toBe(false);
     expect(unlockToShow(chapters(1), m.seen).from).toBe(0);
+  });
+});
+
+describe('the island the home shows (areaInPlay)', () => {
+  const areas = (finished: number) => [['c1', 'Rose Bed'], ['c2', 'Rose Bed'], ['c3', 'Orchard'], ['c4', 'Orchard']]
+    .map(([id, area], i) => ({ id: id!, area: area!, finished: i < finished }));
+
+  it('is the next chapter\'s area', () => {
+    expect(areaInPlay(areas(0), new Set())).toBe('Rose Bed');
+    expect(areaInPlay(areas(1), new Set())).toBe('Rose Bed');
+    expect(areaInPlay(areas(3), new Set(['Rose Bed']))).toBe('Orchard');
+  });
+
+  it('stays on an area just finished until its flight on has been seen', () => {
+    expect(areaInPlay(areas(2), new Set())).toBe('Rose Bed');
+    expect(areaInPlay(areas(2), new Set(['Rose Bed']))).toBe('Orchard');
+  });
+
+  it('is the last area once every chapter is finished, and none without chapters', () => {
+    expect(areaInPlay(areas(4), new Set())).toBe('Orchard');
+    expect(areaInPlay([], new Set())).toBeNull();
   });
 });

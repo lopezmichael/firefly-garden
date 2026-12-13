@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { cellCoord, createRng } from '@firefly/core';
 import { PLAYED_CHAPTERS } from '../src/build.ts';
 import { createCatalog } from '../src/state/catalog.ts';
-import { DEFAULT_SETTINGS, MAX_COINS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, SAVE_VERSION, serializeSave } from '../src/state/save.ts';
+import { DEFAULT_SETTINGS, MAX_COINS, MAX_PARKED, MAX_SAVE_CHARS, newInstallId, parseSave, plantOpen, SAVE_VERSION, serializeSave, worldFinished } from '../src/state/save.ts';
+import { ORCHARD, ROSE_BED } from '../src/state/island/catalog.ts';
 import type { SaveData } from '../src/state/save.ts';
 import { TIP_IDS } from '../src/state/teach.ts';
 import { Play } from '../src/state/play.ts';
@@ -13,7 +14,7 @@ import { MAX_BANKED_HINTS } from '../src/state/wallet.ts';
 
 const LEVELS = join(import.meta.dirname, '../../../levels');
 const read = (f: string): unknown => JSON.parse(readFileSync(join(LEVELS, f), 'utf8'));
-const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), manifest: read('manifest.json') }, PLAYED_CHAPTERS);
+const catalog = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') }, PLAYED_CHAPTERS);
 const NOW = Date.UTC(2026, 10, 12, 18);
 const INSTALL = '0123456789abcdef0123456789abcdef';
 const id = catalog.mainPath[4]!;
@@ -24,6 +25,8 @@ const wrong = board.paths.find((c) => !catalog.solution(id).has(c))!;
 /** Non-answer path tiles (hint X candidates) and a bush, for the X mark checks. */
 const outside = board.paths.filter((c) => !catalog.solution(id).has(c) && !board.lantern[c]);
 const bush = board.numbered[0]!;
+
+const daily = catalog.dailyFor('2026-12-10');
 
 function good(): SaveData {
   return {
@@ -37,9 +40,17 @@ function good(): SaveData {
       marks: [outside[2]!],
       seconds: 12, placements: 3, undos: 1, restarts: 0, hints: 1, priorHints: 2 },
     parked: [],
-    settings: { sound: false, motion: 'off' },
+    settings: { sound: false, motion: 'off', vibration: false },
     tips: new Set(['cross']),
     mapSeen: new Set(),
+    worldsSeen: new Set(),
+    leaves: new Set(catalog.mainPath.slice(0, 2)),
+    giftDay: '2026-12-10',
+    dailyDone: '2026-12-09',
+    daily: { levelId: daily, key: catalog.levelKey(daily), reason: 'daily', placed: [catalog.board(daily).paths.find((c) => catalog.solution(daily).has(c) && !catalog.board(daily).lantern[c])!],
+      locked: [], crossed: [], marks: [], seconds: 40, placements: 2, undos: 0, restarts: 0, hints: 0, priorHints: 0 },
+    dailyDay: '2026-12-10',
+    planted: new Map([['rose-bed', new Map([['path', 'gravel'], ['tree-1', 'round']])], ['orchard', new Map([['row-1', 'plum'], ['well', 'stone']])]]),
   };
 }
 
@@ -60,6 +71,81 @@ describe('one-time tips', () => {
   it('default to none when missing or malformed (older saves have no tips)', () => {
     expect(parseSave(tamper((o) => { delete o.tips; }), catalog, NOW, fresh).data!.tips.size).toBe(0);
     expect(parseSave(tamper((o) => { o.tips = 'cross'; }), catalog, NOW, fresh).data!.tips.size).toBe(0);
+  });
+});
+
+describe('planted pieces', () => {
+  it('a save from before planting has none (null): the game seeds it, and nothing is a problem', () => {
+    const { data, problems } = parseSave(tamper((o) => { delete o.planted; }), catalog, NOW, fresh);
+    expect(problems).toEqual([]);
+    expect(data!.planted).toBeNull();
+    // Written back, a null planting stays absent.
+    expect(JSON.parse(serializeSave({ ...good(), planted: null }, catalog))).not.toHaveProperty('planted');
+  });
+
+  it('keeps each island\'s planting, written back as it was read', () => {
+    const { data, problems } = parseSave(serializeSave(good(), catalog), catalog, NOW, fresh);
+    expect(problems).toEqual([]);
+    expect(data!.planted).toEqual(good().planted);
+    expect(JSON.parse(serializeSave(good(), catalog)).planted).toEqual({ 'rose-bed': { path: 'gravel', 'tree-1': 'round' }, orchard: { well: 'stone', 'row-1': 'plum' } });
+  });
+
+  it('migrates a save from before the Orchard: its flat planting is the Rose Bed\'s', () => {
+    // Only four of chapter 1's gardens are solved, yet the chapter 4 tree stays planted (paid for, never taken back).
+    const { data, problems } = parseSave(tamper((o) => { o.planted = { path: 'gravel', 'tree-4': 'round', 'bed-1': 'lava', moat: 'deep' }; }), catalog, NOW, fresh);
+    expect([...data!.planted!.keys()]).toEqual(['rose-bed']);
+    expect([...data!.planted!.get('rose-bed')!]).toEqual([['path', 'gravel'], ['tree-4', 'round']]);
+    expect(problems).toEqual(expect.arrayContaining(['planted.bed-1: not one of its looks; dropped', 'planted: dropped 1 unknown spots']));
+    // One broken entry in an old save drops that entry alone, not the whole planting.
+    const broken = parseSave(tamper((o) => { o.planted = { path: 'gravel', 'tree-1': 5, 'bed-1': ['x'] }; }), catalog, NOW, fresh);
+    expect([...broken.data!.planted!.get('rose-bed')!]).toEqual([['path', 'gravel']]);
+    // An old save that had planted nothing yet plants nothing (and is not seeded again).
+    expect(parseSave(tamper((o) => { o.planted = {}; }), catalog, NOW, fresh).data!.planted!.size).toBe(0);
+  });
+
+  it('checks each island against its own spots and catalog: another island\'s spot, a look it lacks, an unknown island', () => {
+    const { data, problems } = parseSave(tamper((o) => {
+      o.planted = { 'rose-bed': { path: 'gravel', well: 'stone' }, orchard: { well: 'stone', path: 'gravel', 'row-1': 'roses', lamps: 'round' }, atlantis: { path: 'gravel' }, '???': {} };
+    }), catalog, NOW, fresh);
+    expect([...data!.planted!.get('rose-bed')!]).toEqual([['path', 'gravel']]);
+    // The Orchard's lamps stand on its path, which isn't planted (gravel is the Rose Bed's look).
+    expect([...data!.planted!.get('orchard')!]).toEqual([['well', 'stone']]);
+    expect(problems).toEqual(expect.arrayContaining([
+      'planted: dropped 2 unknown islands', 'planted.rose-bed: dropped 1 unknown spots',
+      'planted.orchard.path: not one of its looks; dropped', 'planted.orchard.row-1: not one of its looks; dropped',
+      'planted.orchard.lamps: built on a spot that isn\'t planted; dropped',
+    ]));
+  });
+
+  it('never reads an island through the prototype, nor keeps one that is not an object', () => {
+    const { data, problems } = parseSave(tamper((o) => { o.planted = JSON.parse('{"__proto__": {"path": "gravel"}, "constructor": {}, "orchard": "well", "rose-bed": ["path"]}'); }), catalog, NOW, fresh);
+    expect(data!.planted!.size).toBe(0);
+    expect(problems).toEqual(expect.arrayContaining(['planted: dropped 2 unknown islands', 'planted.orchard is not an object', 'planted.rose-bed is not an object']));
+  });
+
+  it('opens Rose Bed spots by Rose Bed chapters only: finishing an Orchard chapter opens none early', () => {
+    // The Orchard's chapters played too (as they will be once it ships).
+    const ten = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') }, ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10']);
+    const levels = (...ids: string[]) => ten.chapters.filter((c) => ids.includes(c.id)).flatMap((c) => [...c.levels]);
+    const opened = (solved: string[]) => ROSE_BED.filter(plantOpen(ten, new Set(solved), 'Rose Bed')).map((s) => s.chapter);
+    const before = opened(levels('c1'));
+    expect(Math.max(...before)).toBe(2);
+    expect(opened(levels('c1', 'c6', 'c7', 'c8', 'c9', 'c10'))).toEqual(before);
+  });
+
+  it('opens Orchard spots by Orchard chapters: chapter 1\'s from the start, chapter 2\'s once c6 is finished', () => {
+    const ten = createCatalog({ launch: read('launch.json'), reserve: read('reserve.json'), daily: read('daily.json'), manifest: read('manifest.json') }, ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10']);
+    const levels = (...ids: string[]) => ten.chapters.filter((c) => ids.includes(c.id)).flatMap((c) => [...c.levels]);
+    const opened = (solved: string[]) => Math.max(...ORCHARD.filter(plantOpen(ten, new Set(solved), 'Orchard')).map((s) => s.chapter));
+    expect(opened(levels('c1', 'c2', 'c3', 'c4', 'c5'))).toBe(1);
+    expect(opened(levels('c1', 'c2', 'c3', 'c4', 'c5', 'c6'))).toBe(2);
+  });
+
+  it('plants nothing (but keeps the rest of the save) when planted is not an object', () => {
+    const { data, problems } = parseSave(tamper((o) => { o.planted = ['path', 'gravel']; }), catalog, NOW, fresh);
+    expect(data!.planted!.size).toBe(0);
+    expect(data!.coins).toBe(70);
+    expect(problems).toContain('planted is not an object');
   });
 });
 
@@ -105,7 +191,7 @@ describe('save validation (rules.md)', () => {
     const launch = read('launch.json') as { levels: { id: string; twists?: { lanterns?: unknown[] } }[] };
     const lanternLevel = launch.levels.find((l) => (l.twists?.lanterns?.length ?? 0) > 0)!;
     const chapter = manifest.chapters.find((c) => c.levels.includes(lanternLevel.id))!;
-    const cat = createCatalog({ launch, reserve: read('reserve.json'), manifest }, ['c1', chapter.id]);
+    const cat = createCatalog({ launch, reserve: read('reserve.json'), daily: read('daily.json'), manifest }, ['c1', chapter.id]);
     const withLantern = lanternLevel.id;
     const b = cat.board(withLantern);
     const lantern = b.lanterns[0]!;
@@ -195,8 +281,29 @@ describe('save validation (rules.md)', () => {
     expect(parseSave(raw, catalog, NOW, fresh).data!.history).toHaveLength(HISTORY_CAP);
   });
 
+  it('a replay is only ever of a grown garden, and is never parked (an edited save)', () => {
+    const unsolved = parseSave(tamper((o) => { (o.current as Record<string, unknown>).reason = 'replay'; }), catalog, NOW, fresh);
+    expect(unsolved.data!.current).toBeNull();
+    expect(unsolved.problems.join()).toMatch(/replay/);
+    const grown = parseSave(tamper((o) => {
+      (o.current as Record<string, unknown>).reason = 'replay';
+      o.solved = [...(o.solved as string[]), id];
+    }), catalog, NOW, fresh);
+    expect(grown.data!.current?.reason).toBe('replay');
+    const parked = parseSave(tamper((o) => {
+      const c = { ...(o.current as Record<string, unknown>), reason: 'replay' };
+      o.current = null;
+      o.parked = [c];
+    }), catalog, NOW, fresh);
+    expect(parked.data!.parked).toEqual([]);
+  });
+
   it('falls back to default settings field by field', () => {
     expect(parseSave(tamper((o) => { o.settings = { sound: 'yes', motion: 'wild' }; }), catalog, NOW, fresh).data!.settings).toEqual(DEFAULT_SETTINGS);
+    // A save from before Vibration existed keeps its choices and gets vibration on (the default).
+    expect(parseSave(tamper((o) => { o.settings = { sound: false, motion: 'on' }; }), catalog, NOW, fresh).data!.settings)
+      .toEqual({ sound: false, motion: 'on', vibration: true });
+    expect(parseSave(tamper((o) => { o.settings = { sound: true, motion: 'on', vibration: 'buzz' }; }), catalog, NOW, fresh).data!.settings.vibration).toBe(true);
   });
 
   it('ignores prototype keys and extra fields', () => {
@@ -218,6 +325,79 @@ describe('map seen chapters (the unlock flight plays once)', () => {
     expect([...back.data!.mapSeen]).toEqual([c1.id]);
   });
 
+  it('keeps leaves only for solved gardens, and reads an older save with none as no leaves', () => {
+    const back = parseSave(serializeSave(good(), catalog), catalog, NOW, fresh);
+    expect([...back.data!.leaves]).toEqual(catalog.mainPath.slice(0, 2));
+    const raw = JSON.parse(serializeSave(good(), catalog)) as Record<string, unknown>;
+    // A leaf for an unsolved garden, an unknown id, junk: dropped, never a grant.
+    raw.leaves = [catalog.mainPath[0], catalog.mainPath[9], 'zz-99', 7, '__proto__'];
+    const odd = parseSave(JSON.stringify(raw), catalog, NOW, fresh);
+    expect([...odd.data!.leaves]).toEqual([catalog.mainPath[0]]);
+    expect(odd.problems.some((p) => p.includes('leaves'))).toBe(true);
+    raw.leaves = 'all';
+    expect(parseSave(JSON.stringify(raw), catalog, NOW, fresh).data!.leaves.size).toBe(0);
+    delete raw.leaves;
+    expect(parseSave(JSON.stringify(raw), catalog, NOW, fresh).data!.leaves.size).toBe(0);
+  });
+
+  it('keeps the daily: its last solved day, and a daily board only in its own slot', () => {
+    const back = parseSave(serializeSave(good(), catalog), catalog, NOW, fresh).data!;
+    expect(back.dailyDone).toBe('2026-12-09');
+    expect(back.daily).toEqual(good().daily);
+    expect(back.dailyDay).toBe('2026-12-10');
+    // Undated, a daily board can't be told from the same garden a year on: it is dropped.
+    for (const bad of [undefined, '2026-02-30', 7]) {
+      const undated = parseSave(tamper((o) => { if (bad === undefined) delete o.dailyDay; else o.dailyDay = bad; }), catalog, NOW, fresh);
+      expect(undated.data!.daily).toBeNull();
+      expect(undated.data!.dailyDay).toBeNull();
+    }
+    for (const bad of ['2026-02-30', 20261209, null, {}]) {
+      const odd = parseSave(tamper((o) => { o.dailyDone = bad; }), catalog, NOW, fresh);
+      expect(odd.data!.dailyDone).toBeNull();
+    }
+    // A daily slot holds only a daily, played as one.
+    const asMain = parseSave(tamper((o) => { (o.daily as Record<string, unknown>).reason = 'main'; }), catalog, NOW, fresh);
+    expect(asMain.data!.daily).toBeNull();
+    expect(asMain.problems.some((p) => p.startsWith('daily'))).toBe(true);
+    const pathInDaily = parseSave(tamper((o) => { o.daily = { ...(o.current as object), reason: 'daily' }; }), catalog, NOW, fresh);
+    expect(pathInDaily.data!.daily).toBeNull();
+    // And no daily ever stands in for a path garden: not as the current board, parked, solved or in history.
+    const dailyAsCurrent = parseSave(tamper((o) => { o.current = { ...(o.daily as object), reason: 'main' }; }), catalog, NOW, fresh);
+    expect(dailyAsCurrent.data!.current).toBeNull();
+    const dailyCurrent = parseSave(tamper((o) => { o.current = o.daily; }), catalog, NOW, fresh);
+    expect(dailyCurrent.data!.current).toBeNull();
+    const dailyParked = parseSave(tamper((o) => { o.parked = [{ ...(o.daily as object), reason: 'retry' }]; }), catalog, NOW, fresh);
+    expect(dailyParked.data!.parked).toEqual([]);
+    const dailySolved = parseSave(tamper((o) => { o.solved = [...(o.solved as string[]), daily]; }), catalog, NOW, fresh);
+    expect(dailySolved.data!.solved.has(daily)).toBe(false);
+    const dailyHistory = parseSave(tamper((o) => {
+      o.history = [...(o.history as object[]), { levelId: daily, reason: 'main', solved: true, seconds: 10, hints: 0, endedAt: NOW - 10 }];
+    }), catalog, NOW, fresh);
+    expect(dailyHistory.data!.history.some((h) => h.levelId === daily)).toBe(false);
+    expect(parseSave(tamper((o) => { delete o.dailyDone; delete o.daily; }), catalog, NOW, fresh).data!.daily).toBeNull();
+  });
+
+  it('ignores the replay count older saves carry (replays are gone) without calling it a problem', () => {
+    const old = parseSave(tamper((o) => { o.replays = { day: '2026-12-10', count: 4 }; }), catalog, NOW, fresh);
+    expect(old.data).not.toBeNull();
+    expect(old.problems.some((p) => p.includes('replays'))).toBe(false);
+    expect(serializeSave(old.data!, catalog)).not.toContain('replays');
+  });
+
+  it('keeps the welcome gift\'s day only when it is a real day; an older save has none', () => {
+    expect(parseSave(serializeSave(good(), catalog), catalog, NOW, fresh).data!.giftDay).toBe('2026-12-10');
+    for (const bad of ['2026-02-30', '2026-12-10T00:00', 20261210, ['2026-12-10'], { day: '2026-12-10' }, '']) {
+      const odd = parseSave(tamper((o) => { o.giftDay = bad; }), catalog, NOW, fresh);
+      expect(odd.data!.giftDay).toBeNull();
+      expect(odd.problems.some((p) => p.startsWith('giftDay'))).toBe(true);
+    }
+    const older = parseSave(tamper((o) => { delete o.giftDay; }), catalog, NOW, fresh);
+    expect(older.data!.giftDay).toBeNull();
+    expect(older.problems).toEqual([]);
+    // A save without one writes none.
+    expect(JSON.parse(serializeSave({ ...good(), giftDay: null }, catalog))).not.toHaveProperty('giftDay');
+  });
+
   it('reads an older save with no mapSeen as nothing seen', () => {
     const raw = JSON.parse(serializeSave(finishedC1(), catalog)) as Record<string, unknown>;
     delete raw.mapSeen;
@@ -236,6 +416,39 @@ describe('map seen chapters (the unlock flight plays once)', () => {
     const bad = parseSave(JSON.stringify(raw), catalog, NOW, fresh);
     expect(bad.data!.mapSeen.size).toBe(0);
     expect(bad.problems).toContain('mapSeen is not a list');
+  });
+});
+
+describe('worlds seen (the world flight plays once)', () => {
+  const rose = catalog.chapters.filter((c) => c.area === 'Rose Bed').flatMap((c) => [...c.levels]);
+  const finishedRose = (): SaveData => ({ ...good(), current: null, solved: new Set(rose), worldsSeen: new Set(['rose-bed']) });
+
+  it('round-trips an island whose flight on has played', () => {
+    const back = parseSave(serializeSave(finishedRose(), catalog), catalog, NOW, fresh);
+    expect(back.problems).toEqual([]);
+    expect([...back.data!.worldsSeen]).toEqual(['rose-bed']);
+  });
+
+  it('reads an older save with none as no flight seen, so a finished Rose Bed still flies once', () => {
+    const raw = JSON.parse(serializeSave(finishedRose(), catalog)) as Record<string, unknown>;
+    delete raw.worldsSeen;
+    const back = parseSave(JSON.stringify(raw), catalog, NOW, fresh);
+    expect(back.problems).toEqual([]);
+    expect(back.data!.worldsSeen.size).toBe(0);
+  });
+
+  it('drops an island not finished, one with no next island, unknown ids and non-lists', () => {
+    const raw = JSON.parse(serializeSave(finishedRose(), catalog)) as Record<string, unknown>;
+    // The Orchard's chapters aren't all solved; the islet has no island after it.
+    raw.worldsSeen = ['rose-bed', 'orchard', 'mystery', 'moon', 7, '__proto__'];
+    const back = parseSave(JSON.stringify(raw), catalog, NOW, fresh);
+    expect([...back.data!.worldsSeen]).toEqual(['rose-bed']);
+    expect(back.problems.some((p) => p.includes('worldsSeen'))).toBe(true);
+    const unfinished = JSON.parse(serializeSave({ ...finishedRose(), solved: new Set(rose.slice(1)) }, catalog)) as Record<string, unknown>;
+    unfinished.worldsSeen = ['rose-bed'];
+    expect(parseSave(JSON.stringify(unfinished), catalog, NOW, fresh).data!.worldsSeen.size).toBe(0);
+    raw.worldsSeen = 'rose-bed';
+    expect(parseSave(JSON.stringify(raw), catalog, NOW, fresh).problems).toContain('worldsSeen is not a list');
   });
 });
 
@@ -344,7 +557,7 @@ describe('save fuzz', () => {
     for (let i = 0; i < 5; i++) o[pick(['levelId', 'reason', 'placed', 'locked', 'coins', 'bank', 'x', '__proto__', 'constructor', 'seconds', 'toString', 'valueOf'])] = junk(depth + 1);
     return o;
   };
-  const FIELDS = ['session', 'coins', 'bank', 'solved', 'history', 'playedReserve', 'quitMain', 'current', 'parked', 'settings', 'mapSeen', 'tips'];
+  const FIELDS = ['session', 'coins', 'bank', 'solved', 'history', 'playedReserve', 'quitMain', 'current', 'parked', 'settings', 'mapSeen', 'worldsSeen', 'tips'];
 
   it('never throws, never locks a wrong cell, never exceeds a cap, over 3000 hostile saves', () => {
     for (let i = 0; i < 3000; i++) {
@@ -362,6 +575,7 @@ describe('save fuzz', () => {
         }
         // Real chapter ids too (finished or not, repeated, in long lists), so the finished check is reached.
         if (rng.next() < 0.3) o.mapSeen = Array.from({ length: Math.floor(rng.next() * 40) }, () => pick([...catalog.chapters.map((c) => c.id), 'c99', 7, '__proto__']));
+        if (rng.next() < 0.3) o.worldsSeen = Array.from({ length: Math.floor(rng.next() * 8) }, () => pick(['rose-bed', 'orchard', 'mystery', 'moon', 7, '__proto__']));
         if (rng.next() < 0.3) o.tips = Array.from({ length: Math.floor(rng.next() * 40) }, () => pick(['cross', 'nope', 7, '__proto__', null]));
         if (rng.next() < 0.3) o.solved = rng.next() < 0.5 ? [...catalog.chapters[0]!.levels] : catalog.mainPath.slice(0, Math.floor(rng.next() * 30));
         if (rng.next() < 0.3 && o.current && typeof o.current === 'object') {
@@ -400,6 +614,8 @@ describe('save fuzz', () => {
         expect(ch, `mapSeen holds unknown ${c}`).toBeDefined();
         expect(ch!.levels.every((l) => data.solved.has(l))).toBe(true);
       }
+      // Worlds seen are only islands this save has finished, with an island after them.
+      for (const w of data.worldsSeen) expect(worldFinished(w, catalog, data.solved), `worldsSeen holds ${w}`).toBe(true);
       // Tips are only known tip ids.
       for (const t of data.tips) expect(TIP_IDS.has(t), `tips holds unknown ${String(t)}`).toBe(true);
       const cur = data.current;

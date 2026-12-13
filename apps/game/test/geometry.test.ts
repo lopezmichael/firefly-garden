@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BEAM, beamEnds, beamRetract, beamReveal, bushLayout, gazeMotes, quiver, cappedRipple, CELEBRATION, dotPositions, FACE_CENTER_Y, flightAt, FLY_BOXES, bloomDelays, haloStrength, MOTION_TIMING, syncFlash, outlinePolylines, rippleDelays, ROSE_SLOTS, ROSE_VARIANTS, roseVariants, UNIT } from '../src/view/art/geometry.ts';
+import type { Side } from '../src/view/art/geometry.ts';
+import { BEAM, beamEnds, beamRetract, beamReveal, bushLayout, gazeMotes, quiver, cappedRipple, CELEBRATION, dotPositions, FACE_CENTER_Y, flightAt, FLY_BOXES, bloomDelays, haloStrength, MOTION_TIMING, pieceLayout, SPORE_SLOTS, syncFlash, outlinePolylines, rippleDelays, ROSE_SLOTS, ROSE_VARIANTS, roseVariants, plumeBox, sideOf, SIDE_STEPS, UNIT } from '../src/view/art/geometry.ts';
 
 const DOT_R = 3.6;
 
@@ -70,6 +71,51 @@ describe('roses', () => {
 
   it('fireflies sit on the middle of the face, above the front edge', () => {
     expect(FACE_CENTER_Y).toBe((1 + 77) / 2);
+  });
+});
+
+describe('the mushroom', () => {
+  // The great cap at the tiles' angle (view/art/mushroom.ts): a 23-unit cap standing at (42, 33),
+  // lifted 9 on its stem and foreshortened to 0.8; shrivelled, 0.86 of the size on a 0.55 lift.
+  const cap = (wilted: boolean) => {
+    const r = wilted ? 23 * 0.86 : 23, lift = wilted ? 9 * 0.55 : 9;
+    return { cx: 42, cy: 33 - lift * 0.55, rx: r, ry: r * 0.8 };
+  };
+  const inside = (e: { cx: number; cy: number; rx: number; ry: number }, x: number, y: number) =>
+    ((x - e.cx) / e.rx) ** 2 + ((y - e.cy) / e.ry) ** 2 < 1;
+
+  it('writes its number on the great cap, wanting and shrivelled', () => {
+    for (const wilted of [false, true]) {
+      const { numberY } = pieceLayout('mushroom', wilted ? 'wilted' : 'numbered');
+      // The number: 30-unit Young Serif centred on (42, numberY), a digit about 18 wide and 22 tall.
+      for (const [x, y] of [[33, numberY - 11], [51, numberY - 11], [33, numberY + 11], [51, numberY + 11]] as const) {
+        expect(inside(cap(wilted), x, y), `corner ${x},${y} off the cap`).toBe(true);
+      }
+    }
+  });
+
+  it('keeps its four dots on the face, below the cap', () => {
+    for (const kind of ['numbered', 'wilted'] as const) {
+      const { dotsY } = pieceLayout('mushroom', kind);
+      for (const p of dotPositions(4, dotsY)) {
+        expect(p.y + DOT_R).toBeLessThan(77);
+        expect(inside(cap(kind === 'wilted'), p.x, p.y - DOT_R)).toBe(false);
+      }
+    }
+  });
+
+  it('puffs its spores clear of the number and the dots', () => {
+    const { numberY, dotsY } = pieceLayout('mushroom', 'numbered');
+    const number = { x0: 33, x1: 51, y0: numberY - 11, y1: numberY + 11 };
+    for (const r of SPORE_SLOTS) {
+      // The puff's mist is a circle of radius 9.5 in its 20-unit box.
+      const cx = r.x + r.size / 2, cy = r.y + r.size / 2, rad = (9.5 / 20) * r.size;
+      const nx = Math.max(number.x0, Math.min(cx, number.x1)), ny = Math.max(number.y0, Math.min(cy, number.y1));
+      expect(Math.hypot(cx - nx, cy - ny), `puff at ${r.x},${r.y} touches the number`).toBeGreaterThan(rad);
+      expect(cy + rad).toBeLessThan(dotsY - DOT_R);
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.size).toBeLessThanOrEqual(UNIT);
+    }
   });
 });
 
@@ -290,5 +336,30 @@ describe('the conflict beam\'s motion (crossed gazes)', () => {
     expect(quiver(0, peak)).toBeCloseTo(0);
     expect(quiver(1, peak)).toBeCloseTo(0);
     expect(Math.abs(quiver(0.5, peak))).toBeCloseTo(1);
+  });
+});
+
+describe('the counting plume', () => {
+  const gap = 84 * 0.07;
+  it('names the four sides and nothing else', () => {
+    SIDE_STEPS.forEach(([dc, dr], k) => expect(sideOf(dc, dr)).toBe(k));
+    for (const [dc, dr] of [[1, 1], [-1, 1], [1, -1], [-1, -1], [0, 0], [2, 0]] as const) expect(sideOf(dc, dr)).toBeNull();
+  });
+  it('the cap half on the right reaches half the gap toward its side tile, the side half back', () => {
+    expect(plumeBox('cap', 1, gap)).toEqual({ x: 0, y: 0, w: UNIT + gap / 2, h: UNIT });
+    expect(plumeBox('side', 1, gap)).toEqual({ x: -gap / 2, y: 0, w: UNIT + gap / 2, h: UNIT });
+    expect(plumeBox('cap', 0, gap)).toEqual({ x: 0, y: -gap / 2, w: UNIT, h: UNIT + gap / 2 });
+    expect(plumeBox('side', 0, gap)).toEqual({ x: 0, y: 0, w: UNIT, h: UNIT + gap / 2 });
+  });
+  it('no half ever reaches across its own tile, so a diagonal tile stays clear', () => {
+    for (const side of [0, 1, 2, 3] as Side[]) {
+      const [dx] = SIDE_STEPS[side]!;
+      for (const part of ['cap', 'side'] as const) {
+        const b = plumeBox(part, side, gap);
+        const [lo, hi] = dx !== 0 ? [b.y, b.y + b.h] : [b.x, b.x + b.w];
+        expect(lo).toBe(0);
+        expect(hi).toBe(UNIT);
+      }
+    }
   });
 });

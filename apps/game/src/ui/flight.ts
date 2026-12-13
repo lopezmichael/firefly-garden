@@ -7,6 +7,7 @@
 
 import { flightPath, releasePath } from '../view/layout.ts';
 import type { Point } from '../view/layout.ts';
+import type { BoardWorld } from '../view/tokens.ts';
 
 /** Flight length in milliseconds; the board delays the landing by about this much. */
 export const FLIGHT_MS = 560;
@@ -109,6 +110,7 @@ function flyAlong(
   const sprite = document.createElement('div');
   sprite.className = 'ff-flier';
   sprite.dataset.gold = String(gold);
+  sprite.dataset.boardWorld = world;
   sprite.setAttribute('aria-hidden', 'true');
   sprite.innerHTML = FIREFLY_SVG;
   layer.append(sprite);
@@ -123,6 +125,12 @@ function flyAlong(
   track(anim, () => sprite.remove());
   // Backstop: a hidden tab can hold the animation timeline; never leave a sprite behind.
   setTimeout(() => sprites.forEach((s) => s.remove()), duration + TRAIL * 38 + 600);
+}
+
+/** The world of the garden in play: a flier is lined in its colours, as the board's fireflies are. */
+let world: BoardWorld = 'rose';
+export function setFlightWorld(w: BoardWorld): void {
+  world = w;
 }
 
 /** Keep `anim` cancellable by `cancelFlights`, running `done` once it finishes or is cancelled. */
@@ -141,6 +149,7 @@ export function fly(layer: HTMLElement, from: Point, to: Point, gold: boolean): 
   const sprite = document.createElement('div');
   sprite.className = 'ff-flier';
   sprite.dataset.gold = String(gold);
+  sprite.dataset.boardWorld = world;
   sprite.setAttribute('aria-hidden', 'true');
   sprite.innerHTML = FIREFLY_SVG;
   layer.append(sprite);
