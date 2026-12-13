@@ -240,3 +240,27 @@ export const heartSapling: Fn = (k, x, y, s) => {
   const S = (v: number) => v * s;
   return [glow('warm', x, y - S(36), S(40), S(36), 0.7), ...k.sphereTree(x, y, 1.25 * s, k.T.bloom[0], 2), ...k.lamp(x + S(16), y + S(4), 0.8 * s)];
 };
+
+/** Tide Pool Cove: an old rowing boat turned over as a cottage, a round door and porthole lit, a stovepipe on its keel. */
+export const boatHouse: Fn = (k, x, y, s) => {
+  const S = (v: number) => v * s;
+  const st = k.st(1.1);
+  const rx = S(30), ry = S(34), base = y + S(2);
+  // The hull, bow to the left and stern to the right: a half-ellipse on its gunwale, lit on the left.
+  const half = (side: -1 | 1) => `M${n(x)} ${n(base)} L${n(x + side * rx)} ${n(base - S(4))} A${n(rx)} ${n(ry)} 0 0 ${side < 0 ? 1 : 0} ${n(x)} ${n(base - ry)} Z`;
+  const out: Shape[] = [glow('warm', x, y - S(14), S(40), S(26), 0.7), k.shadow(x, y + S(2), S(32), S(8))];
+  out.push({ d: half(-1), fill: 'mock-hull' }, { d: half(1), fill: 'mock-hull-lo' });
+  // Planks: two strakes following the hull's curve, and the keel along its top.
+  for (const f of [0.42, 0.72]) out.push({ d: `M${n(x - rx * f * 1.25)} ${n(base - S(4))} A${n(rx * f * 1.25)} ${n(ry * f * 1.1)} 0 0 1 ${n(x + rx * f * 1.25)} ${n(base - S(4))}`, stroke: 'mock-hull-line', width: 1, round: true, opacity: 0.7 });
+  out.push({ d: `M${n(x - rx)} ${n(base - S(4))} L${n(x)} ${n(base)} L${n(x + rx)} ${n(base - S(4))} A${n(rx)} ${n(ry)} 0 0 0 ${n(x - rx)} ${n(base - S(4))} Z`, ...st });
+  out.push({ d: `M${n(x - S(3))} ${n(base - ry - S(1))} L${n(x + S(3))} ${n(base - ry - S(1))}`, stroke: k.T.line, width: 3.2 * s, round: true });
+  // The round-topped door and a porthole, both lit.
+  out.push({ d: `M${n(x - S(6))} ${n(base)} V${n(base - S(13))} A${n(S(6))} ${n(S(6))} 0 0 1 ${n(x + S(6))} ${n(base - S(13))} V${n(base)} Z`, fill: 'isle-glow-edge', ...k.st(0.9) });
+  out.push({ d: circleD(x - S(17), base - S(17), S(3.6)), fill: 'isle-glow', ...k.st(0.9) });
+  // The stovepipe, and a rope coil and an oar leaning by the door.
+  out.push(...block(k, x + S(12), base - ry + S(8), S(5), S(12), k.T.side[0], k.T.side[1], k.T.line));
+  out.push({ d: `M${n(x + S(22))} ${n(base + S(3))} L${n(x + S(31))} ${n(base - S(26))}`, stroke: 'mock-oar', width: 2.4 * s, round: true });
+  out.push({ d: polyD([[x + S(29), y - S(22)], [x + S(33), y - S(32)], [x + S(35), y - S(31)], [x + S(32), y - S(21)]]), fill: 'mock-oar', ...k.st(0.8) });
+  out.push({ d: ellipseD(x + S(16), base + S(4), S(5), S(2.4)), fill: 'mock-rope', ...k.st(0.8) });
+  return out;
+};

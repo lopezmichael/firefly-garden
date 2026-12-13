@@ -17,7 +17,7 @@ const fruit = ['fruit-tree', 'pear-tree', 'plum-tree'];
 const falls = (i0: number, j: number, e: number, drop: number): SpotDef =>
   ({ id: `falls-${i0}-${j}`, at: { i: i0, j }, size: 1, looks: [{ id: 'falls', name: 'Falls', waterfall: { i0: i0 + 0.12, i1: i0 + 1.88, j, e, drop } }] }) as SpotDef;
 
-// ---- The Orchard, walled: an 11 x 11 square in a hedge wall, rows of trees down every other line,
+// ---- The Orchard, walled in trees: an 11 x 11 square, rows of trees down every other line right to the edge (the rows are its wall),
 // the swing tree on a terrace in the left corner, the gate at the front.
 const N = 11;
 const terrace = (i: number, j: number) => i <= 2 && j >= 9;
@@ -27,23 +27,19 @@ const wTiles = tiles(N, N, (i, j) => {
   if (terrace(i, j)) return on(WALK, i, j) ? { e: 14, kind: 'path' } : { e: 14 };
   return on(WALK, i, j) ? { kind: 'path' } : {};
 });
-const edge = (i: number, j: number) => i === 0 || j === 0 || i === N - 1 || j === N - 1;
 const SPECIAL: Record<string, [string, object?]> = {
   '1,2': ['windmill', { u: 0.5, v: 0.4 }], '8,2': ['well'], '3,8': ['hives'], '7,8': ['picnic'], '9,8': ['cart'], '3,4': ['scarecrow'],
 };
 /** The chapter stones, each in a gap in a row, so no tree stands in front of one. */
 const W_STONES: Cell[] = [[8, 4], [6, 6], [3, 6], [7, 2], [4, 8]];
-const inside = wTiles.filter((t) => !edge(t.i, t.j) && t.kind === 'grass' && t.e === 0 && !on(W_STONES, t.i, t.j)).flatMap((t, k) => {
+const inside = wTiles.filter((t) => t.kind === 'grass' && t.e === 0 && !on(W_STONES, t.i, t.j)).flatMap((t, k) => {
   const sp = SPECIAL[`${t.i},${t.j}`];
   if (sp) return [P(sp[0], t.i, t.j, sp[1] ?? {})];
   // Trees on every even line of j (rows along i): nothing stands directly in front of one.
   return t.j % 2 === 0 ? [P(fruit[(t.i + t.j / 2) % 3]!, t.i, t.j, { variant: k % 4 })] : [];
 });
-const taken = new Set(inside.map((p) => `${p.i},${p.j}`));
-// The wall: hedges round the edge, open at the gate, and none behind a tree (rule 8).
-const hedges = wTiles.filter((t) => edge(t.i, t.j) && t.e === 0 && !(t.i === 10 && t.j === 5) && !taken.has(`${t.i + 1},${t.j + 1}`)).map((t) => P('hedge', t.i, t.j));
 const walledOrchard = { ...island('walled-orchard', 'orchard', wTiles, [
-  P('swing-tree', 1, 10, { u: 0.1, v: 0.1 }), ...inside, ...hedges,
+  P('swing-tree', 1, 10, { u: 0.1, v: 0.1 }), ...inside,
   P('gate', 10, 5, { u: 0.6, v: 0.6, scale: 0.8 }), P('lamp', 4, 5, { u: 0.2, v: 0.8, scale: 0.95 }),
 ], [], [], [
   { i: 3, j: 9, axis: 'i', z0: 0, z1: 14 } as Stair,
@@ -100,7 +96,7 @@ const stump = island('stump', 'stump', sTiles, [
 
 const PICKS: Layout[] = [
   { id: 'orchard', world: 'orchard', title: 'Orchard, as built', sub: 'For comparison: the L-shaped terrace climbing to the swing tree at the back', island: ORCHARD_ISLAND, asBuilt: true, game: true },
-  { id: 'walled-orchard', world: 'orchard', title: 'Orchard · the walled orchard', sub: 'The walled-garden shape, bigger (11 x 11) and flat, in a hedge wall: rows of apple, pear and plum trees down every other line, the swing tree on a corner terrace at the left, the gate at the front', island: walledOrchard, game: true },
+  { id: 'walled-orchard', world: 'orchard', title: 'Orchard · the walled orchard', sub: 'The walled-garden shape, bigger (11 x 11) and flat, walled by its own trees: rows of apple, pear and plum trees down every other line, right to the edge, the swing tree on a corner terrace at the left, the gate at the front', island: walledOrchard, game: true },
   { id: 'grotto', world: 'grotto', title: 'Crystal Grotto · the pierced island', sub: 'A high rock and a low one, split by a chasm that runs right through the island, sky showing below; a natural arch at the front carries the path across. The arch is an overhang: open air under it. The geode stands on the low rock', island: grotto },
   { id: 'stump', world: 'stump', title: 'Great Stump · growth rings', sub: 'The island is an old stump, its top in growth rings, a sapling at its heart; shelf fungus ledges step down its bark (overhangs), roots at its foot', island: stump },
 ];
@@ -112,6 +108,6 @@ mkdirSync(out, { recursive: true });
 const b = await chromium.launch();
 const pg = await b.newPage({ viewport: { width: 1800, height: 900 }, deviceScaleFactor: 1.5 });
 await pg.setContent(page('The walled Orchard, and the two overhang worlds', 'The renderer now draws overhangs: a tile can be a slab with open air under it (an arch, a ledge), casting a shadow on the wall behind. The Crystal Grotto and the Great Stump use it. Palettes and heroes on those two are mock stand-ins.', PICKS, 4,
-  '<div class="box"><h2>To decide</h2><ul><li>The walled Orchard: enough trees, or denser still (trees in the hedge line too)?</li><li>The Grotto\'s arch and the Stump\'s ledges: is this the look for overhangs?</li></ul></div>'));
+  '<div class="box"><h2>To decide</h2><ul><li>The walled Orchard now has trees where the hedge was.</li><li>The Grotto\'s arch and the Stump\'s ledges: is this the look for overhangs?</li></ul></div>'));
 await pg.screenshot({ path: join(out, 'picks.png'), fullPage: true });
 await b.close();

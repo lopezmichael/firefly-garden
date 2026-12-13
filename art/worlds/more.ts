@@ -175,17 +175,17 @@ const honey = island('honey', 'honey', honeyTiles, [
   P('round-tree', 2, 6), P('round-tree', 7, 3), P('sunflower-pots', 8, 8),
 ], [[8, 7], [7, 6], [6, 5], [7, 7], [4, 7]]);
 
-/** Tide Pool Cove: a horseshoe of sand round a cove open to the sea, tide pools in the rock, the lighthouse on a horn. */
+/** Tide Pool Cove: a horseshoe of sand round a cove open to the sea, tide pools in the rock, the boat house on the left horn's tip. */
 const tideTiles = tiles(10, 10, (i, j) => {
   if (dist(i, j, 5, 5) > 4.9 || dist(i, j, 9.5, 9.5) < 4.4) return null;
   if (on([[1, 3], [3, 1], [2, 6], [6, 2]], i, j)) return { kind: 'pool' };
-  return on([[8, 3], [7, 3], [6, 3], [5, 3], [4, 4], [3, 5], [3, 6], [3, 7], [3, 8]], i, j) ? { kind: 'path' } : {};
+  return on([[8, 3], [7, 3], [6, 3], [5, 3], [4, 4], [3, 5], [3, 6], [3, 7]], i, j) ? { kind: 'path' } : {};
 });
 const tide = island('tide', 'tide', tideTiles, [
-  P('lighthouse', 9, 3),
-  P('round-tree', 1, 1), P('cone-tree', 0, 5), P('cone-tree', 5, 0), P('bench', 2, 8), P('lily', 6, 2, { u: 0.5, v: 0.5 }), P('frog-pad', 1, 3),
-  P('lamp', 4, 3, { scale: 0.95 }), P('herb-pots', 4, 7),
-], [[8, 3], [6, 3], [4, 4], [3, 6], [3, 8]], [{ i: 2, j: 3, side: 'L', kind: 'door' } as Face]);
+  P('boat-house', 4, 9, { u: 0.1, v: 0.1, scale: 0.95 }),
+  P('round-tree', 1, 1), P('cone-tree', 0, 5), P('cone-tree', 5, 0), P('bench', 9, 3), P('lily', 6, 2, { u: 0.5, v: 0.5 }), P('frog-pad', 1, 3),
+  P('lamp', 4, 3, { scale: 0.95 }), P('herb-pots', 5, 7), P('lamp', 8, 2, { scale: 0.95 }),
+], [[8, 3], [6, 3], [4, 4], [3, 6], [3, 7]], [{ i: 2, j: 3, side: 'L', kind: 'door' } as Face]);
 
 /** Cloud Terraces: two cloud lobes, the back one higher, joined by a stair at the waist; the rainbow arch on the front lobe. */
 const cloudTiles = tiles(10, 10, (i, j) => {
@@ -228,10 +228,9 @@ const frost = island('frost', 'frost', frostTiles, [
 
 const NEW: Layout[] = [
   { id: 'spiral', world: 'spiral', title: 'Snail\'s Spiral · ring hill', sub: 'A round hill in rings, a walk round each rim and stairs on alternating sides, the shell house on top. Spiral boards', island: spiral },
-  { id: 'lily', world: 'lily', title: 'Lily Isles · archipelago', sub: 'Small islets on stepping stones round a middle isle, where a great lotus opens on the pool. Boards with scattered holes', island: lily },
   { id: 'maze', world: 'maze', title: 'Hedge Maze · walled square', sub: 'Hedge rings with gaps on different sides; the sundial at the heart. Narrow-corridor boards', island: maze },
   { id: 'honey', world: 'honey', title: 'Honey Meadow · honeycomb', sub: 'A hexagon of meadow, beds in a honeycomb ring, the giant hive in the middle, hives round it', island: honey },
-  { id: 'tide', world: 'tide', title: 'Tide Pool Cove · horseshoe', sub: 'Sand round a cove open to the sea, tide pools in the rock, the lighthouse on the right horn', island: tide },
+  { id: 'tide', world: 'tide', title: 'Tide Pool Cove · horseshoe', sub: 'Sand round a cove open to the sea, tide pools in the rock; an old rowing boat turned over as a cottage on the tip of the left horn, a bench and lamp on the right', island: tide },
   { id: 'cloud', world: 'cloud', title: 'Cloud Terraces · two lobes', sub: 'Two cloud lobes, the back one higher, a stair at the waist; the rainbow arch on the front lobe. A dawn epilogue', island: cloud },
   { id: 'prism', world: 'prism', title: 'Prism Falls · cliff stack', sub: 'A narrow tall stack of ledges, a pool on each spilling over the side, the prism on top. The coloured-beams twist', island: prismIsle },
   { id: 'frost', world: 'frost', title: 'Frost Garden · cross (seasonal)', sub: 'A plus-shaped islet, a frozen pond at its heart with the frost spire. Here for a few winter weeks, off the chain', island: frost },
@@ -246,7 +245,7 @@ const pg = await b.newPage({ viewport: { width: 1800, height: 900 }, deviceScale
 await pg.setContent(page('The Rose Bed and the Orchard, reshaped', 'Each beside how it is built today. Their pieces, catalogs and prices stay; spots would move to the new shape (saves keep a spot by its name, not its tile). Drawn by the game\'s island renderer with each island\'s own pieces and palette.', RESHAPE, 3,
   '<div class="box"><h2>To decide</h2><ul><li>Reshape the Rose Bed (A or B), the Orchard (A or B), both, or neither?</li><li>The Rose Bed is the first island players see: the rose window puts the cottage in the middle; the walled garden keeps a corner but turns it to the side.</li><li>The Orchard\'s L echoes its L-shaped boards, so A keeps the L and only flattens it and turns it round.</li></ul></div>'));
 await pg.screenshot({ path: join(out, 'reshape.png'), fullPage: true });
-await pg.setContent(page('Eight more worlds, eight more shapes', 'Ideas beyond the spec\'s eight, each with a shape of its own and a hero in a new place. Palettes are mock values; heroes are quick stand-ins. The Crystal Grotto (an island pierced by an arch) and the Great Stump (growth rings) need renderer work, so they are not drawn.', NEW, 4,
+await pg.setContent(page('Seven more worlds, seven more shapes', 'Ideas beyond the spec\'s eight, each with a shape of its own and a hero in a new place. Palettes are mock values; heroes are quick stand-ins. The Crystal Grotto (an island pierced by an arch) and the Great Stump (growth rings) need renderer work, so they are not drawn.', NEW, 4,
   '<div class="box"><h2>To decide</h2><ul><li>Which of these are worth keeping as future areas (content updates after the eight)?</li><li>Seasonal islets (the Frost Garden; an Autumn Hollow next) would sit off the chain for a few weeks with their own daily gardens, for retention.</li><li>Prism Falls goes with the coloured-beams twist in the rules doc\'s backlog; the spiral, archipelago and maze shapes could become new board shapes too.</li></ul></div>'));
 await pg.screenshot({ path: join(out, 'new-worlds.png'), fullPage: true });
 await b.close();
