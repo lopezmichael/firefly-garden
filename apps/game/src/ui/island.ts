@@ -7,11 +7,11 @@ import { paint, readColors } from '../view/island/bake.ts';
 import type { Colors } from '../view/island/bake.ts';
 import { chainFit, panBy, viewPlacement, zoomAbout } from '../view/island/camera.ts';
 import type { Pt } from '../view/island/camera.ts';
-import { chainContent, CONTENT, fireflyAnchors, placeIsland, toScreen } from '../view/island/fit.ts';
+import { chainContent, fireflyAnchors, islandContent, placeIsland, toScreen } from '../view/island/fit.ts';
 import { project } from '../view/island/geo.ts';
-import { drawIsland, drawPieces, ISLAND_FRAME } from '../view/island/island.ts';
+import { drawIsland, drawPieces, ISLAND_FRAME, islandFrame } from '../view/island/island.ts';
 import type { Frame } from '../view/island/island.ts';
-import { bridgeShapes, chainBodies, chainCentre, chainFrame, flightPath } from '../view/island/chain.ts';
+import { bridgeShapes, chainBodies, chainCentre, chainFrame, chainIslandAt, chainOrigin, flightPath } from '../view/island/chain.ts';
 import { IslandScene } from '../view/island/scene.ts';
 import type { Placement, SceneState, StoneState } from '../view/island/scene.ts';
 import { FIREFLY_SVG } from './flight.ts';
@@ -116,8 +116,8 @@ const MAP_MS = 520;
 
 /** How long a tapped stone's chapter shows in the title card before Pip's words come back. */
 const STONE_NOTE_MS = 3200;
-/** Where Pip hovers: by the cottage door, in frame pixels. */
-const PIP = { x: 186, y: 102 } as const;
+/** Where Pip hovers: by the cottage door, in frame pixels from the island's origin (tuned on the Rose Bed). */
+const PIP = { x: -24, y: -18 } as const;
 /** A stone's height above its tile (the kit's standing stone). */
 const STONE_TOP = 15;
 
@@ -347,15 +347,15 @@ export class IslandHome {
     const r = resolveIsland(island, view.planted, view.friends.has(island.id));
     this.resolved = r;
     this.sceneState = {
-      frame: ISLAND_FRAME,
-      shapes: drawIsland(r, { stones: true }),
+      frame: this.home,
+      shapes: drawIsland(r, { frame: this.home, stones: true }),
       stones: island.stones.map((s, i) => {
         const e = r.tiles.get(`${s.i},${s.j}`)?.e ?? 0;
-        const [x, y] = project(ISLAND_FRAME, s.i + 0.5, s.j + 0.5, e + STONE_TOP);
+        const [x, y] = project(this.home, s.i + 0.5, s.j + 0.5, e + STONE_TOP);
         return { x, y, state: view.chapters[i]?.state ?? 'dark' };
       }),
-      fireflies: fireflyAnchors(island, ISLAND_FRAME, view.glowing),
-      pip: PIP,
+      fireflies: fireflyAnchors(island, this.home, view.glowing),
+      pip: { x: this.home.ox + PIP.x, y: this.home.oy + PIP.y },
       bodies: chainBodies(this.chainStates(), this.current, this.builtInto, view.otherPlanting, undefined, view.friends),
     };
     this.scene.set(this.sceneState);
@@ -370,6 +370,11 @@ export class IslandHome {
   /** The island the home centres on. */
   private get island(): Island {
     return CHAIN[this.current]!.island;
+  }
+
+  /** The frame it is drawn in: sized for it (`islandFrame`). */
+  private get home(): Frame {
+    return islandFrame(this.island);
   }
 
   /** Continue; when every garden glows, today's garden if there is one, else Settings. */
@@ -434,7 +439,7 @@ export class IslandHome {
     this.keepFocus(spotId);
     const r = resolveIsland(this.island, view.planted, view.friends.has(this.island.id));
     this.resolved = r;
-    const full = drawIsland(r, { stones: true });
+    const full = drawIsland(r, { frame: this.home, stones: true });
     const spot = this.island.spots.find((s) => s.id === spotId);
     const look = spot?.looks.find((l) => l.id === view.planted.get(spotId));
     const at = this.at, pieces = look?.props ?? [];
@@ -444,21 +449,22 @@ export class IslandHome {
     if (pieces.length === 0) return settle();
     // The island without the new pieces (its ground and tiles changed already), the pieces dropping in above.
     const dropping = new Set(pieces);
-    this.setShapes(drawIsland({ ...r, props: r.props.filter((p) => !dropping.has(p)) }, { stones: true }));
+    this.setShapes(drawIsland({ ...r, props: r.props.filter((p) => !dropping.has(p)) }, { frame: this.home, stones: true }));
     const dpr = Math.min(2, devicePixelRatio || 1);
     const canvas = el('canvas', 'ff-island-piece');
     canvas.setAttribute('aria-hidden', 'true');
-    canvas.width = Math.max(1, Math.round(ISLAND_FRAME.w * at.k * dpr));
-    canvas.height = Math.max(1, Math.round(ISLAND_FRAME.h * at.k * dpr));
-    canvas.style.width = `${(ISLAND_FRAME.w * at.k).toFixed(1)}px`;
-    canvas.style.height = `${(ISLAND_FRAME.h * at.k).toFixed(1)}px`;
+    const home = this.home;
+    canvas.width = Math.max(1, Math.round(home.w * at.k * dpr));
+    canvas.height = Math.max(1, Math.round(home.h * at.k * dpr));
+    canvas.style.width = `${(home.w * at.k).toFixed(1)}px`;
+    canvas.style.height = `${(home.h * at.k).toFixed(1)}px`;
     canvas.style.left = `${at.x.toFixed(1)}px`;
     canvas.style.top = `${at.y.toFixed(1)}px`;
     const g = canvas.getContext('2d');
     if (!g) return settle();
     g.setTransform(at.k * dpr, 0, 0, at.k * dpr, 0, 0);
     this.colors ??= readColors();
-    paint(g, drawPieces(r, pieces), this.colors);
+    paint(g, drawPieces(r, pieces, { frame: home }), this.colors);
     // It drops toward its own spot.
     const p = this.spotPoint(spot);
     if (p) canvas.style.transformOrigin = `${(p.x - at.x).toFixed(1)}px ${(p.y - at.y).toFixed(1)}px`;
@@ -526,7 +532,7 @@ export class IslandHome {
   private spotPoint(spot: Island['spots'][number]): { x: number; y: number } | null {
     if (!this.at) return null;
     const e = this.resolved?.tiles.get(`${spot.at.i},${spot.at.j}`)?.e ?? 0;
-    const [fx, fy] = project(ISLAND_FRAME, spot.at.i + spot.size / 2, spot.at.j + spot.size / 2, e);
+    const [fx, fy] = project(this.home, spot.at.i + spot.size / 2, spot.at.j + spot.size / 2, e);
     return toScreen(this.at, fx, fy);
   }
 
@@ -598,7 +604,7 @@ export class IslandHome {
     const s = this.island.stones[index];
     if (!s || !this.at) return null;
     const e = this.resolved?.tiles.get(`${s.i},${s.j}`)?.e ?? 0;
-    const [fx, fy] = project(ISLAND_FRAME, s.i + 0.5, s.j + 0.5, e + STONE_TOP / 2);
+    const [fx, fy] = project(this.home, s.i + 0.5, s.j + 0.5, e + STONE_TOP / 2);
     return toScreen(this.at, fx, fy);
   }
 
@@ -784,7 +790,8 @@ export class IslandHome {
     this.nav.style.left = `${(area.x + area.w / 2).toFixed(0)}px`;
     this.nav.style.top = `${(area.y + area.h + 2).toFixed(0)}px`;
     // Wide, the chain shows beside the panel: the island, its bridge and the next island's near half.
-    this.base = placeIsland(ISLAND_FRAME, area, { w, h }, split ? chainContent(this.nextUp()) : undefined);
+    const content = islandContent(this.island);
+    this.base = placeIsland(this.home, area, { w, h }, split ? chainContent(this.nextUp(), content) : content);
     const wasOut = this.zoomedOut();
     this.wholeZ = this.chainView().z;
     // When the whole chain already fits at the fitted zoom, there is nothing to zoom out to.
@@ -817,7 +824,7 @@ export class IslandHome {
   private nextUp(): { x: number; y: number } | null {
     if (!CHAIN[this.current + 1]) return null;
     const [x, y] = chainCentre(this.current + 1, this.frame);
-    return { x: x - ISLAND_FRAME.ox, y: y - ISLAND_FRAME.oy };
+    return { x: x - this.home.ox, y: y - this.home.oy };
   }
 
   /** The chain's states, with islands a world flight has reached since the island opened. */
@@ -1171,15 +1178,12 @@ export class IslandHome {
   /** The zoom that fits the whole chain in the island's space, and the frame point it centres on. */
   private chainView(): { z: number; centre: Pt } {
     if (!this.base || !this.space) return { z: 1, centre: { x: 0, y: 0 } };
-    const [mx, my] = chainCentre(this.current, this.frame);
-    const f = this.frame;
-    // Each island's content around its middle, taken from the current island's (they are alike in size).
-    const content = { left: f.ox + CONTENT.left - mx, right: f.ox + CONTENT.right - mx, top: f.oy + CONTENT.top - my, bottom: f.oy + CONTENT.bottom - my };
-    const centres = CHAIN.map((_, n) => {
-      const [x, y] = chainCentre(n, f);
-      return { x, y };
+    // Each island's own content, around where it sits in the frame.
+    const boxes = CHAIN.map((c, n) => {
+      const [x, y] = chainOrigin(n, this.frame), k = islandContent(c.island);
+      return { left: x + k.left, right: x + k.right, top: y + k.top, bottom: y + k.bottom };
     });
-    return chainFit(this.base, this.space, centres, content);
+    return chainFit(this.base, this.space, boxes);
   }
 
   private clampZoom(z: number): number {
@@ -1325,11 +1329,15 @@ export class IslandHome {
       const at = this.at;
       if (!at || !(e.target instanceof Node) || !this.stage.contains(e.target)) return;
       const p = this.local(e), fx = (p.x - at.x) / at.k, fy = (p.y - at.y) / at.k;
-      let best = -1, dist = Infinity;
-      CHAIN.forEach((_, n) => {
-        const [x, y] = chainCentre(n, this.frame), d = Math.hypot(fx - x, fy - y);
-        if (d < dist) { dist = d; best = n; }
-      });
+      // The island under the tap; off them all, the nearest middle within reach (a bridge, the sky).
+      let best = chainIslandAt(fx, fy, this.frame) ?? -1, dist = 0;
+      if (best < 0) {
+        dist = Infinity;
+        CHAIN.forEach((_, n) => {
+          const [x, y] = chainCentre(n, this.frame), d = Math.hypot(fx - x, fy - y);
+          if (d < dist) { dist = d; best = n; }
+        });
+      }
       if (best < 0 || dist > TAP_REACH) return;
       if (best === Number(this.root.dataset.near) && !this.zoomedOut()) return;
       this.flyTo(best);

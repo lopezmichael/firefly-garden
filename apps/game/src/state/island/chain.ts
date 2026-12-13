@@ -34,18 +34,18 @@ export interface ChainBridge {
 
 export const CHAIN: readonly ChainIsland[] = [
   { island: ROSE_BED_ISLAND, at: { i: 0, j: 0, z: 0 } },
-  { island: ORCHARD_ISLAND, at: { i: 3, j: -12, z: 60 } },
-  { island: GLADE_ISLAND, at: { i: -8, j: -11, z: 120 } },
-  { island: MYSTERY_ISLET, at: { i: -8, j: -18, z: 180 }, mystery: true },
+  { island: ORCHARD_ISLAND, at: { i: -1, j: -15, z: 60 } },
+  { island: GLADE_ISLAND, at: { i: -12, j: -11, z: 120 } },
+  { island: MYSTERY_ISLET, at: { i: -12, j: -18, z: 180 }, mystery: true },
 ];
 
 export const BRIDGES: readonly ChainBridge[] = [
-  // From the Rose Bed's middle terrace, beside tree 1, to the foot of the Orchard's path.
+  // From the Rose Bed's middle terrace, beside tree 1, to the Orchard's gate.
   { from: 0, to: 1, a: { i: 4.5, j: 0, z: 14 }, b: { i: 4.5, j: -4, z: 60 } },
-  // From the Orchard's far landing, along i, to the foot of the Glade's path.
-  { from: 1, to: 2, a: { i: 3, j: -9.5, z: 74 }, b: { i: -1, j: -9.5, z: 120 } },
+  // From the Orchard's far landing, at the end of its cross path, along i, to the foot of the Glade's path.
+  { from: 1, to: 2, a: { i: -1, j: -9.5, z: 60 }, b: { i: -5, j: -9.5, z: 120 } },
   // From the Glade's terrace on to the islet.
-  { from: 2, to: 3, a: { i: -6.5, j: -11, z: 134 }, b: { i: -6.5, j: -15, z: 180 }, ghost: true },
+  { from: 2, to: 3, a: { i: -10.5, j: -11, z: 134 }, b: { i: -10.5, j: -15, z: 180 }, ghost: true },
 ];
 
 /** The tile of chain island `n` that a point in the Rose Bed's tile space falls on, and its top's height there. */

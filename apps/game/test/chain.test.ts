@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BRIDGES, CHAIN, chainStates, tileUnder } from '../src/state/island/chain.ts';
-import { along, bridgeShapes, chainBodies, chainCentre, chainFrame, chainOrigin, flightPath, plankCount, PLANNED_BLUR, silhouetteTheme } from '../src/view/island/chain.ts';
-import { chainContent, CONTENT } from '../src/view/island/fit.ts';
+import { along, bridgeShapes, chainBodies, chainCentre, chainFrame, chainIslandAt, chainOrigin, flightPath, plankCount, PLANNED_BLUR, silhouetteTheme } from '../src/view/island/chain.ts';
+import { chainContent, CONTENT, islandContent } from '../src/view/island/fit.ts';
 import { GLADE_ISLAND } from '../src/state/island/glade.ts';
-import { MYSTERY_ISLET } from '../src/state/island/orchard.ts';
+import { MYSTERY_ISLET, ORCHARD_ISLAND } from '../src/state/island/orchard.ts';
 import { ROSE_BED_ISLAND } from '../src/state/island/rose-bed.ts';
-import { ISLAND_FRAME } from '../src/view/island/island.ts';
+import { ISLAND_FRAME, islandFrame, islandReach } from '../src/view/island/island.ts';
+import { project } from '../src/view/island/geo.ts';
 import { GLOW_STOPS, isGlow } from '../src/view/island/paint.ts';
 import type { Shape } from '../src/view/island/paint.ts';
 
@@ -103,16 +104,46 @@ describe('drawing the chain (view/island/chain.ts)', () => {
     expect(mid[1]).toBeCloseTo(5);
   });
 
-  it('centres any island: its frame puts it at the main frame\'s origin, and the Rose Bed\'s is the main frame', () => {
+  it('centres any island: its own frame puts it at that frame\'s origin, and the Rose Bed\'s is the main frame', () => {
     expect(chainFrame(0)).toEqual(ISLAND_FRAME);
     for (let n = 0; n < CHAIN.length; n++) {
+      const own = islandFrame(CHAIN[n]!.island);
       const [x, y] = chainOrigin(n, chainFrame(n));
-      expect(x).toBeCloseTo(ISLAND_FRAME.ox);
-      expect(y).toBeCloseTo(ISLAND_FRAME.oy);
+      expect(x).toBeCloseTo(own.ox);
+      expect(y).toBeCloseTo(own.oy);
     }
     // Moving the camera between islands is the same whichever island the frame centres on.
     const d = (f: typeof ISLAND_FRAME) => chainCentre(1, f).map((v, k) => v - chainCentre(0, f)[k]!);
     expect(d(chainFrame(1))).toEqual(d(ISLAND_FRAME));
+  });
+
+  it('sizes each island\'s frame to it: the Rose Bed keeps the main frame, the 11 x 11 Orchard gets a wider one', () => {
+    expect(islandFrame(ROSE_BED_ISLAND)).toBe(ISLAND_FRAME);
+    expect(islandContent(ROSE_BED_ISLAND)).toEqual(CONTENT);
+    const f = islandFrame(ORCHARD_ISLAND), { half, depth } = islandReach(ORCHARD_ISLAND);
+    expect(half).toBe(220);
+    expect(depth).toBe(220);
+    // Every corner of the Orchard falls inside its frame, with room left for the stones' plinth below.
+    expect(f.ox - half).toBeGreaterThan(0);
+    expect(f.ox + half).toBeLessThan(f.w);
+    expect(f.oy + depth).toBeLessThan(f.h - 72);
+    expect(f.oy).toBe(ISLAND_FRAME.oy);
+    const c = islandContent(ORCHARD_ISLAND);
+    expect([c.left, c.right, c.bottom]).toEqual([-half, half, depth + 40]);
+  });
+
+  it('finds the island under a tap by its footprint: every tile, and a crown over it, is its own island\'s', () => {
+    for (const n of [0, 1, 2]) {
+      const c = CHAIN[n]!;
+      for (const t of c.island.tiles) {
+        for (const lift of [0, 50]) {
+          const [x, y] = project(ISLAND_FRAME, c.at.i + t.i + 0.5, c.at.j + t.j + 0.5, c.at.z + t.e + lift);
+          expect(chainIslandAt(x, y), `${c.island.id} (${t.i}, ${t.j}) +${lift}`).toBe(n);
+        }
+      }
+    }
+    // Open sky, far from any island.
+    expect(chainIslandAt(-2000, -2000)).toBeNull();
   });
 
   it('draws islands lower in the chain over the one shown, and higher ones behind it', () => {
@@ -135,6 +166,6 @@ describe('drawing the chain (view/island/chain.ts)', () => {
   it('frames the next island up beside the panel, as the Rose Bed\'s wide layout always has', () => {
     expect(chainContent(null)).toEqual(CONTENT);
     const [x, y] = chainCentre(1);
-    expect(chainContent({ x: x - ISLAND_FRAME.ox, y: y - ISLAND_FRAME.oy })).toEqual({ left: -160, right: 330, top: -170, bottom: 220 });
+    expect(chainContent({ x: x - ISLAND_FRAME.ox, y: y - ISLAND_FRAME.oy })).toEqual({ left: -160, right: 310, top: -210, bottom: 220 });
   });
 });

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { grownSpots, ROSE_BED } from '../src/state/island/catalog.ts';
+import { ORCHARD_ISLAND } from '../src/state/island/orchard.ts';
 import { ROSE_BED_ISLAND } from '../src/state/island/rose-bed.ts';
 import { fullyPlanted, resolveIsland } from '../src/state/island/types.ts';
 import type { Island, Planted } from '../src/state/island/types.ts';
@@ -141,6 +142,21 @@ describe('placing the island on screen (view/island/fit)', () => {
 });
 
 describe('a look on its own (the plant sheet cards) and the landing', () => {
+  it('shows a look spread over the whole island by the pieces round its spot, big enough to see', () => {
+    const card = (id: string) => {
+      const spot = ORCHARD_ISLAND.spots.find((s) => s.id === id)!;
+      const r = pieceIsland(ORCHARD_ISLAND, spot, spot.looks[0]!);
+      return { r, box: pieceBox(r), all: spot.looks[0]!.props!.length };
+    };
+    // One of the three windmills: the one standing on the spot.
+    expect(card('windmill').r.props.map((p) => [p.i, p.j])).toEqual([[10, 10]]);
+    // A row: a few of its trees, not the whole island's width.
+    const row = card('row-2');
+    expect(row.r.props.length).toBeGreaterThan(1);
+    expect(row.r.props.length).toBeLessThan(row.all);
+    expect(row.box.w).toBeLessThan(200);
+  });
+
   it('draws only the spot and what the look adds, its lowest tile on the ground', () => {
     for (const spot of ROSE_BED_ISLAND.spots) {
       for (const look of spot.looks) {

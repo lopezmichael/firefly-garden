@@ -5,6 +5,7 @@
 
 import type { Island, Tile } from '../../state/island/types.ts';
 import { project } from './geo.ts';
+import { islandReach } from './island.ts';
 import type { Frame } from './island.ts';
 
 export type StoneState = 'lit' | 'current' | 'dark';
@@ -31,19 +32,27 @@ export const MAX_ZOOM = 1.7;
 
 /** The part of the frame the island fills (frame pixels, relative to its origin): the waterfall's tail may fall outside. */
 export const CONTENT = { left: -160, right: 160, top: -90, bottom: 220 } as const;
+/** Room under a bigger island's front corner, as the Rose Bed's `CONTENT` has below its own. */
+const CONTENT_FOOT = 40;
 
 export type Content = { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number };
+
+/** An island's content: `CONTENT` (the Rose Bed's), widened and deepened for an island that reaches further. */
+export function islandContent(island: Island): Content {
+  const { half, depth } = islandReach(island);
+  return { left: Math.min(CONTENT.left, -half), right: Math.max(CONTENT.right, half), top: CONTENT.top, bottom: Math.max(CONTENT.bottom, depth + CONTENT_FOOT) };
+}
 
 /**
  * The wide layout's content (round 3: the chain on the left): the island, and the near half of a
  * neighbour up the chain whose middle sits at `next` (frame pixels from the island's origin), so
  * the chain reads at a glance beside the panel.
  */
-export function chainContent(next: { readonly x: number; readonly y: number } | null): Content {
-  if (!next) return CONTENT;
+export function chainContent(next: { readonly x: number; readonly y: number } | null, own: Content = CONTENT): Content {
+  if (!next) return own;
   return {
-    left: Math.min(CONTENT.left, next.x - 30), right: Math.max(CONTENT.right, next.x + 30),
-    top: Math.min(CONTENT.top, next.y - 100), bottom: CONTENT.bottom,
+    left: Math.min(own.left, next.x - 30), right: Math.max(own.right, next.x + 30),
+    top: Math.min(own.top, next.y - 100), bottom: own.bottom,
   };
 }
 

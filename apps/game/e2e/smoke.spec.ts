@@ -608,7 +608,7 @@ test('planting on the Orchard: its own spots open by its own chapters, a piece i
 
   await mill.locator('button').click();
   const sheet = page.locator('.ff-plant');
-  await expect(sheet.locator('.ff-sheet-title')).toHaveText('The windmill');
+  await expect(sheet.locator('.ff-sheet-title')).toHaveText('The windmills');
   await sheet.locator('.ff-plant-go').click();
   await expect(sheet).toBeHidden();
   await expect(mill).toHaveCount(0);
@@ -1951,6 +1951,39 @@ test('ctrl-scroll zooms out about the cursor and settles; a pinch zooms too; the
   await ctx.close();
 });
 
+test('from the Orchard, bigger than the Rose Bed, the map still frames the whole chain on screen', async ({ page }) => {
+  await open(page);
+  const chapters = await page.evaluate(() => window.__ff.chapters());
+  await page.evaluate((ids) => window.__ff.markSolved(ids), chapters.slice(0, 6).flat());
+  await page.waitForTimeout(400);
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seen')) return;
+    sessionStorage.setItem('seen', '1');
+    const key = 'firefly-garden:progress';
+    const o = JSON.parse(localStorage.getItem(key)!) as Record<string, unknown>;
+    o.worldsSeen = ['rose-bed', 'orchard'];
+    localStorage.setItem(key, JSON.stringify(o));
+  });
+  await page.reload();
+  const home = page.locator('.ff-home');
+  await expect(home).toHaveAttribute('data-scene', 'ready');
+  await expect(page.locator('.ff-home-title')).toHaveText('The Orchard');
+  await page.getByRole('button', { name: 'The whole chain' }).click();
+  await expect(home).toHaveAttribute('data-zoomed', 'out');
+  await expect.poll(async () => (await page.evaluate(() => window.__ff.homeCamera())).live).toBe(false);
+  // Each island's own size counts: every middle is on screen, the chain's spread centred across it.
+  const w = page.viewportSize()!.width, nav = (await page.locator('.ff-island-nav').boundingBox())!;
+  const xs: number[] = [];
+  for (const n of [0, 1, 2]) {
+    const p = (await page.evaluate((i) => window.__ff.homeIslandPoint(i), n))!;
+    expect(p.x).toBeGreaterThan(0);
+    expect(p.x).toBeLessThan(w);
+    expect(p.y).toBeLessThan(nav.y);
+    xs.push(p.x);
+  }
+  expect(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - w / 2)).toBeLessThan(w * 0.1);
+});
+
 test('under reduced motion the map button and the dots cut straight to where they go', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
@@ -2057,7 +2090,8 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
     await page.waitForFunction(() => window.__ff != null);
     await page.evaluate(() => window.__ff.markSolved(window.__ff.chapters()[0]!));
     await page.reload();
-    await expect(page.locator('.ff-home-daily')).toBeVisible();
+    // The home's first show bakes the whole chain (about 5 s at 1280 in CI's software rendering).
+    await expect(page.locator('.ff-home-daily')).toBeVisible({ timeout: 10_000 });
     await page.evaluate(() => document.fonts.ready);
     // The longest words the home screen can say.
     await page.evaluate(() => {

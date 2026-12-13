@@ -15,6 +15,12 @@ const HEADROOM: Partial<Record<Prop['kind'], number>> = {
   well: 42, windmill: 78, 'cider-press': 44, hives: 30, scarecrow: 50, cart: 24, arbor: 48, fence: 20,
 };
 const LOW = 18;
+/**
+ * How far from its spot (in tiles) a card shows a look's pieces. A look spread over the whole island
+ * (the Orchard's rows, its three windmills) shows the pieces round its spot, big enough to see; no
+ * Rose Bed look reaches further than this, so its cards show every piece.
+ */
+const CARD_REACH = 3;
 /** Space kept around the piece inside its card, in frame pixels. */
 const MARGIN = 6;
 
@@ -24,6 +30,8 @@ const MARGIN = 6;
  * terrace wall it stands on. Pure: the plant sheet paints it (`ui/plantSheet.ts`).
  */
 export function pieceIsland(island: Island, spot: SpotDef, look: Look): ResolvedIsland {
+  const near = (p: Prop) => Math.max(spot.at.i - p.i, p.i - (spot.at.i + spot.size - 1), spot.at.j - p.j, p.j - (spot.at.j + spot.size - 1)) <= CARD_REACH;
+  const props = (look.props ?? []).filter(near);
   const base = new Map(island.tiles.map((t) => [tileKey(t.i, t.j), t]));
   const tiles = new Map<string, Tile>();
   const keep = (i: number, j: number) => {
@@ -33,7 +41,7 @@ export function pieceIsland(island: Island, spot: SpotDef, look: Look): Resolved
   for (let a = 0; a < spot.size; a++) for (let b = 0; b < spot.size; b++) keep(spot.at.i + a, spot.at.j + b);
   // Each piece needs the tile it stands on (four lamps along the path), a wall's window its
   // tile, a lantern string its two trees' tiles, stairs their own.
-  for (const p of look.props ?? []) keep(p.i, p.j);
+  for (const p of props) keep(p.i, p.j);
   for (const f of look.faces ?? []) keep(f.i, f.j);
   for (const s of look.stairs ?? []) keep(s.i, s.j);
   if (look.lanterns) {
@@ -47,7 +55,7 @@ export function pieceIsland(island: Island, spot: SpotDef, look: Look): Resolved
     tiles: new Map([...tiles].map(([k, t]) => [k, { ...t, e: t.e - drop }])),
     faces: [...(look.faces ?? [])],
     stairs: (look.stairs ?? []).map((s) => ({ ...s, z0: s.z0 - drop, z1: s.z1 - drop })),
-    props: [...(look.props ?? [])],
+    props,
     lanterns: look.lanterns ? [look.lanterns] : [],
     waterfalls: look.waterfall ? [{ ...look.waterfall, e: look.waterfall.e - drop }] : [],
   };

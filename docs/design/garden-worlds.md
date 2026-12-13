@@ -264,7 +264,7 @@ from `scripts/launch-plan.ts`.
 | World | Twist it echoes | Palette in one line | Signature pieces | Hero piece (top terrace) |
 | --- | --- | --- | --- | --- |
 | Rose Bed | None: it teaches the basics | Dusk plum, pink roses | Raised rose beds, a rose gateway, lamps, the sleeping cat, a waterfall | The mushroom cottage, Pip's home |
-| Orchard | Shaped gardens (L-shapes) | Golden peach, coral fruit | Fruit trees in rows (apples, pears, plums), an L-shaped terrace, a windmill, a cider press, beehives, a well | A big old fruit tree with a swing (chosen by Michael 2026-12-11 over a windmill, a cider barn and a giant peach cottage). The whole island: `art/orchard/` (approved 2026-12-11), built and plantable in the game (Orchard plan, slice C) |
+| Orchard | Shaped gardens (L-shapes) | Golden peach, coral fruit | Fruit trees in rows (apples, pears, plums) walling a flat 11 x 11 square, three windmills in the corners, the well at the crossroads, a cider press, beehives | A big old fruit tree with a swing (chosen by Michael 2026-12-11 over a windmill, a cider barn and a giant peach cottage), on a low corner terrace. The walled orchard (`art/worlds/picks.ts`, Michael 2026-12-13) is built and plantable in the game; it replaced the L-shaped island of `art/orchard/` |
 | Mushroom Glade | Mushrooms | Teal, glowing caps | Glowing mushrooms of every size, hollow-log doors. Its shape is a **fairy ring** (chosen by Michael 2026-12-13 from four in `art/worlds/`): flat and round, a ring of glowing water round the hero's islet | A giant glowing mushroom (options in `art/glade/hero/`) |
 | Moon Meadow | Moonlit tiles | Silver-blue, white blooms | Moonstones, pale flowers, a still pond that holds the moon | A tall moonstone that catches the light |
 | Lantern Walk | Lanterns | Warm amber | Lamp posts along winding paths, a lantern string | A lantern tower (to design) |
@@ -331,6 +331,8 @@ and apply whatever the plan says:
 - **Islands are data.**
   - Each island is a small layout file: grid size, the height and kind of each tile, wall
     features, props and the spots the player can plant.
+  - An island may be bigger than the Rose Bed's 9 x 9: the home sizes its frame to it
+    (`islandFrame`), and the Rose Bed keeps the main frame.
   - A unit test runs the placement rules (section 8, rules 1 to 6, plus "props inside their tile"
     by footprint) over every island, as `tests/levels.test.ts` does for levels.
   - Planted pieces in a save are untrusted: they're validated against the island's known spots

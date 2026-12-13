@@ -144,7 +144,7 @@ const gh = island('greenhouse', 'greenhouse', tiles(9, 9, (i, j) => {
 
 const WORLDS: Layout[] = [
   { id: 'rose', world: 'rose', title: 'Rose Bed (as built)', sub: 'Terraces stepping up to the cottage in the back corner', island: ROSE_BED_ISLAND, asBuilt: true, game: true },
-  { id: 'orchard', world: 'orchard', title: 'Orchard (as built)', sub: 'An L-shaped terrace round the big tree; rows of fruit trees', island: ORCHARD_ISLAND, asBuilt: true, game: true },
+  { id: 'orchard', world: 'orchard', title: 'Orchard (as built)', sub: 'The walled orchard: flat, rows of fruit trees to the edges, the big tree on a corner terrace (built 2026-12-13; it was an L-shaped terrace)', island: ORCHARD_ISLAND, asBuilt: true, game: true },
   { id: 'glade', world: 'glade', title: 'Mushroom Glade · fairy ring', sub: 'Flat and round, a ring of glowing water, the hero in the middle', island: fairyRing },
   { id: 'moon', world: 'moon', title: 'Moon Meadow · still pond', sub: 'A flat round meadow round a big pond; the moonstone on a spit of land at its back', island: moon },
   { id: 'lantern', world: 'lantern', title: 'Lantern Walk · winding causeway', sub: 'A long winding island, lamps all along; the tower at the far end', island: lantern },

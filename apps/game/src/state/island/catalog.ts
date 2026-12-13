@@ -54,7 +54,7 @@ export const ROSE_BED: readonly Spot[] = [
 ];
 
 /**
- * The Orchard's catalog (Orchard plan, slice C; the mock Michael approved, `art/orchard/`). A spot's
+ * The Orchard's catalog (Orchard plan, slice C; drawn on the walled Orchard since 2026-12-13). A spot's
  * chapter is the Orchard's own (1 is chapter 6). Each option is a look the island draws. The big old
  * fruit tree, its swing and the burrow doors are not for sale, and the hedgehog moves in for free.
  */
@@ -65,7 +65,7 @@ export const ORCHARD: readonly Spot[] = [
   { id: 'stairs', name: 'Terrace stairs', band: 'restore', chapter: 4, price: 40, options: ['Stone'], requires: ['path'] },
   { id: 'landing', name: 'The far landing', band: 'restore', chapter: 5, price: 45, options: ['Plank landing', 'Stone landing'], requires: ['stairs'] },
   { id: 'row-1', name: 'First row', band: 'grow', chapter: 1, price: 45, options: ['Apples', 'Pears', 'Plums'] },
-  { id: 'patch-1', name: 'Terrace patch', band: 'grow', chapter: 1, price: 40, options: ['Strawberry bed', 'Bloom bed', 'Seedling bed'] },
+  { id: 'patch-1', name: 'Back patch', band: 'grow', chapter: 1, price: 40, options: ['Strawberry bed', 'Bloom bed', 'Seedling bed'] },
   { id: 'row-2', name: 'Second row', band: 'grow', chapter: 2, price: 55, options: ['Pears', 'Apples', 'Plums'] },
   { id: 'patch-2', name: 'Path patch', band: 'grow', chapter: 2, price: 55, options: ['Strawberry bed', 'Bloom bed', 'Seedling bed'] },
   { id: 'hives', name: 'The beehives', band: 'grow', chapter: 2, price: 55, options: ['Straw skeps'] },
@@ -79,7 +79,7 @@ export const ORCHARD: readonly Spot[] = [
   { id: 'row-3', name: 'Third row', band: 'grow', chapter: 5, price: 65, options: ['Plums', 'Apples', 'Pears'] },
   { id: 'wall-2', name: 'Cliff wall', band: 'grow', chapter: 5, price: 50, options: ['Lit window'] },
   { id: 'border', name: 'The row ends', band: 'grow', chapter: 5, price: 55, options: ['Picket fence', 'Low hedge'] },
-  { id: 'windmill', name: 'The windmill', band: 'wonder', chapter: 2, price: 115, options: ['Windmill'] },
+  { id: 'windmill', name: 'The windmills', band: 'wonder', chapter: 2, price: 115, options: ['Three windmills'] },
   { id: 'cider', name: 'The cider press', band: 'wonder', chapter: 4, price: 140, options: ['Cider press'] },
   { id: 'bunting', name: 'Harvest bunting', band: 'wonder', chapter: 5, price: 145, options: ['Bunting'], requires: ['row-1', 'row-2'] },
 ];
