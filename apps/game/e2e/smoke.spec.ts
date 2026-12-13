@@ -469,8 +469,7 @@ test('a retry left waiting behind the island keeps its fireflies through today\'
   }, { ids: [...ch1!, ...ch2!.slice(0, 2)], id: ch2![2]! });
   await expect.poll(async () => (await level(page)).id).toBe(ch2![2]);
   await page.evaluate(() => document.fonts.ready);
-  await tapCell(page, (await level(page)).answer[0]!);
-  await expect.poll(async () => (await level(page)).placed.length).toBe(1);
+  await placeByTap(page, (await level(page)).answer[0]!);
   // Left with a firefly on it: parked. The path serves a breather, then the retry, fireflies and all.
   await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
   await expect(page.locator('.ff-island')).toBeVisible();
@@ -593,7 +592,7 @@ test('a daily left from yesterday gives way to today\'s, and a clock moved back 
   await daily.click();
   await expect.poll(async () => (await level(page)).id).toBe(dailyOn('2026-12-11'));
   await page.evaluate(() => document.fonts.ready);
-  await tapCell(page, (await level(page)).answer[0]!);
+  await placeByTap(page, (await level(page)).answer[0]!);
   await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
   await page.waitForTimeout(400);
   // After midnight yesterday's board is gone: today's garden starts fresh.
@@ -1295,7 +1294,7 @@ test('opening lines: the first garden teaches the goal, a chapter\'s first garde
 
 test('a garden left unfinished is marked waiting in the chapter list, which takes the card\'s place, and is back on a reload', async ({ page }) => {
   await open(page);
-  await tapCell(page, (await level(page)).answer[0]!);
+  await placeByTap(page, (await level(page)).answer[0]!);
   await page.locator('.ff-top .ff-gear[aria-label="Garden"]').click();
   await expect(page.locator('.ff-island')).toBeVisible();
   // The chapter list opens as a sheet in the card's place on a phone (B9), not stacked under it.
